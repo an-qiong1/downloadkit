@@ -94,17 +94,26 @@
         var statusIcon = statusIcons[task.status] || 'clock';
         var progress = Math.round(task.progress * 100);
         var isDone = task.status === 'completed';
-        
+        // 总大小未知（服务器没给 Content-Length）时 progress 恒为 0，
+        // 显示「0%」会让人以为卡住了 —— 改成显示已下载体积。
+        var unknownSize = !isDone && task.progress === 0 && task.downloaded_size > 0;
+        var metaText = task.platform + ' · ' +
+                       (unknownSize ? fmtSize(task.downloaded_size) : progress + '%');
+
         html += '<div class="queue-item' + (isDone ? ' queue-item-done' : '') + '" data-task-id="' + task.task_id + '"' +
                 (isDone ? ' title="点击打开文件"' : '') + '>';
         html += '<div class="queue-item-icon ' + task.status + '"><i data-lucide="' + statusIcon + '"></i></div>';
         html += '<div class="queue-item-info">';
-        html += '<div class="queue-item-title">' + escHtml(task.title || '未知任务') + '</div>';
-        html += '<div class="queue-item-meta">' + task.platform + ' · ' + progress + '%</div>';
-        
+        html += '<div class="queue-item-title" title="' + escAttr(task.title || '未知任务') + '">' + escHtml(task.title || '未知任务') + '</div>';
+        html += '<div class="queue-item-meta">' + metaText + '</div>';
+
         if (task.status === 'downloading' || task.status === 'paused') {
+          // 未知总大小时给一条「流动」的占位条，而不是 0 宽的空条
+          var barStyle = unknownSize
+            ? 'width:100%;animation:pulseBar 1.4s ease-in-out infinite'
+            : 'width:' + progress + '%';
           html += '<div class="queue-item-progress">';
-          html += '<div class="queue-item-progress-bar ' + task.status + '" style="width:' + progress + '%"></div>';
+          html += '<div class="queue-item-progress-bar ' + task.status + '" style="' + barStyle + '"></div>';
           html += '</div>';
         }
         

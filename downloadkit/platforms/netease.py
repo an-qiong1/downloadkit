@@ -1,4 +1,4 @@
-﻿"""网易云音乐 -- 搜索用 API，下载用外链重定向。"""
+"""网易云音乐 -- 搜索用 API，下载用外链重定向。"""
 
 import re, httpx, logging
 from typing import Optional
@@ -88,7 +88,7 @@ class NeteasePlatform(BasePlatform):
     display_name = "NetEase Cloud Music"
 
     def __init__(self):
-        self._client = httpx.AsyncClient(timeout=30, follow_redirects=True, headers={
+        self._client = httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False, headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
             "Referer": "https://music.163.com/",
             "Accept": "application/json, text/plain, */*",

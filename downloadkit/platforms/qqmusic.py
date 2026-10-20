@@ -7,10 +7,23 @@ from .base import BasePlatform, SongInfo, PlaylistInfo
 
 logger = logging.getLogger(__name__)
 
-_SEARCH_URL = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"
+_SEARCH_URL = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"  # 已废弃，见下
+_SEARCH_URL_V2 = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 _SONG_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 _PLAYLIST_URL = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_playlist_cp.fcg"
 _LYRICS_URL = "https://i.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg"
+
+# 2026-10-19 实测：旧的 client_search_cp 端点已彻底废弃，对所有查询返回
+# HTTP 500 + text/html（不是 JSON），导致 QQ 音乐搜索 100% 失败、报
+# JSONDecodeError。可用的是 u.y.qq.com 的 musicu.fcg 新协议端点。
+_SEARCH_BODY = {
+    "comm": {"ct": 19, "cv": 1859, "uin": "0"},
+    "req": {
+        "method": "DoSearchForQQMusicDesktop",
+        "module": "music.search.SearchCgiService",
+        "param": {"num_per_page": 20, "page_num": 1, "query": "", "search_type": 0},
+    },
+}
 
 
 class QQMusicPlatform(BasePlatform):
@@ -21,6 +34,7 @@ class QQMusicPlatform(BasePlatform):
         self._client = httpx.AsyncClient(
             timeout=30,
             follow_redirects=True,
+            trust_env=False,
             headers={
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                 "Referer": "https://y.qq.com/",
@@ -28,22 +42,63 @@ class QQMusicPlatform(BasePlatform):
         )
 
     async def search(self, keyword: str, limit: int = 20) -> list[SongInfo]:
-        params = {"w": keyword, "n": limit, "format": "json", "p": 1, "t": 0, "aggr": 1, "lossless": 1, "cr": 1}
-        resp = await self._client.get(_SEARCH_URL, params=params)
-        data = resp.json()
-        songs = []
-        for item in data.get("data", {}).get("song", {}).get("list", []):
-            singers = item.get("singer", [])
+        """搜索歌曲。
+
+        2026-10-19：旧端点 `c.y.qq.com/soso/fcgi-bin/client_search_cp` 已废弃
+        （对所有查询返回 HTTP 500 + text/html），改用 `u.y.qq.com` 的
+        musicu.fcg 新协议。响应结构与旧版不同：
+            req.data.body.song.list[] 里
+              name / title   歌名
+              mid            歌曲 mid（下载要用它）
+              interval       时长（秒）
+              singer[].name  歌手
+              album.name / album.mid
+
+        ⚠️ num_per_page 有下限：实测传 5 时接口返回 req.code=2001 且
+        song.list 为空（看着像「没搜到」），传 20 才正常返回。
+        所以这里固定请求 20 条，再在本地按 limit 截断。
+        """
+        body = json.loads(json.dumps(_SEARCH_BODY))  # 深拷贝，避免污染模板
+        param = body["req"]["param"]
+        param["query"] = keyword
+        # 不能小于 20（见上面的 docstring）
+        param["num_per_page"] = max(20, min(limit, 50))
+
+        try:
+            resp = await self._client.post(_SEARCH_URL_V2, json=body)
+            data = resp.json()
+        except Exception as e:
+            logger.warning(f"[QQMusic] 搜索请求失败: {type(e).__name__}: {e}")
+            return []
+
+        if data.get("code") != 0:
+            logger.warning(f"[QQMusic] 搜索返回 code={data.get('code')}")
+            return []
+
+        req = data.get("req") or {}
+        if req.get("code") not in (0, 2001):  # 2001 = 无结果但协议正常
+            logger.warning(f"[QQMusic] req.code={req.get('code')}")
+            return []
+
+        items = (((req.get("data") or {}).get("body") or {}).get("song") or {}).get("list") or []
+        songs: list[SongInfo] = []
+        for item in items:
+            mid = item.get("mid") or item.get("songmid") or ""
+            if not mid:
+                continue
+            album = item.get("album") or {}
+            singers = item.get("singer") or []
             songs.append(SongInfo(
-                title=item.get("songname", "") or item.get("name", "") or item.get("title", ""),
-                artist="/".join(s.get("name", "") for s in singers),
-                album=item.get("albumname", "") or (item.get("album") or {}).get("name", ""),
-                duration=item.get("interval", 0),
+                title=item.get("name") or item.get("title") or "",
+                artist="/".join(s.get("name", "") for s in singers if s.get("name")),
+                album=album.get("name", ""),
+                duration=int(item.get("interval") or 0),
                 platform=self.name,
-                song_id=item.get("songmid", "") or item.get("mid", ""),
-                cover=f"https://y.qq.com/music/photo_new/T002R300x300M000{item.get('albummid', '') or (item.get('album') or {}).get('mid', '')}.jpg",
+                song_id=mid,
+                cover=(f"https://y.qq.com/music/photo_new/T002R300x300M000"
+                       f"{album.get('mid', '')}.jpg") if album.get("mid") else "",
             ))
-        return songs
+        return songs[:limit]
 
     async def get_song_url(self, song: SongInfo) -> str | None:
         payload = {

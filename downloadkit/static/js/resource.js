@@ -205,7 +205,7 @@
       html += '<span class="batch-item-idx">' + (index + 1) + '</span>';
       html += '<div class="batch-item-cover" style="background:linear-gradient(135deg,' + p.bg + ',' + p.bg.replace('20', '10') + ')"><i data-lucide="' + itemIcon + '"></i></div>';
       html += '<div class="batch-item-info">';
-      html += '<div class="batch-item-title">' + escHtml(item.title || '未知标题') + '</div>';
+      html += '<div class="batch-item-title" title="' + escAttr(item.title || '未知标题') + '">' + escHtml(item.title || '未知标题') + '</div>';
       html += '<div class="batch-item-meta">' + escHtml(item.author || '未知作者') + ' · <span class="platform-tag" style="background:' + p.bg + ';color:' + p.color + ';margin-top:0">' + p.label + '</span>' +
         (item.suggested_name ? ' · <span style="color:var(--text-tertiary)">保存为 ' + escHtml(item.suggested_name) + '.mp4</span>' : '') + '</div>';
       html += '</div>';
@@ -831,7 +831,7 @@
         try { host = new URL(n.url).hostname; } catch (_) {}
         html += '<label class="bookmark-link">' +
           '<input type="checkbox" class="bm-link-cb" checked data-url="' + escAttr(n.url) + '" data-title="' + escAttr(n.title || '') + '">' +
-          '<span class="bm-title">' + escHtml(n.title || n.url) + '</span>' +
+          '<span class="bm-title" title="' + escAttr(n.title || n.url) + '">' + escHtml(n.title || n.url) + '</span>' +
           '<span class="bm-host">' + escHtml(host) + '</span></label>';
       }
     });
@@ -1058,7 +1058,7 @@
         (layer
           ? '<span class="probe-layer probe-layer-' + layer.toLowerCase() + '">' + layer + '</span>'
           : '<span class="probe-layer probe-layer-miss">—</span>') +
-        '<span class="probe-title" title="' + escHtml(r.url) + '">' + escHtml(r.title || shortenUrl(r.url)) + '</span>';
+        '<span class="probe-title" title="' + escAttr(r.url) + '">' + escHtml(r.title || shortenUrl(r.url)) + '</span>';
       if (r.status === 'hit') {
         // 结果勾选（§4.3「拿不准展示供勾选，默认全选」）+ 多流选流下拉
         html += '<label class="probe-cb-wrap" title="参与批量下载"><input type="checkbox" class="probe-cb" data-idx="' + idx + '" checked></label>' +

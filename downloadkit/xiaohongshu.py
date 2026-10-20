@@ -102,7 +102,7 @@ async def resolve_short_url(url: str) -> str:
     Returns:
         真实URL
     """
-    async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
+    async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as client:
         resp = await client.get(url, headers=HEADERS)
         if resp.status_code in (301, 302, 303, 307, 308):
             return resp.headers.get("location", url)
@@ -119,7 +119,7 @@ async def fetch_page(url: str) -> str:
     Returns:
         HTML内容
     """
-    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=HEADERS) as client:
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=HEADERS, trust_env=False) as client:
         resp = await client.get(url)
         resp.raise_for_status()
         return resp.text
@@ -307,7 +307,7 @@ async def download_xhs_content(
         "Referer": "https://www.xiaohongshu.com/",
     }
     
-    async with httpx.AsyncClient(timeout=120, headers=headers) as client:
+    async with httpx.AsyncClient(timeout=120, headers=headers, trust_env=False) as client:
         if content.content_type == ContentType.VIDEO and content.video_url:
             # 下载视频
             video_dir = get_download_subdir("videos")

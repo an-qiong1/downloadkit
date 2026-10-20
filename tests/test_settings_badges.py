@@ -65,33 +65,41 @@ def test_badge_css_exists():
 
 # ---------------- 长文迁出 ----------------
 
-def test_long_cookie_card_moved_out_of_settings():
-    """Cookie 长卡的指纹不能出现在设置页（它们应该只在解答页）"""
+def test_cookie_docs_are_gone_entirely():
+    """Cookie 手动配置的长文整段删除（2026-10-19）
+
+    用户明确要求：登录统一走「登录并获取」，不再教人 F12 导 Cookie。
+    这里钉「两边都没有」，防止有人从历史版本里把长文又贴回来。
+    """
     for marker in ("# Netscape HTTP Cookie File", "任选一种",
                    "Application</b> → <b>Cookies"):
-        assert marker not in SETTINGS, f"设置页还留着长文片段：{marker}"
-        assert marker in HELP, f"解答页丢了这段：{marker}"
+        assert marker not in SETTINGS, f"设置页又出现了 Cookie 长文：{marker}"
+        assert marker not in HELP, f"解答页又出现了 Cookie 长文：{marker}"
 
 
-def test_login_card_moved_out_of_settings():
-    """扫码登录的长说明同样只在解答页
+def test_login_guidance_is_short_and_points_to_settings():
+    """登录说明只保留一句短说明 + 解答页指引
 
-    注意设置页现在留的是一句话短说明（可以含「登录一次长期有效」这类短句），
-    所以断言的必须是长卡独有的片段，不能拿短句当指纹。
+    2026-10-19：抖音与 B站 登录合并成首屏一个「平台登录」块，
+    两行并排。说明文字从「扫码一次长期有效」换成分别说明各自用途
+    （抖音：需登录的作品 + 订阅；B站：1080P）。
     """
-    for marker in ("扫码即可", "功能需要登录抖音"):
-        assert marker not in SETTINGS, f"设置页还留着扫码登录长说明：{marker}"
-        assert marker in HELP, f"解答页丢了扫码登录说明：{marker}"
+    assert "平台登录" in SETTINGS, "首屏缺平台登录块标题"
+    assert "抖音" in SETTINGS and "B站" in SETTINGS, "两个平台都要在登录块里露面"
+    # 「哪些平台要登录」这节要把必须登录 / 可选登录说清楚
+    assert "必须登录" in HELP and "可选登录" in HELP
+    assert "1080P" in HELP, "B站要登录才能 1080P 这条不能丢"
 
 
 def test_every_help_link_points_to_existing_anchor():
     """设置页每个 data-help 内链，解答页里都得有对应锚点（点了不能没反应）"""
     links = re.findall(r'class="help-link"\s+data-help="([^"]+)"', SETTINGS)
-    assert len(links) >= 2, f"设置页应至少有 2 个解答内链，实际 {links}"
+    assert len(links) >= 1, f"设置页应至少保留 1 个解答内链，实际 {links}"
 
     anchors = set(re.findall(r'<section class="help-block" id="([^"]+)"', HELP))
     for target in links:
         assert target in anchors, f"内链指向的 #{target} 在解答页不存在"
+
 
 
 def test_help_js_binds_data_help():

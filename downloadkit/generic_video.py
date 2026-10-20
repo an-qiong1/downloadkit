@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
-from .utils import CREATE_NO_WINDOW
+from .utils import CREATE_NO_WINDOW, resolve_ffmpeg
 
 logger = logging.getLogger(__name__)
 
@@ -688,6 +688,11 @@ def build_ydl_opts(
         opts["overwrites"] = True
     if progress_hook:
         opts["progress_hooks"] = [progress_hook]
+    ff = resolve_ffmpeg()
+    if ff:
+        # yt-dlp 合并双流/提取音频要 ffmpeg；便携随包的 ffmpeg 不在 yt-dlp 自身
+        # 搜索路径里，显式指过去，否则 frozen exe 里 YouTube 合并会找不到 ffmpeg。
+        opts["ffmpeg_location"] = str(Path(ff).parent)
     return opts
 
 

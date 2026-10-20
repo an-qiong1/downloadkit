@@ -28,12 +28,24 @@
   --success: #0070f3;
   --warning: #f5a623;
   --error: #ee0000;
+
+  /* 补全的语义别名（历史上散落在 HTML/JS 里引用却从未定义，
+     var() 取不到值 = 背景透明、进度条不显示。统一在这里定义一次） */
+  --bg-secondary: var(--bg-tertiary);
+  --surface-hover: #f7f7f7;
+  --accent: var(--link);
+  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
   
   /* 链接 & 渐变 */
   --link: #0070f3;
   --link-deep: #0761d1;
   --gradient-start: #007cf0;
   --gradient-end: #00dfd8;
+
+  /* 嗅探/探测层的强调色（蓝紫一族）：散在探测条、选集选中态等处，
+     收成一处，改主题时不会再漏 */
+  --probe-blue: #4f8cff;
+  --probe-purple: #bf5af2;
   
   /* 尺寸 */
   --sidebar-width: 240px;
@@ -112,9 +124,7 @@ body {
   gap: 8px;
 }
 
-.logo-icon {
-  font-size: 20px;
-}
+/* Logo 图标尺寸统一在文件末尾的「Lucide 图标样式」一节里定义 */
 
 .sidebar-nav {
   flex: 1;
@@ -336,6 +346,139 @@ body {
   font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 8px;
+}
+
+/* ========== 设置页：开箱即用折叠（首屏只留常用 4 项，其余收在这里）==========
+   details.adv = 「高级设置」总折叠；里面每个 .adv-block 是一件事，
+   块之间用虚线分隔，避免再长成五个卡片。summary 用自定义箭头，
+   和 #dir-advanced 的观感保持一致。 */
+.adv {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.adv-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.adv-summary::-webkit-details-marker { display: none; }
+
+.adv-summary::before {
+  content: "▸";
+  font-size: 12px;
+  color: var(--text-tertiary);
+  transition: transform 0.15s ease;
+}
+
+.adv[open] > .adv-summary::before { transform: rotate(90deg); }
+
+.adv-summary:hover { color: var(--text-primary); }
+
+.adv-sub {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.adv-block {
+  padding: 14px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.adv-block:last-child { border-bottom: none; padding-bottom: 4px; }
+
+.adv > .adv-block { margin-top: 4px; }
+
+/* 折叠内的次级 summary（#dir-advanced）：箭头靠 CSS 转，
+   原来那个 #dir-advanced-arrow 的 ▸ 没有任何 JS 去旋转它，
+   展开后还指着右边 —— 现在统一用 details[open] 驱动。 */
+details > summary.adv-sub-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 4px 0;
+  user-select: none;
+}
+
+details > summary.adv-sub-summary::-webkit-details-marker { display: none; }
+
+details > summary.adv-sub-summary::before {
+  content: "▸";
+  color: var(--text-tertiary);
+  transition: transform 0.15s ease;
+}
+
+details[open] > summary.adv-sub-summary::before { transform: rotate(90deg); }
+
+details > summary.adv-sub-summary:hover { color: var(--text-primary); }
+
+/* 通用一句说明（原先只有 .f-switch 下的 .f-hint 有样式，
+   代理那行裸 .f-hint 是未定义类） */
+.f-hint {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* 分类路径只读预览 */
+.dir-preview {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.9;
+  color: var(--text-secondary);
+}
+
+.dir-preview-value {
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
+/* 设置首屏的平台登录块：抖音 / B站 各一行，标签列对齐，
+   与上面几行表单用虚线分隔，但保持「和普通设置项一样」的观感 */
+.login-inline {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.login-inline .f-label {
+  margin-bottom: 10px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.login-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+/* 平台名固定一列宽，两行的按钮才能左对齐 */
+.login-row-label {
+  flex: none;
+  width: 38px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 /* ========== 设置页：生效方式徽标（P1-4 统一成一种样式）========== */
@@ -948,6 +1091,26 @@ details[open] #dir-advanced-arrow {
   transform: translateY(-1px);
 }
 
+/* 危险操作按钮：破坏性动作统一用它，别再各处手写红色（原
+   #pl-batch-cancel 内联 Bootstrap 红 #d9534f，与主题色盘脱节） */
+.btn-danger {
+  background: var(--error);
+  color: #fff;
+  border: none;
+}
+
+.btn-danger:hover {
+  background: #c90000;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(238, 0, 0, 0.2);
+}
+
+.btn-danger:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
 .btn-sm {
   padding: 6px 12px;
   font-size: 12px;
@@ -989,38 +1152,11 @@ details[open] #dir-advanced-arrow {
 }
 
 
-.episode-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin: 12px 0 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-.episode-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.episode-btn {
-  padding: 5px 12px;
-  font-size: 12px;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  cursor: pointer;
-  transition: all 0.2s;
-  color: var(--text-secondary);
-}
-.episode-btn:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-}
-.episode-btn.active {
-  background: var(--primary);
-  color: white;
-  border-color: var(--primary);
-}
+/* 选集相关样式统一在文件末尾「选集展开弹窗」一节（.episode-list /
+   .episode-item / .episode-title）。这里原来还有一套 .episode-title /
+   .episode-grid / .episode-btn：index.html 与所有 JS 里都没有再用过
+   .episode-grid / .episode-btn，而 .episode-title 被后面那条同选择器
+   整块覆盖 —— 属于重构留下的死规则，删掉，避免改一处不生效的困惑。 */
 
 /* 状态消息 */
 .status-msg {
@@ -1048,6 +1184,13 @@ details[open] #dir-advanced-arrow {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+/* 总大小未知的音乐下载：用呼吸式占位条表示「在动但不是按百分比」
+   早先 progress 恒为 0，进度条是 0 宽的空条，看起来像卡死 */
+@keyframes pulseBar {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 0.9; }
 }
 
 /* 歌曲结果网格 */
@@ -1136,6 +1279,35 @@ details[open] #dir-advanced-arrow {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 跨平台来源标签（搜索结果合并后）：一条结果可能对应多个源 */
+.song-plats {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 「N 源」小按钮：点开看这首歌在哪些平台都有 */
+.src-btn {
+  flex: none;
+  padding: 2px 7px;
+  margin-right: 4px;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.src-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
 }
 
 .platform-tag {
@@ -1286,6 +1458,38 @@ details[open] #dir-advanced-arrow {
   border-bottom: none;
 }
 
+/* ========== 歌单每首的下载状态点（P0-1）==========
+   后端 _downloads[task]["songs"] 本来就记了每首的终态，只是前端没展示，
+   于是 368 首跑完只知道「失败 5」不知道是哪 5 首。
+   小圆点 + 行底色：一眼扫过去就能定位失败行。 */
+.pl-song-state {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border);
+  transition: background 0.2s ease;
+}
+
+.pl-song-state[data-state="downloading"] {
+  background: var(--warning);
+  animation: pulseBar 1.2s ease-in-out infinite;
+}
+
+.pl-song-state[data-state="completed"] { background: var(--success); }
+.pl-song-state[data-state="failed"]    { background: var(--error); }
+.pl-song-state[data-state="cancelled"],
+.pl-song-state[data-state="paused"]    { background: var(--text-tertiary); }
+
+/* 失败行：整行微微泛红，扫视时不用逐个看圆点 */
+.pl-song-failed {
+  background: rgba(238, 0, 0, 0.04);
+}
+
+.pl-song-done .pl-song-title {
+  color: var(--text-secondary);
+}
+
 .pl-song-idx {
   width: 24px;
   text-align: right;
@@ -1328,17 +1532,12 @@ details[open] #dir-advanced-arrow {
   background: var(--surface-hover);
 }
 .pl-batch-progress.show { display: block; }
-/* P0-1：一键停止按钮，挂在进度条右上角 */
+/* P0-1：一键停止按钮，挂在进度条右上角（配色走 .btn-danger） */
 #pl-batch-cancel {
   position: absolute;
   top: 8px;
   right: 12px;
-  color: #fff;
-  background: #d9534f;
-  border: none;
 }
-#pl-batch-cancel:hover { background: #c9302c; }
-#pl-batch-cancel:disabled { opacity: 0.6; cursor: default; }
 .pl-batch-progress-inner {
   display: flex;
   align-items: center;
@@ -1367,6 +1566,24 @@ details[open] #dir-advanced-arrow {
   text-align: right;
 }
 
+/* 补下失败项（批任务结束后出现）：与进度条同一条带子，不额外占高度 */
+.pl-batch-retry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: rgba(238, 0, 0, 0.03);
+  flex-wrap: wrap;
+}
+
+.pl-batch-retry-text {
+  flex: 1;
+  min-width: 140px;
+  font-size: 12px;
+  color: var(--error);
+}
+
 /* ========== 资源解析模块 ========== */
 /* 社交解析合一输入框：单行回车解析，多行每行一个链接自动批量 */
 .search-box-multi {
@@ -1389,7 +1606,11 @@ details[open] #dir-advanced-arrow {
   resize: none;
   overflow-y: auto;
   line-height: 1.5;
-  min-height: 21px;
+  /* 空态至少两行：placeholder 是两行的「单条解析 / 多条批量」引导
+     （font-size 14px × line-height 1.5 = 21px/行，再加上下 padding 4px），
+     一行高会把第二行裁掉，用户看不到批量用法。
+     min-height 永远压得住 autoResize 写进去的内联 height，JS 不用动。 */
+  min-height: 46px;
   padding-top: 2px;
   padding-bottom: 2px;
   max-height: 140px;
@@ -1765,14 +1986,25 @@ details[open] #dir-advanced-arrow {
   gap: 8px;
 }
 
-/* 文件行点击效果 */
+/* 文件行：一次定义（历史上 .file-row 在这里被写过两遍，
+   第一遍的 background/transition 被第二遍覆盖，读的人得往下翻两段
+   才知道最终生效的是哪套 —— 合并成一块） */
 .file-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .file-row:hover {
   background: var(--background);
+  border-color: var(--border-light);
+  box-shadow: var(--shadow-sm);
 }
 
 /* 复选框样式 */
@@ -1784,22 +2016,6 @@ details[open] #dir-advanced-arrow {
   width: 16px;
   height: 16px;
   cursor: pointer;
-}
-
-.file-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  transition: all 0.15s ease;
-}
-
-.file-row:hover {
-  border-color: var(--border-light);
-  box-shadow: var(--shadow-sm);
 }
 
 .file-icon {
@@ -2491,6 +2707,77 @@ details[open] #dir-advanced-arrow {
   font-size: 13px;
 }
 
+/* ========== 通用弹窗（我的收藏 / Cookie 登录等） ==========
+   历史上 collections.js 每次拼弹窗都内联一套样式，还引用了
+   从没定义的 --card-bg，且靠 margin:10vh auto 定位（既不是垂直居中
+   也没固定宽度约束）。统一收到这两个类，JS 只写内容。 */
+.modal-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.modal-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  width: 520px;
+  max-width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+}
+
+.modal-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.modal-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+/* 平台徽标：一处定义，收藏列表 / 详情头部都用它，
+   不再各自内联 hex（原来是 Bootstrap 色板，跟主题色盘脱节） */
+.plat-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #fff;
+  border-radius: var(--radius-xs);
+  margin-right: 8px;
+  /* 兜底色：平台未知 / 没在下面登记时用次要文字色，
+     避免出现一个「透明底白字 = 看不见」的徽标 */
+  background: var(--text-tertiary);
+}
+
+/* 与音乐结果页 .platform-tag / .song-cover 同一套品牌色 */
+.plat-netease { background: #FF6B6B; }
+.plat-qqmusic,
+.plat-qq { background: #34C759; }
+.plat-kugou { background: #007AFF; }
+.plat-migu { background: #5856D6; }
+.plat-kuwo { background: #FF9500; }
+.plat-soda { background: #FE2C55; }
+.plat-spotify { background: #1DB954; }
+
+/* 行内删除按钮：危险动作在次要色按钮上标红字，不再各处内联 #e74c3c */
+.coll-delete { color: var(--error); }
+.coll-delete:hover { background: #ee000010; border-color: var(--error); }
+
 /* ========== 目录浏览器（设置页面） ========== */
 .dir-browser-overlay {
   position: fixed;
@@ -2844,8 +3131,8 @@ details[open] #dir-advanced-arrow {
   font-weight: 600;
   padding: 1px 7px;
   border-radius: var(--radius-pill);
-  background: #BF5AF220;
-  color: #BF5AF2;
+  background: rgba(191, 90, 242, 0.13);
+  color: var(--probe-purple);
   text-transform: uppercase;
 }
 
@@ -2912,7 +3199,7 @@ details[open] #dir-advanced-arrow {
 .probe-fill {
   height: 100%;
   width: 0;
-  background: linear-gradient(90deg, #4f8cff, #bf5af2);
+  background: linear-gradient(90deg, var(--probe-blue), var(--probe-purple));
   border-radius: 3px;
   transition: width 0.4s ease;
 }
@@ -2952,7 +3239,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .probe-layer-l0 { background: rgba(34, 197, 94, 0.18); color: #22c55e; }
-.probe-layer-l1 { background: rgba(79, 140, 255, 0.18); color: #4f8cff; }
+.probe-layer-l1 { background: rgba(79, 140, 255, 0.18); color: var(--probe-blue); }
 .probe-layer-l2 { background: rgba(191, 90, 242, 0.18); color: #bf5af2; }
 .probe-layer-miss { background: var(--bg-tertiary); color: var(--text-secondary); }
 
@@ -3084,16 +3371,16 @@ details[open] #dir-advanced-arrow {
 }
 
 .episode-item:hover {
-  background: #e6e6e6;
+  background: var(--bg-tertiary);
 }
 
 .episode-item:has(input:checked) {
-  border-color: rgba(79, 140, 255, 0.5);
+  border-color: rgba(79, 140, 255, 0.5); /* --probe-blue */
   background: rgba(79, 140, 255, 0.12);
 }
 
 .episode-item input:checked + .episode-label {
-  color: #4f8cff;
+  color: var(--probe-blue);
   font-weight: 600;
 }
 

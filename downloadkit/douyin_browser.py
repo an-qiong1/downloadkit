@@ -36,6 +36,42 @@ from .logger import get_logger
 
 logger = get_logger("douyin_browser")
 
+
+def check_browser_available() -> tuple[bool, str]:
+    """预检抖音浏览器后端能否启动（不真启动，避免卡顿）。
+
+    抖音靠真实 Chromium：系统 Edge 优先，Playwright 自带 Chromium 兜底。
+    朋友机器若两者都没有，抖音会连续失败→熔断，但头几次仍要卡十几秒才报错。
+    本函数快速探测两者是否就位，让前端能立刻给出"缺浏览器内核"的提示。
+
+    Returns:
+        (available, detail): available=True 时 detail="edge"/"chromium"；
+        available=False 时 detail=缺什么 + 怎么装。
+    """
+    import os, glob
+
+    # 1) 系统 Edge（Playwright channel="msedge" 在 win32 找的就是这几个位置）
+    for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        base = os.environ.get(env)
+        if base:
+            cand = Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+            if cand.is_file():
+                return True, "edge"
+
+    # 2) Playwright 自带 Chromium（缓存 %LOCALAPPDATA%\\ms-playwright\\chromium-*）
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        for d in glob.glob(str(Path(local) / "ms-playwright" / "chromium-*")):
+            if (Path(d) / "chrome-win" / "chrome.exe").is_file():
+                return True, "chromium"
+
+    return False, (
+        "未找到 Microsoft Edge 或 Playwright Chromium。"
+        "Windows 一般自带 Edge；若被卸载请重装 Microsoft Edge，"
+        "或在命令行执行 playwright install chromium。"
+    )
+
+
 # 作品链接中的 aweme_id
 VIDEO_ID_RE = re.compile(r"/video/(\d+)")
 

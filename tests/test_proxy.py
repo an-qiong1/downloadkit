@@ -287,7 +287,9 @@ def test_three_state_radios_in_html():
 def test_proxy_test_ui_in_html():
     assert 'id="proxy-test-btn"' in HTML, "缺测试连接按钮"
     assert 'id="proxy-system-hint"' in HTML, "缺系统代理回显区"
-    assert "三态开关" in HTML, "解答页没同步三态说明"
+    # 2026-10-19 起解答页不再单列「代理设置」长文（用户要求删掉），
+    # 只在设置页用一句 .f-hint 说明三态含义 —— 钉住这句别被删空
+    assert "跟随系统 = 用操作系统的代理设置" in HTML, "设置页缺代理三态说明"
 
 
 def test_settings_js_reads_and_saves_mode():

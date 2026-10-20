@@ -11,15 +11,15 @@
       
       // General
       var gen = s.general || {};
-      $('#setting-download-dir').value = gen.download_dir || '~/Downloads/DownloadKit';
+      $('#setting-download-dir').value = gen.download_dir || 'downloads';
       $('#setting-max-concurrent').value = gen.max_concurrent || 3;
       $('#setting-log-level').value = gen.log_level || 'INFO';
 
       // Type-specific download dirs
-      $('#setting-download-dir-music').value = gen.download_dir_music || '~/Downloads/DownloadKit/music';
-      $('#setting-download-dir-video').value = gen.download_dir_video || '~/Downloads/DownloadKit/videos';
-      $('#setting-download-dir-animated').value = gen.download_dir_animated || '~/Downloads/DownloadKit/animated';
-      $('#setting-download-dir-images').value = gen.download_dir_images || '~/Downloads/DownloadKit/images';
+      $('#setting-download-dir-music').value = gen.download_dir_music || '';
+      $('#setting-download-dir-video').value = gen.download_dir_video || '';
+      $('#setting-download-dir-animated').value = gen.download_dir_animated || '';
+      $('#setting-download-dir-images').value = gen.download_dir_images || '';
       
       // Rename strategy
       if ($('#setting-rename-strategy')) {
@@ -63,15 +63,11 @@
       $('#setting-proxy-douyin').value = proxy.douyin || '';
       $('#setting-proxy-bilibili').value = proxy.bilibili || '';
       $('#setting-proxy-xiaohongshu').value = proxy.xiaohongshu || '';
-      
-      // Cookie
-      var cookie = s.cookie || {};
-      $('#setting-cookie-douyin').value = cookie.douyin_path || '';
 
-      // Bilibili cookie
-      if ($('#setting-cookie-bilibili')) {
-        $('#setting-cookie-bilibili').value = cookie.bilibili_path || '';
-      }
+      // Cookie 不再在界面上暴露文件路径：登录统一走「登录并获取」，
+      // 由后端把读到的 Cookie 写进 config。老配置里的
+      // cookie.douyin_path / bilibili_path 仍然有效（后端照常读），
+      // 只是这里不再回读、保存时也不覆盖 —— 见 saveSettings 的说明。
 
       // Update proxy field disabled state
       updateProxyFields();
@@ -303,7 +299,7 @@
     
     // General
     data.general = {
-      download_dir: $('#setting-download-dir').value || './downloads',
+      download_dir: $('#setting-download-dir').value || 'downloads',
       download_dir_music: $('#setting-download-dir-music').value || '',
       download_dir_video: $('#setting-download-dir-video').value || '',
       download_dir_animated: $('#setting-download-dir-animated').value || '',
@@ -327,11 +323,11 @@
       xiaohongshu: $('#setting-proxy-xiaohongshu').value || ''
     };
     
-    // Cookie
-    data.cookie = {
-      douyin_path: $('#setting-cookie-douyin').value || '',
-      bilibili_path: $('#setting-cookie-bilibili').value || ''
-    };
+    // 注意：不再提交 data.cookie。
+    // 界面上已经没有 Cookie 路径输入框了，如果照旧提交空字符串，
+    // 会把「登录并获取」写进 config 的 cookie.douyin_path /
+    // bilibili_path 直接抹掉 —— 保存一次设置 = 登录态全丢。
+    // 段级更新本来就不要求每段都在，省略 cookie 段即「不改」。
     
     $('#settings-save').disabled = true;
     $('#settings-save').textContent = '保存中…';
@@ -356,9 +352,11 @@
     if (!(await uiConfirm('确定恢复默认设置？'))) return;
     
     var defaults = {
-      general: { download_dir: '~/Downloads/DownloadKit', download_dir_music: '~/Downloads/DownloadKit/music', download_dir_video: '~/Downloads/DownloadKit/videos', download_dir_animated: '~/Downloads/DownloadKit/animated', download_dir_images: '~/Downloads/DownloadKit/images', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false },
-      proxy: { mode: 'system', global: '', youtube: '', douyin: '', bilibili: '', xiaohongshu: '' },
-      cookie: { douyin_path: '', bilibili_path: '' }
+      general: { download_dir: 'downloads', download_dir_music: '', download_dir_video: '', download_dir_animated: '', download_dir_images: '', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false },
+      proxy: { mode: 'system', global: '', youtube: '', douyin: '', bilibili: '', xiaohongshu: '' }
+      // 不含 cookie 段：界面已经没有 Cookie 输入框，重置后没法再手动填。
+      // 把登录态一起清掉等于「点一下恢复默认就得重新扫码登录」，
+      // 不是用户对「恢复默认设置」的预期。
     };
     
     $('#settings-reset').disabled = true;
@@ -583,186 +581,5 @@
       });
     }
 
-    // ===== 新增：Cookie 浏览器读取按钮 =====
-    ['douyin', 'bilibili'].forEach(function(platform) {
-      var btn = $('#cookie-load-' + platform);
-      var sel = $('#cookie-browser-' + platform);
-      var status = $('#cookie-status-' + platform);
-      if (btn) {
-        btn.addEventListener('click', function() {
-          var browser = sel ? sel.value : 'edge';
-          btn.disabled = true;
-          if (status) status.textContent = '正在读取...';
-          api('/api/cookies/load-from-browser', {
-            method: 'POST',
-            body: { platform: platform, browser: browser }
-          })
-          .then(async function(res) {
-            btn.disabled = false;
-            if (!res || !res.ok) {
-              if (status) status.innerHTML = '<span style="color:var(--error)">✗ ' + (res.error || '读取失败') + '</span>';
-              toast(res.error || '读取 Cookie 失败', 'error');
-              return;
-            }
-            if (status) {
-              status.innerHTML = '<span style="color:var(--success)">✓ 找到 ' + res.count + ' 个 Cookie</span>';
-            }
-            // 弹窗让用户确认保存
-            var ok = await uiConfirm(
-              '从 ' + res.browser + ' 浏览器找到 ' + res.count + ' 个 ' + (platform === 'douyin' ? '抖音' : 'B站') + ' Cookie。\n\n' +
-              '点击 [确定] 保存到默认文件：\n' +
-              '  ~/.downloadkit/cookies/' + platform + '.txt\n\n' +
-              '点击 [取消] 不保存。'
-            );
-            if (ok && res.cookie_string) {
-              api('/api/cookies/save', {
-                method: 'POST',
-                body: {
-                  platform: platform,
-                  cookie_string: res.cookie_string,
-                  save_to_config: true
-                }
-              })
-              .then(function(saveRes) {
-                toast('已保存到：' + saveRes.path, 'success');
-                if (status) status.innerHTML = '<span style="color:var(--success)">✓ 已保存 ' + res.count + ' 个 Cookie 到 ' + saveRes.path + '</span>';
-                // 刷新对应输入框
-                var inputId = platform === 'douyin' ? 'setting-cookie-douyin' : 'setting-cookie-bilibili';
-                var input = $('#' + inputId);
-                if (input) input.value = saveRes.path;
-              })
-              .catch(function(err) {
-                toast('保存失败: ' + err.message, 'error');
-                if (status) status.innerHTML = '<span style="color:var(--error)">✗ 保存失败: ' + err.message + '</span>';
-              });
-            }
-          })
-          .catch(function(err) {
-            btn.disabled = false;
-            if (status) status.innerHTML = '<span style="color:var(--error)">✗ ' + err.message + '</span>';
-            toast('请求失败: ' + err.message, 'error');
-          });
-        });
-      }
-
-      // ===== 新增："🌐 登录并获取"按钮（新流程）=====
-      var loginBtn = $('#cookie-login-' + platform);
-      if (loginBtn) {
-        loginBtn.addEventListener('click', function() {
-          var sel2 = $('#cookie-browser-' + platform);
-          var browser = sel2 ? sel2.value : 'edge';
-          var platformName = platform === 'douyin' ? '抖音' : 'B站';
-          openCookieLoginFlow(platform, platformName, browser);
-        });
-      }
-    });
-
-    // ========== "登录并获取"流程 ==========
-    function openCookieLoginFlow(platform, platformName, browser) {
-      // 1. 调后端在默认浏览器打开登录页
-      api('/api/cookies/open-login?platform=' + encodeURIComponent(platform))
-        .then(function(res) {
-          if (!res || !res.url) {
-            toast('无法打开登录页', 'error');
-            return;
-          }
-
-          // 2. 弹"等待登录"卡片
-          var overlay = document.createElement('div');
-          overlay.className = 'dir-browser-overlay';
-          var modal = document.createElement('div');
-          modal.className = 'dir-browser-modal';
-          modal.innerHTML =
-            '<h4 class="dir-browser-title">🌐 正在打开 ' + platformName + ' 登录页</h4>' +
-            '<div style="padding:12px 0;font-size:13px;line-height:1.7">' +
-              '<p>已在你的 <b>' + (browser === 'chrome' ? 'Chrome' : 'Edge') + '</b> 浏览器中打开登录页。</p>' +
-              '<p style="margin-top:8px">请在浏览器中完成以下步骤：</p>' +
-              '<ol style="margin:8px 0 8px 20px;padding:0;color:var(--text-secondary)">' +
-                '<li>登录你的 ' + platformName + ' 账号</li>' +
-                '<li>登录成功后<b>保持浏览器开着</b>，<b>不要退出登录</b></li>' +
-                '<li>回到本窗口，点击下方"已完成登录"按钮</li>' +
-              '</ol>' +
-              (res.opened
-                ? ''
-                : '<p style="margin-top:8px;color:var(--warning);font-size:12px">⚠ 自动打开失败，请手动复制此链接到浏览器打开：<br>' +
-                  '<code style="display:inline-block;margin-top:4px;background:var(--bg-secondary);padding:4px 8px;border-radius:3px;word-break:break-all;user-select:all">' + res.url + '</code></p>'
-              ) +
-            '</div>' +
-            '<div class="dir-browser-footer" style="display:flex;gap:8px;justify-content:flex-end">' +
-              '<button class="btn btn-secondary" id="cookie-login-cancel">取消</button>' +
-              '<button class="btn btn-primary" id="cookie-login-done">✅ 已完成登录</button>' +
-            '</div>';
-
-          overlay.appendChild(modal);
-          document.body.appendChild(overlay);
-
-          // 关闭
-          function close() { document.body.removeChild(overlay); }
-
-          // 取消
-          $('#cookie-login-cancel').addEventListener('click', close);
-
-          // 点击遮罩关闭
-          overlay.addEventListener('click', function(e) {
-            if (e.target === overlay) close();
-          });
-
-          // 3. 用户点"已完成登录" → 读取 Cookie
-          $('#cookie-login-done').addEventListener('click', function() {
-            var doneBtn = $('#cookie-login-done');
-            doneBtn.disabled = true;
-            doneBtn.textContent = '正在读取...';
-            var status = $('#cookie-status-' + platform);
-            if (status) status.textContent = '正在从浏览器读取...';
-
-            api('/api/cookies/load-from-browser', {
-              method: 'POST',
-              body: { platform: platform, browser: browser }
-            })
-            .then(function(loadRes) {
-              close();
-              if (!loadRes || !loadRes.ok) {
-                if (status) status.innerHTML = '<span style="color:var(--error)">✗ ' + (loadRes.error || '读取失败') + '</span>';
-                toast(loadRes.error || '读取 Cookie 失败', 'error');
-                return;
-              }
-              if (loadRes.count === 0) {
-                if (status) status.innerHTML = '<span style="color:var(--warning)">⚠ 未找到 ' + platformName + ' Cookie，请确认浏览器中已登录</span>';
-                toast('未找到 ' + platformName + ' Cookie', 'error');
-                return;
-              }
-              // 4. 直接保存（无需 confirm，已经过"已完成登录"确认）
-              api('/api/cookies/save', {
-                method: 'POST',
-                body: {
-                  platform: platform,
-                  cookie_string: loadRes.cookie_string,
-                  save_to_config: true
-                }
-              })
-              .then(function(saveRes) {
-                toast('已保存 ' + loadRes.count + ' 个 ' + platformName + ' Cookie', 'success');
-                if (status) status.innerHTML = '<span style="color:var(--success)">✓ 已保存 ' + loadRes.count + ' 个 Cookie</span>';
-                var inputId = platform === 'douyin' ? 'setting-cookie-douyin' : 'setting-cookie-bilibili';
-                var input = $('#' + inputId);
-                if (input) input.value = saveRes.path;
-              })
-              .catch(function(err) {
-                if (status) status.innerHTML = '<span style="color:var(--error)">✗ 保存失败: ' + err.message + '</span>';
-                toast('保存失败: ' + err.message, 'error');
-              });
-            })
-            .catch(function(err) {
-              close();
-              var status = $('#cookie-status-' + platform);
-              if (status) status.innerHTML = '<span style="color:var(--error)">✗ ' + err.message + '</span>';
-              toast('请求失败: ' + err.message, 'error');
-            });
-          });
-        })
-        .catch(function(err) {
-          toast('无法打开登录页: ' + err.message, 'error');
-        });
-    }
   });
 })();

@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261004b">
+<link rel="stylesheet" href="css/main.css?v=20261019a">
 </head>
 <body>
 
@@ -104,6 +104,11 @@
             </div>
             <button class="btn btn-danger btn-sm" id="pl-batch-cancel" title="停止本批：未起跑的直接取消，在跑的在下个数据块边界收尾">停止下载</button>
           </div>
+          <!-- 补下失败项：批任务结束且 failed>0 时才显示 -->
+          <div class="pl-batch-retry" id="pl-batch-retry" style="display:none">
+            <span class="pl-batch-retry-text" id="pl-batch-retry-text"></span>
+            <button class="btn btn-primary btn-sm" id="pl-batch-retry-btn">补下失败项</button>
+          </div>
           <div class="pl-songs" id="pl-songs"></div>
           <div class="pl-actions">
             <button class="btn btn-primary" id="pl-download-all">全部下载</button>
@@ -127,7 +132,7 @@
           <div class="search-section">
             <div class="search-box search-box-multi">
               <i data-lucide="link" class="search-icon"></i>
-              <textarea class="search-input search-textarea" id="resource-input" rows="1"
+              <textarea class="search-input search-textarea" id="resource-input" rows="2"
                         placeholder="粘贴链接或抖音口令，支持抖音、B站、YouTube、小红书...&#10;多个链接每行一个，自动批量解析"></textarea>
               <button class="search-clear" id="resource-clear" title="清空"><i data-lucide="x"></i></button>
               <button class="search-btn" id="resource-btn" title="解析"><i data-lucide="arrow-right"></i></button>
@@ -146,7 +151,7 @@
         <div class="search-section">
           <div class="search-box search-box-multi">
             <i data-lucide="film" class="search-icon"></i>
-            <textarea class="search-input search-textarea" id="movie-input" rows="1"
+            <textarea class="search-input search-textarea" id="movie-input" rows="2"
                       placeholder="粘贴影视链接开始解析，支持播放页/聚合页...&#10;多个链接每行一个，自动批量解析"></textarea>
             <button class="search-clear" id="movie-clear" title="清空"><i data-lucide="x"></i></button>
             <button class="search-btn" id="movie-btn" title="解析"><i data-lucide="arrow-right"></i></button>
@@ -381,218 +386,183 @@
       <div class="tab-panel" id="panel-settings">
         <div class="search-section">
           <h3 style="margin-bottom:4px;font-weight:600">设置</h3>
-          <p style="margin:0 0 18px;font-size:12px;color:var(--text-secondary)">按用途分组，改完点右下角「保存」才会生效。</p>
           <div style="max-width:560px">
             <!-- ===== 下载 ===== -->
             <section class="setting-group">
               <h4 class="setting-group-title"><i data-lucide="download"></i>下载</h4>
-              <div style="margin-bottom:16px;padding-top:0">
 
-                <div style="margin-bottom:10px">
-                  <label class="f-label">基础下载目录 <span class="eff eff-live">立即生效</span></label>
-                  <div class="row">
-                    <input class="search-input" id="setting-download-dir" type="text" placeholder="~/Downloads/DownloadKit 或 D:\Downloads\DownloadKit" style="flex:1">
-                    <button class="btn btn-secondary" id="setting-browse-dir">选择目录</button>
-                  </div>
-                  <div style="margin-top:6px;font-size:12px;line-height:1.5;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <span style="color:var(--text-secondary)">实际路径：</span>
-                    <code id="setting-download-dir-actual" style="color:var(--text-primary);background:var(--bg-secondary);padding:2px 6px;border-radius:3px;font-size:11px;word-break:break-all"></code>
-                    <span id="setting-download-dir-status" style="font-size:11px"></span>
-                    <button class="btn btn-secondary btn-xs" id="setting-open-dir" title="在文件管理器中打开此目录"><i data-lucide="folder-open"></i>打开</button>
-                  </div>
-                  <div class="dir-preview" style="margin-top:8px;padding:8px 10px;background:var(--bg-secondary);border:1px solid var(--border);border-radius:6px;font-size:11px;line-height:1.9;color:var(--text-secondary)">
+              <div class="f">
+                <label class="f-label">下载目录 <span class="eff eff-live">立即生效</span></label>
+                <div class="row">
+                  <input class="search-input" id="setting-download-dir" type="text" placeholder="~/Downloads/DownloadKit 或 D:\Downloads\DownloadKit" style="flex:1">
+                  <button class="btn btn-secondary" id="setting-browse-dir">选择目录</button>
+                </div>
+                <div style="margin-top:6px;font-size:12px;line-height:1.5;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span style="color:var(--text-secondary)">实际路径：</span>
+                  <code id="setting-download-dir-actual" style="color:var(--text-primary);background:var(--bg-tertiary);padding:2px 6px;border-radius:3px;font-size:11px;word-break:break-all"></code>
+                  <span id="setting-download-dir-status" style="font-size:11px"></span>
+                  <button class="btn btn-secondary btn-xs" id="setting-open-dir" title="在文件管理器中打开此目录"><i data-lucide="folder-open"></i>打开</button>
+                </div>
+              </div>
+
+              <div class="f-row">
+                <label>文件重名策略 <span class="eff eff-restart">需重启</span></label>
+                <select class="search-input" id="setting-rename-strategy">
+                  <option value="skip">跳过</option>
+                  <option value="rename">自动重命名</option>
+                  <option value="overwrite">覆盖</option>
+                </select>
+              </div>
+
+              <div class="f-row">
+                <label>最大并发下载数 <span class="eff eff-live">立即生效</span></label>
+                <input class="search-input f-num" id="setting-max-concurrent" type="number" min="1" max="10" value="3">
+              </div>
+
+              <div class="f-switch">
+                <label for="setting-autostart">开机自动启动</label>
+                <input type="checkbox" class="switch" id="setting-autostart">
+                <span id="setting-autostart-hint" class="f-hint"></span>
+              </div>
+
+              <!-- 平台登录（首屏露出）：抖音与 B站 并排，两者都是「扫一次长期有效」 -->
+              <div class="login-inline">
+                <label class="f-label" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  平台登录
+                  <span style="font-size:11px;color:var(--text-tertiary)">
+                    抖音：解析需登录的作品 + 订阅更新；B站：1080P 高清
+                  </span>
+                  <a class="help-link" data-help="help-login" href="#">哪些平台要登录 →</a>
+                </label>
+
+                <div class="login-row">
+                  <span class="login-row-label">抖音</span>
+                  <button class="btn btn-primary btn-sm" id="dy-login-btn">扫码登录</button>
+                  <button class="btn btn-secondary btn-sm" id="dy-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-xs" id="dy-login-refresh" title="重新检查登录状态">刷新状态</button>
+                  <span id="dy-login-status" style="font-size:12px;flex:1;min-width:120px">正在检查登录状态…</span>
+                </div>
+                <div id="dy-login-box" style="display:none;margin:0 0 8px;padding:8px 10px;background:var(--bg-tertiary);border-radius:6px;font-size:12px;line-height:1.6"></div>
+
+                <div class="login-row">
+                  <span class="login-row-label">B站</span>
+                  <button class="btn btn-primary btn-sm" id="bili-login-btn">扫码登录</button>
+                  <button class="btn btn-secondary btn-sm" id="bili-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-xs" id="bili-login-refresh" title="重新检查登录状态">刷新状态</button>
+                  <span id="bili-login-status" style="font-size:12px;flex:1;min-width:120px">正在检查登录状态…</span>
+                </div>
+                <div id="bili-login-box" style="display:none;margin:0;padding:8px 10px;background:var(--bg-tertiary);border-radius:6px;font-size:12px;line-height:1.6"></div>
+              </div>
+
+              <!-- 首屏之外的都收在这里：展开才会看到，不展开也不影响保存 -->
+              <details class="adv">
+                <summary class="adv-summary">高级设置<span class="adv-sub">存放位置 · 下载行为 · 代理 · 启动行为</span></summary>
+
+                <div class="adv-block">
+                  <div class="setting-subtitle">存放位置</div>
+                  <div class="dir-preview">
                     <div style="margin-bottom:2px">各类文件实际存放在：</div>
                     <div>音乐 → <code class="dir-preview-value" id="dir-preview-music"></code></div>
                     <div>视频 → <code class="dir-preview-value" id="dir-preview-video"></code></div>
                     <div>图片 → <code class="dir-preview-value" id="dir-preview-images"></code></div>
                     <div>实况照片 → <code class="dir-preview-value" id="dir-preview-animated"></code></div>
                   </div>
+                  <details id="dir-advanced" style="margin-top:10px">
+                    <summary class="adv-sub-summary">
+                      单独指定某个分类的目录（留空则跟随总目录）
+                    </summary>
+                    <div style="margin-top:8px;padding-top:4px;border-top:1px dashed var(--border)">
+                      <div style="margin-bottom:10px">
+                        <label class="f-label">音乐下载目录</label>
+                        <div class="row">
+                          <input class="search-input" id="setting-download-dir-music" type="text" placeholder="跟随总目录" style="flex:1">
+                          <button class="btn btn-secondary" id="setting-browse-dir-music">选择目录</button>
+                        </div>
+                      </div>
+
+                      <div style="margin-bottom:10px">
+                        <label class="f-label">视频下载目录</label>
+                        <div class="row">
+                          <input class="search-input" id="setting-download-dir-video" type="text" placeholder="跟随总目录" style="flex:1">
+                          <button class="btn btn-secondary" id="setting-browse-dir-video">选择目录</button>
+                        </div>
+                      </div>
+
+                      <div style="margin-bottom:10px">
+                        <label class="f-label">实况照片目录</label>
+                        <div class="row">
+                          <input class="search-input" id="setting-download-dir-animated" type="text" placeholder="跟随总目录" style="flex:1">
+                          <button class="btn btn-secondary" id="setting-browse-dir-animated">选择目录</button>
+                        </div>
+                      </div>
+
+                      <div style="margin-bottom:0">
+                        <label class="f-label">图片下载目录</label>
+                        <div class="row">
+                          <input class="search-input" id="setting-download-dir-images" type="text" placeholder="跟随总目录" style="flex:1">
+                          <button class="btn btn-secondary" id="setting-browse-dir-images">选择目录</button>
+                        </div>
+                      </div>
+                    </div>
+                  </details>
                 </div>
 
-                <details id="dir-advanced" style="margin-top:10px">
-                  <summary style="cursor:pointer;font-size:12px;color:var(--text-secondary);padding:4px 0;list-style:none">
-                    <span style="display:inline-block;transition:transform .15s" id="dir-advanced-arrow">▸</span>
-                    高级：单独指定某个分类的目录（留空则跟随总目录）
-                  </summary>
-                  <div style="margin-top:8px;padding-top:4px;border-top:1px dashed var(--border)">
-                    <div style="margin-bottom:10px">
-                      <label class="f-label">音乐下载目录</label>
-                      <div class="row">
-                        <input class="search-input" id="setting-download-dir-music" type="text" placeholder="跟随总目录" style="flex:1">
-                        <button class="btn btn-secondary" id="setting-browse-dir-music">选择目录</button>
-                      </div>
-                    </div>
-
-                    <div style="margin-bottom:10px">
-                      <label class="f-label">视频下载目录</label>
-                      <div class="row">
-                        <input class="search-input" id="setting-download-dir-video" type="text" placeholder="跟随总目录" style="flex:1">
-                        <button class="btn btn-secondary" id="setting-browse-dir-video">选择目录</button>
-                      </div>
-                    </div>
-
-                    <div style="margin-bottom:10px">
-                      <label class="f-label">实况照片目录</label>
-                      <div class="row">
-                        <input class="search-input" id="setting-download-dir-animated" type="text" placeholder="跟随总目录" style="flex:1">
-                        <button class="btn btn-secondary" id="setting-browse-dir-animated">选择目录</button>
-                      </div>
-                    </div>
-
-                    <div style="margin-bottom:0">
-                      <label class="f-label">图片下载目录</label>
-                      <div class="row">
-                        <input class="search-input" id="setting-download-dir-images" type="text" placeholder="跟随总目录" style="flex:1">
-                        <button class="btn btn-secondary" id="setting-browse-dir-images">选择目录</button>
-                      </div>
-                    </div>
+                <div class="adv-block">
+                  <div class="setting-subtitle">下载行为</div>
+                  <div class="f-switch">
+                    <label for="setting-motion-photo-default">默认生成实况照片</label>
+                    <input type="checkbox" class="switch" id="setting-motion-photo-default" checked>
                   </div>
-                </details>
-              </div>
-
-                <div class="f-row">
-                  <label>文件重名策略 <span class="eff eff-restart">需重启</span></label>
-                  <select class="search-input" id="setting-rename-strategy">
-                    <option value="skip">跳过</option>
-                    <option value="rename">自动重命名</option>
-                    <option value="overwrite">覆盖</option>
-                  </select>
-                </div>
-
-                <div class="f-switch">
-                  <label for="setting-motion-photo-default">默认生成实况照片</label>
-                  <input type="checkbox" class="switch" id="setting-motion-photo-default" checked>
-                </div>
-            </section>
-
-            <!-- ===== 应用 ===== -->
-            <section class="setting-group">
-              <h4 class="setting-group-title"><i data-lucide="cpu"></i>应用</h4>
-              <div class="f">
-                <label class="f-label">最大并发下载数 <span class="eff eff-live">立即生效</span></label>
-                <input class="search-input f-num" id="setting-max-concurrent" type="number" min="1" max="10" value="3">
-              </div>
-
-              <div class="f-row">
-                <label>日志级别 <span class="eff eff-restart">需重启</span></label>
-                <select class="search-input" id="setting-log-level">
-                  <option value="DEBUG">DEBUG</option>
-                  <option value="INFO">INFO</option>
-                  <option value="WARNING">WARNING</option>
-                  <option value="ERROR">ERROR</option>
-                </select>
-              </div>
-
-                <div class="f">
-                  <label class="f-label">历史记录最大保留条数 <span class="eff eff-restart">需重启</span></label>
-                  <input class="search-input f-num" id="setting-history-max-records" type="number" min="100" max="100000" value="1000">
-                </div>
-            </section>
-
-            <!-- ===== 网络 ===== -->
-            <section class="setting-group">
-              <h4 class="setting-group-title"><i data-lucide="wifi"></i>网络</h4>
-              <div class="setting-subtitle">代理</div>
-              <div style="margin-bottom:16px">
-
-                <!-- 代理三态（P3-1，P4-3 起改用分段按钮呈现）：关闭 / 跟随系统 / 手动。
-                     radio 留在 DOM 里视觉隐藏，system 默认 checked = 服务端 resolve_mode
-                     的无配置默认，JS 回读时按 config 真实值校正 -->
-                <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--text-secondary)">
-                  <div class="segmented" role="radiogroup" aria-label="代理模式">
-                    <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-off" value="off"><span>关闭</span></label>
-                    <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-system" value="system" checked><span>跟随系统</span></label>
-                    <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-manual" value="manual"><span>手动</span></label>
+                  <div class="f-row">
+                    <label>日志级别 <span class="eff eff-restart">需重启</span></label>
+                    <select class="search-input" id="setting-log-level">
+                      <option value="DEBUG">DEBUG</option>
+                      <option value="INFO">INFO</option>
+                      <option value="WARNING">WARNING</option>
+                      <option value="ERROR">ERROR</option>
+                    </select>
                   </div>
-                  <button type="button" class="btn btn-secondary btn-xs" id="proxy-test-btn">测试连接</button>
-                  <span id="proxy-test-result" style="font-size:11px;color:var(--text-tertiary)"></span>
-                </div>
-                <div id="proxy-system-hint" style="display:none;font-size:11px;color:var(--text-tertiary);margin-bottom:8px"></div>
-                <div class="f-hint" style="margin-bottom:8px">关闭 = 一律直连；跟随系统 = 用操作系统的代理设置；手动 = 按下方地址（平台专属优先于全局）</div>
-
-                <div id="proxy-fields" style="display:flex;flex-direction:column;gap:8px">
-                  <div><input class="search-input" id="setting-proxy-global" type="text" placeholder="全局代理 (http://127.0.0.1:7890)" style="width:100%"></div>
-                  <div><input class="search-input" id="setting-proxy-youtube" type="text" placeholder="YouTube 代理" style="width:100%"></div>
-                  <div><input class="search-input" id="setting-proxy-douyin" type="text" placeholder="抖音 代理" style="width:100%"></div>
-                  <div><input class="search-input" id="setting-proxy-bilibili" type="text" placeholder="B站 代理" style="width:100%"></div>
-                  <div><input class="search-input" id="setting-proxy-xiaohongshu" type="text" placeholder="小红书 代理" style="width:100%"></div>
-                </div>
-              </div>
-
-              <div class="setting-subtitle">抖音扫码登录（订阅功能需要）</div>
-              <!-- 抖音账号登录（新方案，优先用这个） -->
-              <div style="margin-bottom:16px;padding-top:12px;border-top:1px solid var(--border)">
-                <div style="margin-bottom:10px;font-size:12px;line-height:1.7;color:var(--text-secondary)">
-                  弹出浏览器窗口用抖音 App 扫码，登录一次长期有效。
-                  <span style="color:var(--text-tertiary)">有下载任务时无法登录，先把队列清空。</span>
-                  <a class="help-link" data-help="help-douyin" href="#">详细说明 →</a>
-                </div>
-                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                  <button class="btn btn-primary" id="dy-login-btn">扫码登录抖音</button>
-                  <button class="btn btn-secondary" id="dy-logout-btn" style="display:none">退出登录</button>
-                  <button class="btn btn-secondary btn-xs" id="dy-login-refresh" title="重新检查登录状态">刷新状态</button>
-                  <span id="dy-login-status" style="font-size:12px;flex:1;min-width:160px">正在检查登录状态…</span>
-                </div>
-                <div id="dy-login-box" style="display:none;margin-top:8px;padding:8px 10px;background:var(--bg-secondary);border-radius:6px;font-size:12px;line-height:1.6"></div>
-              </div>
-
-              <div class="setting-subtitle">Cookie（旧方案，抖音/B站可改用扫码）</div>
-              <div style="margin-bottom:16px">
-
-                <div style="margin-bottom:12px;font-size:12px;line-height:1.7;color:var(--text-secondary)">
-                  哪些平台需要 Cookie、三种文件格式、F12 怎么取，都写在解答页里。
-                  <a class="help-link" data-help="help-cookie" href="#">Cookie 配置详解 →</a>
+                  <div class="f-row">
+                    <label>历史记录最大保留条数 <span class="eff eff-restart">需重启</span></label>
+                    <input class="search-input f-num" id="setting-history-max-records" type="number" min="100" max="100000" value="1000">
+                  </div>
                 </div>
 
-                <label class="f-label">抖音 Cookie 文件路径 <span class="eff eff-live">立即生效</span></label>
-                <input class="search-input" id="setting-cookie-douyin" type="text" placeholder="~/.downloadkit/cookies/douyin.json" style="width:100%">
+                <div class="adv-block">
+                  <div class="setting-subtitle">代理</div>
+                  <!-- 代理三态（P3-1，P4-3 起改用分段按钮呈现）：关闭 / 跟随系统 / 手动。
+                       radio 留在 DOM 里视觉隐藏，system 默认 checked = 服务端 resolve_mode
+                       的无配置默认，JS 回读时按 config 真实值校正 -->
+                  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--text-secondary)">
+                    <div class="segmented" role="radiogroup" aria-label="代理模式">
+                      <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-off" value="off"><span>关闭</span></label>
+                      <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-system" value="system" checked><span>跟随系统</span></label>
+                      <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-manual" value="manual"><span>手动</span></label>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-xs" id="proxy-test-btn">测试连接</button>
+                    <span id="proxy-test-result" style="font-size:11px;color:var(--text-tertiary)"></span>
+                  </div>
+                  <div id="proxy-system-hint" style="display:none;font-size:11px;color:var(--text-tertiary);margin-bottom:8px"></div>
+                  <div class="f-hint" style="margin-bottom:8px">关闭 = 一律直连；跟随系统 = 用操作系统的代理设置；手动 = 按下方地址（平台专属优先于全局）</div>
 
-                <!-- 抖音 Cookie 助手（新增：登录并获取） -->
-                <div class="row" style="margin-top:6px">
-                  <button class="btn btn-primary btn-xs" id="cookie-login-douyin" data-platform="douyin"><i data-lucide="globe"></i>登录并获取</button>
-                  <button class="btn btn-secondary btn-xs" id="cookie-load-douyin" data-platform="douyin"><i data-lucide="search"></i>立即读取</button>
-                  <select class="search-input compact" id="cookie-browser-douyin">
-                    <option value="edge">Edge</option>
-                    <option value="chrome">Chrome</option>
-                  </select>
-                  <span id="cookie-status-douyin" style="font-size:11px;color:var(--text-secondary);flex:1"></span>
+                  <div id="proxy-fields" style="display:flex;flex-direction:column;gap:8px">
+                    <div><input class="search-input" id="setting-proxy-global" type="text" placeholder="全局代理 (http://127.0.0.1:7890)" style="width:100%"></div>
+                    <div><input class="search-input" id="setting-proxy-youtube" type="text" placeholder="YouTube 代理" style="width:100%"></div>
+                    <div><input class="search-input" id="setting-proxy-douyin" type="text" placeholder="抖音 代理" style="width:100%"></div>
+                    <div><input class="search-input" id="setting-proxy-bilibili" type="text" placeholder="B站 代理" style="width:100%"></div>
+                    <div><input class="search-input" id="setting-proxy-xiaohongshu" type="text" placeholder="小红书 代理" style="width:100%"></div>
+                  </div>
                 </div>
 
-                <div style="margin-top:12px">
-                  <label class="f-label">B站 Cookie 文件路径 <span class="eff eff-live">立即生效</span></label>
-                  <input class="search-input" id="setting-cookie-bilibili" type="text" placeholder="~/.downloadkit/cookies/bilibili.json" style="width:100%">
+                <div class="adv-block">
+                  <div class="setting-subtitle">启动行为</div>
+                  <div class="f-switch">
+                    <label for="setting-close-to-tray">关闭窗口时最小化到托盘</label>
+                    <input type="checkbox" class="switch" id="setting-close-to-tray">
+                    <span class="f-hint">常驻后台，订阅检查不中断 <span class="eff eff-next">下次启动生效</span></span>
+                  </div>
                 </div>
-
-                <!-- B站 Cookie 助手（新增：登录并获取） -->
-                <div class="row" style="margin-top:6px">
-                  <button class="btn btn-primary btn-xs" id="cookie-login-bilibili" data-platform="bilibili"><i data-lucide="globe"></i>登录并获取</button>
-                  <button class="btn btn-secondary btn-xs" id="cookie-load-bilibili" data-platform="bilibili"><i data-lucide="search"></i>立即读取</button>
-                  <select class="search-input compact" id="cookie-browser-bilibili">
-                    <option value="edge">Edge</option>
-                    <option value="chrome">Chrome</option>
-                  </select>
-                  <span id="cookie-status-bilibili" style="font-size:11px;color:var(--text-secondary);flex:1"></span>
-                </div>
-              </div>
-            </section>
-
-            <!-- ===== 启动与后台 ===== -->
-            <section class="setting-group">
-              <h4 class="setting-group-title"><i data-lucide="power"></i>启动与后台</h4>
-              <div style="margin-bottom:16px">
-
-                <div class="f-switch">
-                  <label for="setting-autostart">开机自动启动</label>
-                  <input type="checkbox" class="switch" id="setting-autostart">
-                  <span id="setting-autostart-hint" class="f-hint"></span>
-                </div>
-
-                <div class="f-switch">
-                  <label for="setting-close-to-tray">关闭窗口时最小化到托盘</label>
-                  <input type="checkbox" class="switch" id="setting-close-to-tray">
-                  <span class="f-hint">常驻后台，订阅检查不中断 <span class="eff eff-next">下次启动生效</span></span>
-                </div>
-              </div>
+              </details>
             </section>
 
             <!-- ===== 关于 ===== -->
@@ -638,9 +608,7 @@
             <nav class="help-toc" id="help-toc" aria-label="解答目录">
               <div class="help-toc-title">本页目录</div>
               <a class="help-toc-link" data-anchor="help-dir">下载的文件存在哪</a>
-              <a class="help-toc-link" data-anchor="help-cookie">Cookie 怎么配</a>
-              <a class="help-toc-link" data-anchor="help-douyin">抖音扫码登录</a>
-              <a class="help-toc-link" data-anchor="help-proxy">代理设置</a>
+              <a class="help-toc-link" data-anchor="help-login">哪些平台要登录</a>
               <a class="help-toc-link" data-anchor="help-faq">常见问题</a>
               <a class="help-toc-link" data-anchor="help-errors">报错对照</a>
             </nav>
@@ -656,83 +624,57 @@
                   <li><code>images</code> — 图片</li>
                   <li><code>animated</code> — 实况照片</li>
                 </ul>
-                <p>设置页「下载」组里有<b>只读路径预览</b>，直接列出每个分类实际会落到哪个目录。只有确实要把某一类文件放到别处时，才展开「高级」折叠单独指定 —— 留空即跟随总目录。</p>
+                <p>设置页「下载」组第一行就是总目录，旁边「打开」可以直接打开；展开「高级设置」→「存放位置」会列出每个分类的实际路径。</p>
                 <p class="help-note">v0.4.1 起会把老版本散落在系统下载目录里的 music / videos / animated 文件自动搬进总目录；搬不动的留在原地，原目录非空不会删。</p>
               </section>
 
-              <!-- 2 Cookie -->
-              <section class="help-block" id="help-cookie">
-                <h4>Cookie 怎么配</h4>
-                <p><b>哪些平台需要：</b></p>
+              <!-- 2 哪些平台要登录 -->
+              <section class="help-block" id="help-login">
+                <h4>哪些平台要登录</h4>
+                <p><b>必须登录：</b></p>
                 <ul>
-                  <li><b>抖音</b>：需要（否则视频解析失败）—— 不过现在更推荐下面的扫码登录</li>
-                  <li><b>B站</b>：建议配（1080P 高清需要登录）</li>
-                  <li><b>YouTube / 小红书 / 网易云 / QQ音乐 / 咪咕</b>：公开内容不需要</li>
+                  <li><b>抖音</b> —— 解析作品、创作者订阅都要登录态。设置首屏就有「扫码登录」，用抖音 App 扫一次<b>长期有效</b>，之后不用再管。</li>
                 </ul>
-                <p><b>文件格式（任选一种）：</b></p>
+                <p><b>可选登录：</b></p>
                 <ul>
-                  <li>纯文本：<code>name1=value1; name2=value2</code></li>
-                  <li>JSON：<code>{"name1": "value1", "name2": "value2"}</code></li>
-                  <li>Netscape：<code># Netscape HTTP Cookie File</code> 开头的 tab 分隔格式（yt-dlp 风格）</li>
+                  <li><b>B站</b> —— 不登录也能下，但 1080P 高清要登录。设置 →「高级设置」→「B站登录」→「扫码登录」，在弹出的窗口里用 B站 App 扫一次即可，之后不用再管。</li>
+                  <li><b>YouTube / 小红书 / 网易云 / QQ音乐 / 咪咕 / 酷狗 / 酷我</b> —— 公开内容不需要登录。</li>
                 </ul>
-                <p><b>怎么获取：</b></p>
-                <ol>
-                  <li>在浏览器（Edge / Chrome）里登录目标网站</li>
-                  <li>按 F12 → <b>Application</b> → <b>Cookies</b> → 复制需要的键值对</li>
-                  <li>粘到设置页的文本框，或存成文件后选文件</li>
-                </ol>
-                <p class="help-note">设置页的「立即读取」能一键从 Edge / Chrome 读取已登录的 Cookie；「登录并获取」会开浏览器窗口帮你完成登录。</p>
-              </section>
-
-              <!-- 3 抖音扫码登录 -->
-              <section class="help-block" id="help-douyin">
-                <h4>抖音扫码登录</h4>
-                <p><b>创作者订阅</b>功能需要登录抖音。点设置页的「扫码登录抖音」会弹出一个浏览器窗口，用抖音 App 扫码即可，<b>登录一次长期有效</b>，之后不用再管 Cookie。</p>
                 <p class="help-warn">登录窗口和下载不能同时进行，有下载任务时会暂时无法登录 —— 先把队列清空再扫码。</p>
-                <p>登录状态随时可以用「刷新状态」复查，「退出登录」也在这里。</p>
+                <p>登录状态随时可以用「刷新状态」复查，「退出登录」也在同一行。已经登录时再点「扫码登录」会直接提示当前账号，不会弹窗。</p>
               </section>
 
-              <!-- 4 代理 -->
-              <section class="help-block" id="help-proxy">
-                <h4>代理设置</h4>
-                <p>位置：设置 →「网络」→「代理」</p>
-                <ul>
-                  <li><b>三态开关</b>：<b>关闭</b> 一律直连；<b>跟随系统</b> 用操作系统的代理设置（改完系统代理点「测试连接」确认）；<b>手动</b> 按下方地址走</li>
-                  <li><b>全局代理</b>：手动模式下对所有平台生效，格式 <code>http://127.0.0.1:7890</code>（Clash / v2rayN 默认端口 7890，以你的代理软件为准）</li>
-                  <li><b>按平台覆盖</b>：YouTube / 抖音 / B站 / 小红书 各自留空即跟随全局</li>
-                  <li><b>测试连接</b>：按当前模式测一次连通性和延迟，不通会给出中文原因（超时 / 端口不通）</li>
-                </ul>
-                <p>改完记得保存。访问不了的平台（比如 YouTube）没配代理时，表现就是一直连不上。</p>
-              </section>
-
-              <!-- 5 FAQ -->
+              <!-- 3 常见问题 -->
               <section class="help-block" id="help-faq">
                 <h4>常见问题</h4>
                 <dl class="help-faq">
+                  <dt>刚装好，需要先配什么吗？</dt>
+                  <dd>不用。默认值开箱即用：搜索、粘贴链接解析、下载全都直接能跑。设置页首屏只有下载目录、重名策略、并发数、开机自启和抖音登录，其余都收在「高级设置」里，不展开也不影响使用。</dd>
+
                   <dt>下载的文件找不到了？</dt>
-                  <dd>设置 →「下载」组第一行就是总目录，旁边「打开」可以直接打开；下面的只读预览列出每个分类的实际路径。</dd>
+                  <dd>设置 →「下载」组第一行就是总目录，旁边「打开」可以直接打开；想知道每个分类落到哪，展开「高级设置」→「存放位置」。</dd>
 
                   <dt>抖音视频解析失败？</dt>
-                  <dd>多半是没登录，按上面「抖音扫码登录」扫一次。如果链接本身失效了，重新复制一条分享链接再试。</dd>
+                  <dd>多半是没登录，回设置页首屏点「扫码登录」扫一次（见上面「哪些平台要登录」）。如果链接本身失效了，重新复制一条分享链接再试。</dd>
 
                   <dt>提示「短链解析失败(1/3) … 后重试」？</dt>
                   <dd>程序会自动隔一段时间重试。抖音的分享短链有频率限制，短时间内连续解析容易被挡，稍等几分钟再贴新链接。</dd>
 
                   <dt>歌单解析失败？</dt>
-                  <dd>原始提示一般就三种原因：歌单不存在、需要登录、或网络问题 —— 先核对链接是否完整，再看网络 / 代理。</dd>
+                  <dd>常见三种原因：歌单不存在、链接里缺了歌单 id、或网络问题 —— 先核对链接是否完整，再看网络。</dd>
 
                   <dt>文件重名怎么处理？</dt>
-                  <dd>设置 →「下载」→「文件重名策略」三选一：跳过（默认）/ 自动重命名 / 覆盖。改动需重启生效。</dd>
+                  <dd>设置 →「文件重名策略」三选一：跳过（默认）/ 自动重命名 / 覆盖。改动需重启生效。</dd>
 
                   <dt>关掉窗口程序还在跑吗？</dt>
-                  <dd>开「关闭窗口时最小化到托盘」就常驻后台、订阅检查不中断；要开机自启再开「开机自动启动」。这两项都是下次启动生效。</dd>
+                  <dd>「开机自动启动」在设置首屏；「关闭窗口时最小化到托盘」在「高级设置」→「启动行为」。开了托盘就常驻后台、订阅检查不中断。托盘是下次启动生效，自启勾上立即写注册表。</dd>
 
                   <dt>B站想下 1080P？</dt>
-                  <dd>1080P 需要登录态，给 B站 配上 Cookie 即可，见上面「Cookie 怎么配」。</dd>
+                  <dd>1080P 需要登录态，到「高级设置」→「B站登录」→「扫码登录」，用 B站 App 扫一次即可，见上面「哪些平台要登录」。</dd>
                 </dl>
               </section>
 
-              <!-- 6 报错对照 -->
+              <!-- 4 报错对照 -->
               <section class="help-block" id="help-errors">
                 <h4>报错对照</h4>
                 <table class="help-table">
@@ -744,11 +686,6 @@
                       <td>未捕获到视频流，作品可能不存在或需要登录</td>
                       <td>抖音未登录，或作品已删除 / 私密</td>
                       <td>先扫码登录；仍失败就换一条链接</td>
-                    </tr>
-                    <tr>
-                      <td>Cookie 文件不存在: 路径</td>
-                      <td>路径填错，或文件被删了</td>
-                      <td>重新选文件，或用「立即读取」</td>
                     </tr>
                     <tr>
                       <td>歌单解析失败，可能原因：歌单不存在、需要登录、或网络问题</td>
@@ -763,7 +700,7 @@
                     <tr>
                       <td>返回的不是视频数据（错误页）</td>
                       <td>视频流签名过期，或被代理拦截</td>
-                      <td>在队列里点重试；再检查代理设置</td>
+                      <td>在队列里点重试；内网环境检查「高级设置」里的代理</td>
                     </tr>
                     <tr>
                       <td>加载设置失败 / 设置保存失败</td>
@@ -772,14 +709,14 @@
                     </tr>
                   </tbody>
                 </table>
-                <p class="help-note">拿不准就把设置 →「应用」→「日志级别」调成 DEBUG（需重启），重现一次问题，报错会带出更多信息。</p>
+                <p class="help-note">拿不准就把「高级设置」→「日志级别」调成 DEBUG（需重启），重现一次问题，报错会带出更多信息。</p>
               </section>
 
               <!-- 搜索无结果时的空状态（help.js filterHelp 控制） -->
               <div id="help-empty" class="empty-state" style="display:none">
                 <div class="empty-title">没有找到相关解答</div>
                 <div style="font-size:12px;color:var(--text-secondary);margin-top:4px">
-                  换个关键词试试，比如「代理」「Cookie」，或直接粘贴报错文字
+                  换个关键词试试，比如「登录」「代理」「下载目录」，或直接粘贴报错文字
                 </div>
               </div>
             </div>
@@ -825,14 +762,15 @@
 </div>
 
 <script src="js/utils.js?v=20261003a"></script>
-<script src="js/music.js?v=20260927i"></script>
-<script src="js/resource.js?v=20261004c"></script>
+<script src="js/music.js?v=20261019a"></script>
+<script src="js/resource.js?v=20261019a"></script>
 <script src="js/files.js?v=20260927m"></script>
-<script src="js/queue.js?v=20260927m"></script>
-<script src="js/settings.js?v=20260927m"></script>
-<script src="js/douyin-login.js?v=20260927m"></script>
+<script src="js/queue.js?v=20261019a"></script>
+<script src="js/settings.js?v=20261019b"></script>
+<script src="js/douyin-login.js?v=20261019b"></script>
+<script src="js/bilibili-login.js?v=20261019a"></script>
 <script src="js/subscriptions.js?v=20260927m"></script>
-<script src="js/collections.js?v=20260927m"></script>
+<script src="js/collections.js?v=20261019a"></script>
 <script src="js/help.js?v=20260927g"></script>
 <script src="js/app.js?v=20260927c"></script>
 </body>

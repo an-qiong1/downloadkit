@@ -33,7 +33,7 @@ Write-Host "Project dir: $Root" -ForegroundColor Gray
 
 # === 1. Resolve build tool (pinned to the project .venv) ===
 Write-Host ""
-Write-Host "[1/3] Checking build tools..." -ForegroundColor Yellow
+Write-Host "[1/4] Checking build tools..." -ForegroundColor Yellow
 
 $VenvPython = Join-Path $Root ".venv\Scripts\python.exe"
 if (-not (Test-Path $VenvPython)) {
@@ -59,7 +59,7 @@ Write-Host "  PyInstaller OK" -ForegroundColor Green
 
 # === 2. Clean old build (only PyInstaller outputs, NOT spec/iss/scripts) ===
 Write-Host ""
-Write-Host "[2/3] Cleaning old build..." -ForegroundColor Yellow
+Write-Host "[2/4] Cleaning old build..." -ForegroundColor Yellow
 # PyInstaller outputs to dist/ and build/downloadkit/ (intermediate cache).
 # DO NOT delete the whole build/ folder - that would wipe out our spec/iss/scripts.
 Remove-Item -Recurse -Force "dist" -ErrorAction SilentlyContinue
@@ -68,17 +68,73 @@ Write-Host "  Cleaned" -ForegroundColor Green
 
 # === 3. PyInstaller build ===
 Write-Host ""
-Write-Host "[3/3] PyInstaller (onefile)..." -ForegroundColor Yellow
+Write-Host "[3/4] PyInstaller (onefile)..." -ForegroundColor Yellow
 & $PyInstallerExe build\pyinstaller\downloadkit.spec
 if ($LASTEXITCODE -ne 0) { Write-Error "PyInstaller failed (exit $LASTEXITCODE)"; exit 1 }
 if (-not (Test-Path "dist\downloadkit.exe")) { Write-Error "PyInstaller did not produce dist\downloadkit.exe"; exit 1 }
 $exeSize = [math]::Round((Get-Item "dist\downloadkit.exe").Length / 1MB, 2)
 Write-Host "  PyInstaller done (EXE: $exeSize MB)" -ForegroundColor Green
 
+# === 4. 打包便携压缩包（exe + ffmpeg + downloads + 说明） ===
+Write-Host ""
+Write-Host "[4/4] Packaging portable zip..." -ForegroundColor Yellow
+
+$PortableDir = Join-Path "dist" "DownloadKit"
+if (Test-Path $PortableDir) { Remove-Item -Recurse -Force $PortableDir }
+New-Item -ItemType Directory -Force -Path $PortableDir | Out-Null
+
+# 1) exe 本体
+Copy-Item "dist\downloadkit.exe" $PortableDir -Force
+
+# 2) ffmpeg / ffprobe 随包——朋友机器不装 ffmpeg 也能合并 B 站音视频、转码音乐
+$BinDir = Join-Path $Root "build\bin"
+$FfmpegSrc = Join-Path $BinDir "ffmpeg.exe"
+$FfprobeSrc = Join-Path $BinDir "ffprobe.exe"
+if (Test-Path $FfmpegSrc) {
+    Copy-Item $FfmpegSrc $PortableDir -Force
+    if (Test-Path $FfprobeSrc) { Copy-Item $FfprobeSrc $PortableDir -Force }
+    Write-Host "  ffmpeg: included" -ForegroundColor Green
+} else {
+    Write-Host "  ffmpeg: NOT found at $FfmpegSrc" -ForegroundColor Red
+    Write-Host "    朋友机器没装 ffmpeg 时 B 站合并/音乐转码会失败。" -ForegroundColor Yellow
+    Write-Host "    去 https://www.gyan.dev/ffmpeg/builds/ 下 essentials 版，" -ForegroundColor Yellow
+    Write-Host "    把 ffmpeg.exe + ffprobe.exe 放进 build\bin\ 再重新构建。" -ForegroundColor Yellow
+}
+
+# 3) 下载目录占位（首次运行会自动建 music/videos/... 子分类）
+$DownloadsDir = Join-Path $PortableDir "downloads"
+New-Item -ItemType Directory -Force -Path $DownloadsDir | Out-Null
+# 空目录不会被 Compress-Archive 打进 zip，放个占位文件让 downloads/ 出现在解压结果里
+Set-Content -Path (Join-Path $DownloadsDir "下载的文件会保存在这里.txt") `
+    -Value "下载的视频 / 音乐 / 图片会保存在本目录（downloads\）下。" -Encoding UTF8
+
+# 4) 使用说明 + 免责声明
+$Readme = Join-Path $PortableDir "使用说明.txt"
+@"
+DownloadKit 使用说明
+====================
+1. 双击 downloadkit.exe 启动，托盘出现图标并自动打开操作页面。
+2. 粘贴链接即可下载（抖音 / B站 / 小红书 / YouTube / 网易云 / QQ音乐 等）。
+3. 下载的文件保存在本文件夹的 downloads\ 下。
+4. 抖音 / B站 需要登录时，在设置里扫码或导入浏览器 Cookie。
+5. 开了 VPN/代理不影响抖音/B站/小红书（国内平台直连）；YouTube 走系统代理。
+
+免责声明：本工具仅供个人备份 / 离线观看自己有权访问的内容，
+禁止商用、禁止二次分发、去除水印后转载。平台可能封号，后果自负。
+"@ | Set-Content -Path $Readme -Encoding UTF8
+
+# 5) 打 zip
+$ZipPath = "dist\DownloadKit-portable.zip"
+if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
+Compress-Archive -Path "$PortableDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
+$zipSize = [math]::Round((Get-Item $ZipPath).Length / 1MB, 2)
+Write-Host "  Portable zip: $ZipPath ($zipSize MB)" -ForegroundColor Green
+
 # === Done ===
 Write-Host ""
 Write-Host "=== Build Result ===" -ForegroundColor Cyan
-Write-Host "  EXE: dist\downloadkit.exe ($exeSize MB)" -ForegroundColor Green
+Write-Host "  EXE:  dist\downloadkit.exe ($exeSize MB)" -ForegroundColor Green
+Write-Host "  ZIP:  $ZipPath ($zipSize MB)" -ForegroundColor Green
+Write-Host "        (解压即用，下载内容落在解压目录的 downloads\ 下)" -ForegroundColor Gray
 Write-Host ""
-Write-Host "Next: double-click dist\downloadkit.exe to launch" -ForegroundColor Cyan
-Write-Host "       (or copy it anywhere - portable, no install required)" -ForegroundColor Cyan
+Write-Host "发给朋友：把 DownloadKit-portable.zip 发过去，解压后双击 exe 即可。" -ForegroundColor Cyan

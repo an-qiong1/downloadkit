@@ -180,7 +180,9 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    # UPX 压缩是杀软误报重灾区（朋友双击就弹 SmartScreen/拦截），
+    # 体积换信任，关掉。要进一步降误报可上代码签名（codesign_identity）。
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,

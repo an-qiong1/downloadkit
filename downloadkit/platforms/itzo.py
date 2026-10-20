@@ -55,7 +55,7 @@ async def search_and_get_url(title: str, artist: str,
 
     keyword = f"{title} {artist}"
 
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, trust_env=False) as client:
         for src_type in types:
             data = {"input": keyword, "filter": "name", "type": src_type, "page": "1"}
             try:

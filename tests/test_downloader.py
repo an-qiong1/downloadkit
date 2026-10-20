@@ -109,13 +109,12 @@ class TestEmptyArtifactCleanup:
                         platform="soda", song_id="")
 
         # 全链失败：_get_download_url 返 None，各级 search 都抛，产物不落
+        # 2026-10-19：itzo / migu 已从下载链移除，这里不再 patch 它们
         async def _boom(*a, **k):
             raise RuntimeError("无源")
         with patch('downloadkit.downloader._get_download_url',
                    new=AsyncMock(return_value=None)), \
-             patch('downloadkit.downloader.itzo_search', new=_boom), \
              patch('downloadkit.downloader.gequbao_search', new=_boom), \
-             patch('downloadkit.downloader.migu_search', new=_boom), \
              patch('downloadkit.downloader.kuwo_search', new=_boom), \
              patch('downloadkit.downloader.kugou_search', new=_boom), \
              patch('downloadkit.downloader.soda_search', new=_boom), \
@@ -292,9 +291,9 @@ class TestPreviewInterception:
                 return _Ctx(_Resp(url))
 
         monkeypatch.setattr(downloader, "_get_download_url", _preview_url)
-        monkeypatch.setattr(downloader, "itzo_search", _full_search)
-        for name in ("gequbao_search", "migu_search", "kuwo_search",
-                     "kugou_search", "soda_search"):
+        # 2026-10-19：itzo/migu 已从下载链移除，第二个源改用 gequbao
+        monkeypatch.setattr(downloader, "gequbao_search", _full_search)
+        for name in ("kuwo_search", "kugou_search", "soda_search"):
             monkeypatch.setattr(downloader, name, _none_search)
         monkeypatch.setattr(downloader, "_download_via_ytdlp", _no_ytdlp)
         monkeypatch.setattr(downloader, "enrich_metadata", _no_enrich)
@@ -336,8 +335,8 @@ class TestCancelSignalPropagation:
         async def _cancel_stream(url, filepath, task_id=None, duration_sec=0):
             raise CancelException("下载已取消")
 
-        async def _itzo_hit(*a, **k):
-            return "https://x/itzo.mp3"  # Step 2 命中，_stream 抛取消
+        async def _gequbao_hit(*a, **k):
+            return "https://x/gequbao.mp3"  # 第一级第三方源命中，_stream 抛取消
 
         def _mk_search(name):
             async def _s(*a, **k):
@@ -362,8 +361,9 @@ class TestCancelSignalPropagation:
         monkeypatch.setattr(downloader, "download_queue", _Q())
         monkeypatch.setattr(downloader, "_get_download_url", _no_direct)
         monkeypatch.setattr(downloader, "_stream_download", _cancel_stream)
-        monkeypatch.setattr(downloader, "itzo_search", _itzo_hit)
-        for name in ("gequbao", "migu", "kuwo", "kugou", "soda"):
+        # 2026-10-19：itzo 已移除，改用 gequbao 作为「第一个会命中的源」
+        monkeypatch.setattr(downloader, "gequbao_search", _gequbao_hit)
+        for name in ("kuwo", "kugou", "soda"):
             monkeypatch.setattr(downloader, f"{name}_search",
                                 _mk_search(name))
         monkeypatch.setattr(downloader, "_download_via_ytdlp", _ytdlp)
@@ -393,8 +393,8 @@ class TestCancelSignalPropagation:
         async def _pause_stream(url, filepath, task_id=None, duration_sec=0):
             raise PauseException("下载已暂停")
 
-        async def _itzo_hit(*a, **k):
-            return "https://x/itzo.mp3"
+        async def _gequbao_hit(*a, **k):
+            return "https://x/gequbao.mp3"
 
         def _mk_search(name):
             async def _s(*a, **k):
@@ -415,8 +415,9 @@ class TestCancelSignalPropagation:
         monkeypatch.setattr(downloader, "download_queue", _Q())
         monkeypatch.setattr(downloader, "_get_download_url", _no_direct)
         monkeypatch.setattr(downloader, "_stream_download", _pause_stream)
-        monkeypatch.setattr(downloader, "itzo_search", _itzo_hit)
-        for name in ("gequbao", "migu", "kuwo", "kugou", "soda"):
+        # 2026-10-19：itzo 已移除，改用 gequbao
+        monkeypatch.setattr(downloader, "gequbao_search", _gequbao_hit)
+        for name in ("kuwo", "kugou", "soda"):
             monkeypatch.setattr(downloader, f"{name}_search",
                                 _mk_search(name))
 

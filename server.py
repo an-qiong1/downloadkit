@@ -186,18 +186,27 @@ class PickDirectoryRequest(BaseModel):
 
 @app.get("/api/search")
 async def api_search(keyword: str = Query(...), count: int = 30):
-    songs = await search_all(keyword, limit=count)
+    """搜索歌曲（跨平台结果按「同一个录音」合并）。
+
+    返回每一组：首条的 title/artist/album/song_id/platform 保持原样
+    （老前端照样能用），额外带 `sources`（全部平台来源）与
+    `platforms`（去重后的平台名列表），供前端展示多源标签。
+
+    `count` 的语义保持改造前不变：**最终返回的条数上限**。
+    合并改在 limit 之后做会导致它悄悄变成「每平台条数」——
+    3 个平台各搜 count 条，分组后总数最多 3×count，老调用方
+    （CLI 的 count、前端分页）全都会拿到超量结果。
+    所以这里按 count 截断分组结果，sources 里仍保留全部来源信息。
+    """
+    from downloadkit.searcher import search_grouped
+
+    limit = max(1, min(count, 100))
+    groups = await search_grouped(keyword, limit=limit)
     return {
-        "songs": [
-            {
-                "title": s.title,
-                "artist": s.artist,
-                "album": s.album,
-                "platform": s.platform,
-                "song_id": s.song_id,
-            }
-            for s in songs
-        ]
+        "songs": [g.as_dict() for g in groups[:limit]],
+        # 合并前后的数量，便于排查「怎么少了几条」
+        "merged_from": sum(len(g.songs) for g in groups),
+        "group_count": len(groups),
     }
 
 @app.post("/api/song-info")
@@ -800,6 +809,92 @@ class PlaylistBatchDownloadRequest(BaseModel):
     batch_size: int = 5  # 同时下载的歌曲数（对应 download_queue 的并发数）
 
 
+def _finalize_batch(batch_tid: str) -> None:
+    """全部曲目到达终态后收尾。
+
+    没有这一步的话 status 永远停在 "downloading"，前端
+    pollBatchProgress 只在 done/cancelled/failed 时停止 → 进度条
+    永远转下去，大歌单跑完也看不出结束。
+
+    2026-10-19：从 api_playlist_batch_download 的闭包里提出来 ——
+    「补下失败项」要用同一套收尾逻辑，闭包没法跨请求复用。
+    """
+    info = _downloads.get(batch_tid)
+    if not info:
+        return
+    songs = info.get("songs", {})
+    if len(songs) < info.get("total", 0):
+        return
+    if info.get("status") == "cancelled":
+        # 用户已点「停止下载」：保持 cancelled 终态（别让收尾把它
+        # 覆盖成 done），但 lane 归还照常做（release 幂等）。
+        info["finished_at"] = time.time()
+        download_queue.release_lane(f"batch:{batch_tid}")
+        return
+    statuses = [s.get("status") for s in songs.values()]
+    if any(s == "paused" for s in statuses):
+        info["status"] = "paused"
+        return
+    if all(s in ("completed", "failed", "cancelled") for s in statuses):
+        # 全部终态才终结。cancelled 必须算终态：否则一键停止后
+        # 剩余在跑的曲收尾时会把批状态从 cancelled 覆盖回 done。
+        info["status"] = "done"
+        info["finished_at"] = time.time()
+    download_queue.release_lane(f"batch:{batch_tid}")
+
+
+def _make_batch_download_func(song, idx: int, batch_tid: str):
+    """构造某一首曲的 download_func（初次入队与补下失败项共用）。"""
+    from downloadkit.exceptions import CancelException, PauseException
+
+    song_task_id = f"{batch_tid}_s{idx}"
+
+    async def _download_func(task: DownloadTask):
+        try:
+            result = await download_song(song, task_id=song_task_id)
+            if result:
+                _downloads[batch_tid]["songs"][idx] = {
+                    "status": "completed",
+                    "filename": result.name,
+                }
+                _downloads[batch_tid]["completed"] += 1
+                task.status = TaskStatus.COMPLETED
+                task.progress = 1.0
+                task.filename = result.name
+                _downloads[song_task_id] = {"status": "done", "filename": result.name}
+            else:
+                _downloads[batch_tid]["songs"][idx] = {
+                    "status": "failed",
+                    "error": "下载失败（无直链）",
+                }
+                _downloads[batch_tid]["failed"] += 1
+                task.status = TaskStatus.FAILED
+                task.error = "Download failed"
+                _downloads[song_task_id] = {"status": "failed", "error": "Download failed"}
+        except CancelException:
+            _downloads[batch_tid]["songs"][idx] = {"status": "cancelled"}
+            _downloads[song_task_id] = {"status": "cancelled"}
+            raise
+        except PauseException:
+            _downloads[batch_tid]["songs"][idx] = {"status": "paused"}
+            _downloads[song_task_id] = {"status": "paused"}
+            raise
+        except Exception as e:
+            _downloads[batch_tid]["songs"][idx] = {
+                "status": "failed",
+                "error": str(e),
+            }
+            _downloads[batch_tid]["failed"] += 1
+            task.status = TaskStatus.FAILED
+            task.error = str(e)
+            _downloads[song_task_id] = {"status": "failed", "error": str(e)}
+            raise
+        finally:
+            _finalize_batch(batch_tid)
+
+    return _download_func
+
+
 @app.post("/api/playlist/batch-download")
 async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
     """解析歌单并批量加入下载队列，支持大歌单分批并发。"""
@@ -832,6 +927,9 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
         "playlist_name": pl.name,
         "platform": pl.platform,
         "songs": {},  # index -> {"status": ..., "filename": ..., "error": ...}
+        # 原曲目留档：补下失败项时不用重新解析歌单（那要多打一次平台接口，
+        # 且歌单可能在两次之间被改过）。SongInfo 是 dataclass，直接存对象即可。
+        "_songs": list(pl.songs),
     }
 
     # 本批次的独立并发额度名。用独立额度而不是全局额度：UI 传的
@@ -839,90 +937,11 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
     # 的全局额度，反之亦然。
     lane_name = f"batch:{task_id}"
 
-    def _finalize_batch(batch_tid: str):
-        """全部曲目到达终态后收尾。
-
-        没有这一步的话 status 永远停在 "downloading"，前端
-        pollBatchProgress 只在 done/cancelled/failed 时停止 → 进度条
-        永远转下去，大歌单跑完也看不出结束。
-        """
-        info = _downloads.get(batch_tid)
-        if not info:
-            return
-        songs = info.get("songs", {})
-        if len(songs) < info.get("total", 0):
-            return
-        if info.get("status") == "cancelled":
-            # 用户已点「停止下载」：保持 cancelled 终态（别让收尾把它
-            # 覆盖成 done），但 lane 归还照常做（release 幂等）。
-            info["finished_at"] = time.time()
-            download_queue.release_lane(f"batch:{batch_tid}")
-            return
-        statuses = [s.get("status") for s in songs.values()]
-        if any(s == "paused" for s in statuses):
-            info["status"] = "paused"
-            return
-        if all(s in ("completed", "failed", "cancelled") for s in statuses):
-            # 全部终态才终结。cancelled 必须算终态：否则一键停止后
-            # 剩余在跑的曲收尾时会把批状态从 cancelled 覆盖回 done。
-            info["status"] = "done"
-            _downloads[batch_tid]["finished_at"] = time.time()
-        download_queue.release_lane(f"batch:{batch_tid}")
-
-    # Step 3: 逐首入队
-    async def _make_download_func(song: SongInfo, idx: int, batch_tid: str):
-        song_task_id = f"{batch_tid}_s{idx}"
-
-        async def _download_func(task: DownloadTask):
-            try:
-                result = await download_song(song, task_id=song_task_id)
-                if result:
-                    _downloads[batch_tid]["songs"][idx] = {
-                        "status": "completed",
-                        "filename": result.name,
-                    }
-                    _downloads[batch_tid]["completed"] += 1
-                    task.status = TaskStatus.COMPLETED
-                    task.progress = 1.0
-                    task.filename = result.name
-                    _downloads[song_task_id] = {"status": "done", "filename": result.name}
-                else:
-                    _downloads[batch_tid]["songs"][idx] = {
-                        "status": "failed",
-                        "error": "下载失败（无直链）",
-                    }
-                    _downloads[batch_tid]["failed"] += 1
-                    task.status = TaskStatus.FAILED
-                    task.error = "Download failed"
-                    _downloads[song_task_id] = {"status": "failed", "error": "Download failed"}
-            except CancelException:
-                _downloads[batch_tid]["songs"][idx] = {"status": "cancelled"}
-                _downloads[song_task_id] = {"status": "cancelled"}
-                raise
-            except PauseException:
-                _downloads[batch_tid]["songs"][idx] = {"status": "paused"}
-                _downloads[song_task_id] = {"status": "paused"}
-                raise
-            except Exception as e:
-                _downloads[batch_tid]["songs"][idx] = {
-                    "status": "failed",
-                    "error": str(e),
-                }
-                _downloads[batch_tid]["failed"] += 1
-                task.status = TaskStatus.FAILED
-                task.error = str(e)
-                _downloads[song_task_id] = {"status": "failed", "error": str(e)}
-                raise
-            finally:
-                _finalize_batch(batch_tid)
-
-        return _download_func
-
-    for idx, song in enumerate(pl.songs):
-        dl_func = await _make_download_func(song, idx, task_id)
-        song_task_id = f"{task_id}_s{idx}"
+    async def _enqueue_one(song, idx: int):
+        """把「第 idx 首」放进队列（初次入队与补下失败项共用）。"""
+        dl_func = _make_batch_download_func(song, idx, task_id)
         await download_queue.add_task(
-            task_id=song_task_id,
+            task_id=f"{task_id}_s{idx}",
             url=str(song.song_id or ""),
             platform=song.platform or "soda",
             title=f"{idx + 1}. {song.title} - {song.artist}",
@@ -930,6 +949,9 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
             lane=lane_name,
             lane_size=batch_size,
         )
+
+    for idx, song in enumerate(pl.songs):
+        await _enqueue_one(song, idx)
 
     logger.info(
         f"[Playlist Batch] {pl.name}: {total} 首, 并发={batch_size}, "
@@ -944,6 +966,7 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
     }
 
 
+
 @app.get("/api/playlist/batch/{task_id}")
 async def api_playlist_batch_status(task_id: str):
     """查询歌单批量下载进度。"""
@@ -952,7 +975,90 @@ async def api_playlist_batch_status(task_id: str):
         raise HTTPException(404, "Task not found")
     if info.get("type") != "playlist_batch":
         raise HTTPException(400, "Not a playlist batch task")
-    return info
+    # _songs 是 SongInfo 对象列表，不能直接 JSON 序列化，且前端也不需要
+    return {k: v for k, v in info.items() if not k.startswith("_")}
+
+
+@app.post("/api/playlist/batch/{task_id}/retry-failed")
+async def api_playlist_batch_retry_failed(task_id: str):
+    """补下失败项（只重跑 status=failed 的那几首）。
+
+    为什么需要它：批任务跑完 368 首、失败 5 首时，没有这个入口就只能
+    整批重来 —— rename_strategy=skip 虽然会跳过已存在的文件，但每首
+    都要重新走一遍解析链（8 个源逐个试），实际是白跑几分钟。
+
+    语义：
+      - 只挑 songs 里 status == "failed" 的 idx 重新入队；
+      - 先把这些条目的记账清掉（songs 里 delete + failed 计数回退），
+        否则 _finalize_batch 见到旧终态会以为它们早就完事了；
+      - 批状态回到 downloading，lane 重新申请（上一轮收尾时已 release）；
+      - 没有失败项时返回 retried=0，前端据此提示「没有需要补下的」。
+    """
+    info = _downloads.get(task_id)
+    if not info:
+        raise HTTPException(404, "Task not found")
+    if info.get("type") != "playlist_batch":
+        raise HTTPException(400, "Not a playlist batch task")
+
+    songs_snapshot = info.get("_songs") or []
+    songs_state = info.get("songs", {})
+    failed_idx = sorted(
+        idx for idx, s in songs_state.items()
+        if isinstance(s, dict) and s.get("status") == "failed"
+    )
+
+    if not failed_idx:
+        return {"task_id": task_id, "retried": 0,
+                "message": "没有失败项需要补下"}
+
+    # 重新入队前把旧终态清掉。不清的话：
+    #   1. _finalize_batch 里 len(songs) < total 的判断会提前放行
+    #   2. 前端状态点仍显示红色，看不出「又开始下了」
+    for idx in failed_idx:
+        songs_state.pop(idx, None)
+    info["failed"] = 0
+
+    if not songs_snapshot:
+        # 老任务（本改动之前创建的）没有 _songs 留档，只能退回「重新解析」。
+        # 这里不静默失败，明确告诉前端需要重新解析歌单。
+        raise HTTPException(
+            409,
+            "这个批任务创建于旧版本，没有保留曲目信息，请重新解析歌单后再下载",
+        )
+
+    batch_size = max(1, min(info.get("batch_size") or 5, len(failed_idx)))
+    lane_name = f"batch:{task_id}"
+    # 上一轮收尾时 lane 已被 release，重新申请（ensure_lane 幂等）
+    download_queue.ensure_lane(lane_name, info.get("batch_size") or 5)
+
+    info["status"] = "downloading"
+    info.pop("finished_at", None)
+
+    for idx in failed_idx:
+        if idx >= len(songs_snapshot):
+            continue
+        song = songs_snapshot[idx]
+        dl_func = _make_batch_download_func(song, idx, task_id)
+        await download_queue.add_task(
+            task_id=f"{task_id}_s{idx}",
+            url=str(song.song_id or ""),
+            platform=song.platform or "soda",
+            title=f"{idx + 1}. {song.title} - {song.artist}",
+            download_func=dl_func,
+            lane=lane_name,
+            lane_size=info.get("batch_size") or 5,
+        )
+
+    logger.info(
+        f"[Playlist Batch] 补下失败项 {task_id}: {len(failed_idx)} 首 "
+        f"（原失败 {len(failed_idx)}）"
+    )
+    return {
+        "task_id": task_id,
+        "retried": len(failed_idx),
+        "total": info.get("total", 0),
+        "batch_size": batch_size,
+    }
 
 
 @app.post("/api/playlist/batch/{task_id}/cancel")
@@ -2309,7 +2415,9 @@ async def api_douyin_login_start(req: DouyinLoginStartRequest):
     except Exception as e:
         raise HTTPException(500, f"启动登录失败：{e}")
 
-    # ok=False 是业务性拒绝（如下载中），用 409 让前端能区分「失败」和「被拒」
+    # ok=False 是业务性拒绝（如下载中），用 409 让前端能区分「失败」和「被拒」。
+    # already_logged / already_running 是「无需再登录」，不是拒绝 ——
+    # 它们的 ok=True，不会走到这里，前端另有分支处理。
     if not result.get("ok"):
         return JSONResponse(status_code=409, content=result)
     return result
@@ -2335,6 +2443,128 @@ async def api_douyin_logout():
         raise HTTPException(500, f"退出登录失败：{e}")
     if not result.get("ok"):
         return JSONResponse(status_code=409, content=result)
+    return result
+
+
+# ------------------------------------------------------------------
+# B站扫码登录
+# ------------------------------------------------------------------
+# 与抖音同一套方案：Playwright 开有头窗口 → 用户扫码 → cookie 落在
+# 程序自己的 profile 里。**不再走「从系统浏览器读 Cookie」** ——
+# Edge/Chrome 的 App-Bound 加密会让读取直接抛
+# "This operation requires admin"，用户明明登录了却读不到。
+
+class BilibiliLoginStartRequest(BaseModel):
+    timeout: int = 300
+
+
+@app.get("/api/bilibili/login/status")
+async def api_bilibili_login_status():
+    """查询 B站登录态（只读落盘 cookie 文件，很快）"""
+    from downloadkit import bilibili_login
+    try:
+        return await bilibili_login.login_status()
+    except Exception as e:
+        raise HTTPException(500, f"查询登录态失败：{e}")
+
+
+@app.post("/api/bilibili/login/start")
+async def api_bilibili_login_start(req: BilibiliLoginStartRequest):
+    """启动 B站扫码登录（立即返回，前端轮询 status）"""
+    from downloadkit import bilibili_login
+    try:
+        result = await bilibili_login.start_login(timeout=req.timeout)
+    except Exception as e:
+        raise HTTPException(500, f"启动登录失败：{e}")
+
+    if not result.get("ok"):
+        return JSONResponse(status_code=409, content=result)
+    return result
+
+
+@app.post("/api/bilibili/login/cancel")
+async def api_bilibili_login_cancel():
+    from downloadkit import bilibili_login
+    try:
+        return await bilibili_login.cancel_login()
+    except Exception as e:
+        raise HTTPException(500, f"取消登录失败：{e}")
+
+
+@app.post("/api/bilibili/logout")
+async def api_bilibili_logout():
+    from downloadkit import bilibili_login
+    try:
+        result = await bilibili_login.logout()
+    except Exception as e:
+        raise HTTPException(500, f"退出登录失败：{e}")
+    if not result.get("ok"):
+        return JSONResponse(status_code=409, content=result)
+    return result
+
+
+@app.get("/api/system/browser-status")
+async def system_browser_status():
+    """预检抖音浏览器内核（Edge / Playwright Chromium）是否就位。
+
+    前端在抖音页加载时调一次，缺内核就弹提示，而不是闷头卡半分钟才报错。
+    """
+    from downloadkit.douyin_browser import check_browser_available
+    available, detail = check_browser_available()
+    return {"available": available, "detail": detail}
+
+
+@app.get("/api/system/engines")
+async def system_engines(keyword: str = Query("稻香")):
+    """引擎健康自查：并发探一次「搜索能不能搜到 / 下载源能不能拿到直链」。
+
+    为什么需要它：各音乐源随时可能改接口或下线（2026-10-19 实测
+    itzo 域名已解析不了、migu 返回 HTML、QQ 音乐旧端点 500），而这类
+    失效在界面上只表现为「搜不到歌」「下载失败」，看不出是哪个源坏了。
+    这个端点把每个源的实际响应摊开，一分钟就能定位。
+
+    注意：会真的发起网络请求（约 5-15 秒），不要放在页面加载时调用。
+    """
+    import asyncio as _asyncio
+
+    result: dict = {"keyword": keyword, "search": {}, "download": {}}
+
+    # 搜索层
+    from downloadkit.platforms import PLATFORMS
+
+    async def _probe_search(p):
+        try:
+            songs = await _asyncio.wait_for(p.search(keyword, 3), timeout=20)
+            return {"ok": True, "count": len(songs),
+                    "sample": (f"{songs[0].title} - {songs[0].artist}" if songs else "")}
+        except Exception as e:
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+    pairs = await _asyncio.gather(*[_probe_search(p) for p in PLATFORMS],
+                                  return_exceptions=True)
+    for p, r in zip(PLATFORMS, pairs):
+        result["search"][p.name] = (r if isinstance(r, dict)
+                                    else {"ok": False, "error": str(r)})
+
+    # 下载源（只探「能否拿到直链」，不真下文件）
+    from downloadkit.platforms import gequbao, kuwo, kugou, soda
+
+    async def _probe_dl(fn):
+        try:
+            url = await _asyncio.wait_for(fn(keyword, ""), timeout=25)
+            return {"ok": bool(url), "url": (url or "")[:80]}
+        except Exception as e:
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+
+    dl_pairs = await _asyncio.gather(
+        *[_probe_dl(fn) for fn in (
+            gequbao.search_and_get_url, kuwo.search_and_get_url,
+            kugou.search_and_get_url, soda.search_and_get_url)],
+        return_exceptions=True)
+    for name, r in zip(("gequbao", "kuwo", "kugou", "soda"), dl_pairs):
+        result["download"][name] = (r if isinstance(r, dict)
+                                    else {"ok": False, "error": str(r)})
+
     return result
 
 

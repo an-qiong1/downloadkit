@@ -55,17 +55,31 @@ def _new_default_cfg() -> dict:
     return {"general": dict(DEFAULT_CONFIG["general"])}
 
 
+def _v3_cfg() -> dict:
+    """v3 默认（~/Downloads/DownloadKit），用于测旧目录搬迁逻辑——
+    便携默认是相对路径，migrate_legacy_download_dirs 会直接 skip，所以
+    搬迁测试得用 v3 的绝对默认值才能走到真正的搬迁分支。"""
+    return {"general": {
+        "download_dir": "~/Downloads/DownloadKit",
+        "download_dir_music": "~/Downloads/DownloadKit/music",
+        "download_dir_video": "~/Downloads/DownloadKit/videos",
+        "download_dir_animated": "~/Downloads/DownloadKit/animated",
+        "download_dir_images": "~/Downloads/DownloadKit/images",
+    }}
+
+
 # ---------------- 默认值 ----------------
 
 def test_default_root_is_downloadkit_folder():
     gen = DEFAULT_CONFIG["general"]
-    assert gen["download_dir"] == "~/Downloads/DownloadKit"
+    # 便携默认：相对路径 "downloads"，frozen 下按 exe 同级解析
+    assert gen["download_dir"] == "downloads"
     for key, cat in (("download_dir_music", "music"),
                      ("download_dir_video", "videos"),
                      ("download_dir_animated", "animated"),
                      ("download_dir_images", "images")):
-        # 分类目录必须收在总文件夹里，不能直接怼在系统下载目录下
-        assert gen[key] == f"~/Downloads/DownloadKit/{cat}"
+        # 子目录留空 → 回退到 download_dir/<category>，不散落在系统下载目录
+        assert gen[key] == ""
 
 
 # ---------------- 配置值迁移（单跳到位） ----------------
@@ -77,7 +91,7 @@ def test_migrate_root_to_latest_in_one_step(legacy):
     cfg = {"general": {"download_dir": legacy}}
     out, did = _migrate_config(cfg)
     assert did is True
-    assert out["general"]["download_dir"] == "~/Downloads/DownloadKit"
+    assert out["general"]["download_dir"] == "downloads"
 
 
 @pytest.mark.parametrize("legacy,cat", [
@@ -95,7 +109,7 @@ def test_migrate_category_jumps_over_intermediate_default(legacy, cat):
     cfg = {"general": {key: legacy}}
     out, did = _migrate_config(cfg)
     assert did is True
-    assert out["general"][key] == f"~/Downloads/DownloadKit/{cat}"
+    assert out["general"][key] == ""
 
 
 def test_migrate_keeps_user_custom_path():
@@ -113,7 +127,7 @@ def test_migrate_is_idempotent():
     cfg = {"general": dict(DEFAULT_CONFIG["general"])}
     out, did = _migrate_config(cfg)
     assert did is False
-    assert out["general"]["download_dir"] == "~/Downloads/DownloadKit"
+    assert out["general"]["download_dir"] == "downloads"
 
 
 # ---------------- 分类子目录创建 ----------------
@@ -124,8 +138,9 @@ def test_get_download_subdir_creates_under_root(fake_home, monkeypatch):
 
     sub = get_download_subdir("music")
     assert sub.is_dir()
-    assert sub == fake_home / "Downloads" / "DownloadKit" / "music"
-    # 总文件夹被建出来了，系统下载目录下没有散落的 music
+    # 便携默认：子目录跟在 download_dir 下（非 frozen → cwd/downloads/music）
+    assert sub == utils.get_download_dir() / "music"
+    # 不会在系统下载目录下散落 music
     assert not (fake_home / "Downloads" / "music").exists()
 
 
@@ -138,7 +153,7 @@ def test_migrate_moves_legacy_dirs_into_root(fake_home, monkeypatch):
     _write(downloads / "animated" / "动图.gif")
     (downloads / "images").mkdir()          # 空目录也应被清掉
 
-    report = migrate_legacy_download_dirs(_new_default_cfg())
+    report = migrate_legacy_download_dirs(_v3_cfg())
 
     assert report["moved"] == 3
     assert (downloads / "DownloadKit" / "music" / "晴天.mp3").is_file()
@@ -157,7 +172,7 @@ def test_migrate_never_overwrites_same_name(fake_home):
     _write(root / "晴天.mp3", "新目录里已有的")
     _write(downloads / "music" / "晴天.mp3", "旧目录里的")
 
-    report = migrate_legacy_download_dirs(_new_default_cfg())
+    report = migrate_legacy_download_dirs(_v3_cfg())
 
     # 两边都得在，谁也不能被谁吞掉
     assert (root / "晴天.mp3").read_text(encoding="utf-8") == "新目录里已有的"
@@ -172,7 +187,7 @@ def test_migrate_leaves_custom_category_dir_alone(fake_home):
     downloads = fake_home / "Downloads"
     _write(downloads / "music" / "别动我.mp3")
 
-    cfg = _new_default_cfg()
+    cfg = _v3_cfg()
     cfg["general"]["download_dir_music"] = str(fake_home / "别的地方" / "music")
 
     report = migrate_legacy_download_dirs(cfg)
@@ -185,7 +200,7 @@ def test_migrate_leaves_custom_root_alone(fake_home):
     downloads = fake_home / "Downloads"
     _write(downloads / "music" / "别动我.mp3")
 
-    cfg = _new_default_cfg()
+    cfg = _v3_cfg()
     cfg["general"]["download_dir"] = "D:/Media"
 
     report = migrate_legacy_download_dirs(cfg)
@@ -198,7 +213,7 @@ def test_migrate_skipped_in_docker(fake_home, monkeypatch):
     _write(downloads / "music" / "x.mp3")
     monkeypatch.setenv("MUSIC_DL_DIR", "/app/downloads")
 
-    report = migrate_legacy_download_dirs(_new_default_cfg())
+    report = migrate_legacy_download_dirs(_v3_cfg())
     assert "skipped" in report
     assert (downloads / "music" / "x.mp3").is_file()
 
@@ -218,7 +233,7 @@ def test_failed_move_keeps_source_dir(fake_home, monkeypatch):
 
     monkeypatch.setattr(utils.shutil, "move", _move)
 
-    report = migrate_legacy_download_dirs(_new_default_cfg())
+    report = migrate_legacy_download_dirs(_v3_cfg())
 
     assert report["moved"] == 1
     assert len(report["errors"]) == 1
@@ -232,8 +247,8 @@ def test_migrate_is_idempotent_on_second_run(fake_home):
     downloads = fake_home / "Downloads"
     _write(downloads / "music" / "晴天.mp3")
 
-    first = migrate_legacy_download_dirs(_new_default_cfg())
-    second = migrate_legacy_download_dirs(_new_default_cfg())
+    first = migrate_legacy_download_dirs(_v3_cfg())
+    second = migrate_legacy_download_dirs(_v3_cfg())
 
     assert first["moved"] == 1
     assert second.get("moved", 0) == 0

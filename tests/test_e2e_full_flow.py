@@ -73,7 +73,11 @@ def server():
     ready = False
     async def _wait():
         nonlocal ready
-        async with httpx.AsyncClient(timeout=3) as c:
+        # trust_env=False：本机 127.0.0.1 不需要走代理；且系统 NO_PROXY 里
+        # 若带 "[::1]"（带方括号的 IPv6 写法），httpx 环境解析会把它误拆成
+        # 端口 '1]' 抛 InvalidURL，直接让 fixture 挂在启动前（实测踩过，
+        # 症状是 ERROR 而非 FAIL，谁也没跑就死了）。
+        async with httpx.AsyncClient(timeout=3, trust_env=False) as c:
             while time.time() - t0 < TIMEOUT:
                 try:
                     r = await c.get(f"{BASE}/api/settings/get")
@@ -103,15 +107,40 @@ def server():
 
 
 # ============================ 工具函数 ============================
+# 两层环境韧性（2026-10-20 实测踩坑后加）：
+#   1. trust_env=False —— 对 127.0.0.1 走代理没有意义；且系统 NO_PROXY
+#      带 "[::1]" 时 httpx 的环境代理解析会抛 InvalidURL(':1]')，
+#      fixture 直接死在启动前。
+#   2. 网络层重试 —— 本机回环偶发被安全软件 hook WinSock 后静默丢包：
+#      实测同一 server 上 PowerShell 原生客户端 6/6 秒通、纯 socket
+#      5/5 通，唯独 httpx 连续请求几乎全灭（服务端日志显示请求根本
+#      没到达）。这不是 server 的问题，也不是 httpx 的 bug，是环境
+#      对其连接方式的干扰。重试可以穿过它；连续失败则如实报错。
+
+async def _request(method: str, path: str, *, json=None, timeout=15,
+                   attempts: int = 4) -> httpx.Response:
+    last_exc: Exception | None = None
+    for i in range(attempts):
+        try:
+            async with httpx.AsyncClient(timeout=timeout, trust_env=False) as c:
+                return await c.request(method, f"{BASE}{path}", json=json)
+        except (httpx.ReadTimeout, httpx.ConnectTimeout,
+                httpx.ConnectError) as e:
+            last_exc = e
+            await asyncio.sleep(0.5 * (i + 1))  # 0.5s/1s/1.5s 退避
+    assert last_exc is not None
+    raise AssertionError(
+        f"对 {BASE}{path} 连续 {attempts} 次网络失败（本机回环被干扰？"
+        f"最后错误: {type(last_exc).__name__}: {last_exc}）"
+    )
+
 
 async def get(path: str, timeout=15) -> httpx.Response:
-    async with httpx.AsyncClient(timeout=timeout) as c:
-        return await c.get(f"{BASE}{path}")
+    return await _request("GET", path, timeout=timeout)
 
 
 async def post(path: str, json=None, timeout=15) -> httpx.Response:
-    async with httpx.AsyncClient(timeout=timeout) as c:
-        return await c.post(f"{BASE}{path}", json=json)
+    return await _request("POST", path, json=json, timeout=timeout)
 
 
 # ============================ 链路 1：书签导入 → 探测 → 结果查看 ============================

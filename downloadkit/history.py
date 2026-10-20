@@ -40,12 +40,23 @@ class DownloadHistory:
         self.db_path = db_path
         self.max_records = max_records
         self._init_db()
-    
+
+    def _connect(self) -> sqlite3.Connection:
+        """统一连接：开 WAL + busy_timeout，避免并发下载写历史时 database is locked。
+
+        对齐 collection.py 的做法。每次操作开自己的连接、用完即关；
+        WAL 允许多读 + 单写，busy_timeout 让写冲突时等几秒而非立刻报错。
+        """
+        conn = sqlite3.connect(self.db_path, timeout=10)
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=5000")
+        return conn
+
     def _init_db(self):
         """初始化数据库"""
         Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute('''
                 CREATE TABLE IF NOT EXISTS history (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -80,7 +91,7 @@ class DownloadHistory:
             file_path: 文件路径
             file_size: 文件大小
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute('''
                 INSERT INTO history (url, platform, title, author, cover, file_path, file_size)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -108,7 +119,7 @@ class DownloadHistory:
     def update_max_records(self, n: int):
         """动态更新最大记录数，更新后立即清理超标记录"""
         self.max_records = n
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             self._cleanup_old_records(conn)
 
     def get_records(self, limit: int = 50, offset: int = 0) -> List[HistoryRecord]:
@@ -122,7 +133,7 @@ class DownloadHistory:
         Returns:
             历史记录列表
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.execute('''
                 SELECT * FROM history 
@@ -142,7 +153,7 @@ class DownloadHistory:
         Returns:
             匹配的历史记录列表
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.execute('''
                 SELECT * FROM history 
@@ -160,17 +171,17 @@ class DownloadHistory:
         Args:
             record_id: 记录ID
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute('DELETE FROM history WHERE id = ?', (record_id,))
     
     def clear_history(self):
         """清空历史"""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.execute('DELETE FROM history')
     
     def get_total_count(self) -> int:
         """获取总记录数"""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.execute('SELECT COUNT(*) FROM history')
             return cursor.fetchone()[0]
 

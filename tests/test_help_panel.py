@@ -37,12 +37,18 @@ def test_panel_exists_but_stays_out_of_sidebar():
     assert "'help': '解答'" in UTILS, "tabTitles 缺 help，页头会显示原始 tab 名"
 
 
-def test_help_has_six_blocks_matching_toc():
-    """目录 6 项 ↔ 6 个内容块，一一对应（少一个就是点目录没反应）"""
+def test_help_blocks_match_toc():
+    """目录 ↔ 内容块一一对应（少一个就是点目录没反应）
+
+    2026-10-19：删掉「Cookie 怎么配」「代理设置」两节，合并成
+    「哪些平台要登录」，现在是 4 块。数量不写死成 6 了 —— 但目录
+    与内容块必须严格一一对应，这条是硬要求。
+    """
     blocks = re.findall(r'<section class="help-block" id="([^"]+)"', HELP_HTML)
     anchors = re.findall(r'class="help-toc-link" data-anchor="([^"]+)"', HELP_HTML)
-    assert len(blocks) == 6, f"内容块应有 6 个，实际 {blocks}"
+    assert len(blocks) == 4, f"内容块应有 4 个，实际 {blocks}"
     assert anchors == blocks, f"目录与内容块对不上：目录 {anchors} vs 块 {blocks}"
+    assert blocks == ["help-dir", "help-login", "help-faq", "help-errors"]
 
 
 def test_entry_button_lives_in_about_group():

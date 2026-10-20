@@ -15,6 +15,7 @@
 """
 
 import ast
+import html
 import logging
 import re
 import urllib.parse
@@ -201,6 +202,84 @@ async def _try_nxinxz_dl(song_id: str) -> str | None:
     except Exception as e:
         logger.warning(f"[kuwo] nxinxz 失败: {type(e).__name__}: {e}")
     return None
+
+
+async def search_songs(keyword: str, limit: int = 20) -> list:
+    """搜索酷我，返回 SongInfo 列表（供搜索层使用）。
+
+    与 search_and_get_url 的区别：那个是「给歌名+歌手，直接返回可下载
+    直链」，一步到位但拿不到候选列表。搜索层需要的是「列出一批候选」，
+    与网易云 / QQ 音乐的 search() 对齐。
+
+    酷我返回的是单引号伪 JSON（见 _parse_search_result），字段是大写：
+        SONGNAME / ARTIST / AARTIST / ALBUM / DURATION / DC_TARGETID
+    """
+    from .base import SongInfo
+
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=True,
+                                     trust_env=False) as c:
+            r = await c.get(
+                _SEARCH_URL,
+                params={
+                    "pn": "0", "rn": str(max(1, min(limit, 50))),
+                    "all": keyword, "client": "kt", "ft": "music",
+                    "rformat": "json", "encoding": "utf8",
+                },
+                headers={"User-Agent": _UA},
+            )
+            if r.status_code != 200:
+                logger.warning(f"[kuwo] 搜索返回 {r.status_code}")
+                return []
+            items = _parse_search_result(r.text) or []
+    except Exception as e:
+        logger.warning(f"[kuwo] 搜索失败: {type(e).__name__}: {e}")
+        return []
+
+    out = []
+    for item in items[:limit]:
+        sid = item.get("DC_TARGETID") or item.get("MUSICID") or item.get("SONGID") or ""
+        if not sid:
+            continue
+        # 时长字段在不同响应里是 DURATION（秒）或带格式的字符串
+        dur = 0
+        raw_dur = item.get("DURATION") or item.get("duration") or 0
+        try:
+            dur = int(str(raw_dur).split(":")[0]) * 60 + int(str(raw_dur).split(":")[1]) \
+                if ":" in str(raw_dur) else int(raw_dur or 0)
+        except (ValueError, IndexError):
+            dur = 0
+        out.append(SongInfo(
+            title=_clean_text(item.get("SONGNAME") or item.get("NAME") or ""),
+            artist=_clean_text(item.get("ARTIST") or item.get("AARTIST") or ""),
+            album=_clean_text(item.get("ALBUM") or ""),
+            duration=dur,
+            platform="kuwo",
+            song_id=str(sid),
+            cover=item.get("web_albumpic_short") or "",
+        ))
+    return out
+
+
+def _clean_text(s: str) -> str:
+    """酷我返回的文本夹带 HTML 实体与转义反斜杠，清掉再给上层。
+
+    实测原始值形如 `稻香&nbsp;(完整版|DJ&nbsp;Ray版)`、`周杰伦\\u0026林俊杰`、
+    `Don&apos;t`。不清的话搜索卡片上会原样显示这些编码，且会影响
+    归一化匹配（`&nbsp;` 让标题看起来多了个空格）。
+    """
+    if not s:
+        return ""
+    t = str(s)
+    # 字面量 \u0026 这类转义。酷我有时是单层 `\u0026`，有时是双层
+    # `\\u0026`（字符串里真的有两个反斜杠），所以两种都换、且反斜杠
+    # 版本要先替换，否则单层规则会把双层的吃掉一半留下孤立反斜杠。
+    t = t.replace("\\\\u0026", "&").replace("\\u0026", "&")
+    t = html.unescape(t)          # &nbsp; &apos; &amp; ...
+    t = t.replace("\u00a0", " ")  # nbsp 解码后可能是 U+00A0
+    # 剩下的孤立反斜杠（转义残留）去掉，避免 "周杰伦\&林俊杰" 这种
+    t = t.replace("\\", "")
+    return " ".join(t.split())
 
 
 async def search_and_get_url(title: str, artist: str) -> str | None:

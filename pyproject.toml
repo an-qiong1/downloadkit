@@ -18,6 +18,7 @@ dependencies = [
     "uvicorn>=0.23",
     "pydantic>=2.0",
     "mutagen>=1.47",
+    "tomli_w>=1.0",
 ]
 
 [project.scripts]

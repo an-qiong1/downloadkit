@@ -20,7 +20,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from .utils import CREATE_NO_WINDOW
+from .utils import CREATE_NO_WINDOW, resolve_ffmpeg, resolve_ffprobe
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +190,7 @@ def _transcode_to_hevc(mp4_path: Path) -> bytes:
     try:
         # 构建 FFmpeg 命令
         cmd = [
-            'ffmpeg',
+            resolve_ffmpeg() or 'ffmpeg',
             '-i', str(mp4_path),
             '-c:v', 'libx265',      # 使用 HEVC 编码器
             '-tag:v', 'hvc1',        # 设置正确的 codec tag
@@ -236,7 +236,7 @@ def _get_video_dimensions(mp4_path: Path) -> tuple[int, int]:
     """
     try:
         cmd = [
-            'ffprobe',
+            resolve_ffprobe() or 'ffprobe',
             '-v', 'error',
             '-select_streams', 'v:0',
             '-show_entries', 'stream=width,height',
@@ -277,7 +277,7 @@ def _resize_video_to_match(mp4_path: Path, target_width: int, target_height: int
         vf_filter = f"scale={target_width}:{target_height}:force_original_aspect_ratio=decrease,pad={target_width}:{target_height}:(ow-iw)/2:(oh-ih)/2:color=black"
         
         cmd = [
-            'ffmpeg',
+            resolve_ffmpeg() or 'ffmpeg',
             '-i', str(mp4_path),
             '-vf', vf_filter,
             '-c:v', 'libx264',

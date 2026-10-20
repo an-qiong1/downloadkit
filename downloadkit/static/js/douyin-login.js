@@ -56,9 +56,24 @@
 
   var FINAL = { success: 1, failed: 1, timeout: 1, cancelled: 1 };
 
+  // 后端在扫码流程里也可能已经判定「登录成功」但流程尚未收尾
+  // （要关窗口、重拉无头实例，约 2-3 秒）。这时 logged_in 已经是 true，
+  // 不该继续显示「等待扫码…」—— 用户会以为没反应。
+  function loggedInText(detail) {
+    return '已登录' + (detail ? '：' + detail : '');
+  }
+
   function poll() {
     api(API + '/login/status').then(function (d) {
       if (d.login_running) {
+        // 流程在跑，但若已判定登录成功则直接切到「已登录」态，
+        // 不必等 login_running 变 false（收尾还要 2-3 秒）
+        if (d.logged_in) {
+          setButtons('logged');
+          setStatus(loggedInText(d.detail), 'var(--success)');
+          setBox('登录成功，正在恢复后台浏览器…');
+          return;
+        }
         setButtons('busy');
         setStatus('等待扫码…', 'var(--warning)');
         setBox((d.message || '请在浏览器窗口里扫码登录') +
@@ -69,7 +84,7 @@
       stopPolling();
       if (d.status === 'success') {
         setButtons('logged');
-        setStatus('已登录' + (d.detail ? '：' + d.detail : ''), 'var(--success)');
+        setStatus(loggedInText(d.detail), 'var(--success)');
         setBox('');
         toast('抖音登录成功', 'success');
       } else if (d.status === 'timeout') {
@@ -113,12 +128,21 @@
   // ---- 动作 ----
   function startLogin() {
     setButtons('busy');
-    setStatus('正在启动浏览器…', 'var(--warning)');
-    setBox('马上会弹出一个浏览器窗口，请在窗口里扫码');
+    setStatus('正在检查登录状态…', 'var(--warning)');
+    setBox('');
     api(API + '/login/start', {
       method: 'POST',
       body: { timeout: 300 }
     }).then(function (d) {
+      // 已登录：后端直接回 already_logged，不弹窗（否则窗口会闪一下就没，
+      // 用户以为坏了）。这里给明确反馈 + 一个「重新登录」的说明。
+      if (d && d.already_logged) {
+        setButtons('logged');
+        setStatus(loggedInText(d.detail), 'var(--success)');
+        setBox('当前已是登录状态。如需换账号，先点「退出登录」再扫码。');
+        toast('当前已登录：' + (d.detail || ''), 'info');
+        return;
+      }
       if (!d.ok) {
         setButtons('idle');
         setStatus('无法开始登录', 'var(--error)');
@@ -126,7 +150,11 @@
         toast(d.error || '无法开始登录', 'error');
         return;
       }
-      toast('请在弹出的浏览器窗口里扫码', 'info');
+      if (d.already_running) {
+        toast('登录流程已在进行中', 'info');
+      } else {
+        toast('请在弹出的浏览器窗口里扫码', 'info');
+      }
       stopPolling();
       pollTimer = setInterval(poll, POLL_MS);
       poll();

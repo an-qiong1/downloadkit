@@ -1,0 +1,122 @@
+"""2026-10-19 细节微调批次的静态钉死
+
+三件事各防一种回潮：
+
+1. **CSS 变量必须真的定义过** —— 历史上 index.html / settings.js /
+   subscriptions.js / collections.js 里引用了 `--bg-secondary`、`--card-bg`，
+   main.css 里引用了 `--surface-hover`、`--accent`，四个全都没定义过。
+   `var(--x)` 取不到值不会报错，只会静默退化成「没有背景 / 进度条不显示」，
+   所以肉眼走查极难发现，只有横向扫一遍才露出来。
+
+2. **危险按钮走 .btn-danger** —— 「停止下载」原来内联 Bootstrap 红
+   （#d9534f/#c9302c）、收藏删除内联 #e74c3c，跟 Vercel 色盘脱节；
+   而且 index.html 写的 `class="btn btn-danger"` 在 CSS 里根本没有定义。
+
+3. **解析输入框至少两行高** —— placeholder 是两行的「单条 / 批量」引导，
+   原来 `min-height:21px` 把第二行裁了，用户看不到批量用法（用户反馈的
+   「文字显示不全要滚动」就是这个）。
+"""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "downloadkit" / "static"
+
+CSS = (STATIC / "css" / "main.css").read_text(encoding="utf-8")
+HTML = (STATIC / "index.html").read_text(encoding="utf-8")
+
+# main.css 里 var(--x, fallback) 的第二参数是合法兜底，不算未定义引用
+JS_FILES = sorted((STATIC / "js").glob("*.js"))
+
+
+def _all_sources():
+    yield "index.html", HTML
+    for f in JS_FILES:
+        if "vendor" in f.parts:
+            continue
+        yield f.name, f.read_text(encoding="utf-8")
+    yield "main.css", CSS
+
+
+# ---------------- 1. CSS 变量 ----------------
+
+def test_every_referenced_css_variable_is_defined():
+    """任何 var(--x) 引用的变量都得在 main.css 里定义过"""
+    defined = set(re.findall(r"(?m)^\s*(--[a-zA-Z0-9_-]+)\s*:", CSS))
+    assert defined, "main.css 一个自定义属性都没有？"
+
+    missing = {}
+    for name, text in _all_sources():
+        for m in re.finditer(r"var\((--[a-zA-Z0-9_-]+)", text):
+            var = m.group(1)
+            if var not in defined:
+                missing.setdefault(var, []).append(name)
+
+    assert not missing, "引用了未定义的 CSS 变量（会静默退化成无背景）：\n" + "\n".join(
+        f"  {v} ← {', '.join(sorted(set(srcs)))}" for v, srcs in sorted(missing.items())
+    )
+
+
+def test_alias_variables_have_concrete_values():
+    """补进来的别名必须指向真实色值/既有变量，不能自指或空指"""
+    for var, target in (("--bg-secondary", "--bg-tertiary"), ("--accent", "--link")):
+        m = re.search(rf"^\s*{re.escape(var)}:\s*([^;]+);", CSS, re.M)
+        assert m, f"main.css 缺 {var}"
+        assert target in m.group(1), f"{var} 没指向 {target}，实际 {m.group(1)}"
+
+
+# ---------------- 2. 危险按钮 ----------------
+
+def test_btn_danger_class_defined():
+    """.btn-danger 得真的有样式，否则 HTML 写了这个类就是个空壳"""
+    assert re.search(r"\.btn-danger\s*\{", CSS), "main.css 缺 .btn-danger"
+    assert "var(--error)" in CSS.split(".btn-danger {")[1].split("}")[0], \
+        ".btn-danger 底色没走 --error"
+
+
+def test_stop_batch_button_uses_token_not_inline_red():
+    """停止下载按钮不再内联 Bootstrap 红，颜色交给 .btn-danger"""
+    code = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)   # 注释里允许历史指代
+    assert "#d9534f" not in code and "#c9302c" not in code, "还留着内联红"
+    assert 'class="btn btn-danger btn-sm" id="pl-batch-cancel"' in HTML
+    rule = code.split("#pl-batch-cancel {")[1].split("}")[0]
+    assert "background" not in rule, "#pl-batch-cancel 又自己定义底色了"
+
+
+def test_no_bootstrap_hex_left_in_collections():
+    """收藏页的平台色改用 .plat-badge / .coll-delete 类，不再内联 hex"""
+    js = (STATIC / "js" / "collections.js").read_text(encoding="utf-8")
+    for bad in ("#e74c3c", "#3498db", "#2ecc71"):
+        assert bad not in js, f"collections.js 还内联着 {bad}"
+    assert "plat-badge" in js, "平台徽标没走类"
+    for cls in (".plat-badge", ".plat-netease", ".plat-qqmusic",
+                ".plat-spotify", ".coll-delete"):
+        assert cls in CSS, f"main.css 缺 {cls}"
+
+
+# ---------------- 3. 解析输入框两行高 ----------------
+
+def test_parse_textarea_has_two_line_min_height():
+    """资源/影视解析的 textarea 空态至少两行（placeholder 是两行引导）"""
+    block = CSS.split(".search-box .search-textarea {")[1].split("}")[0]
+    # 注释里会提到旧值（"原来 21px 会裁掉第二行"），断言前先把注释剥掉
+    block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
+    m = re.search(r"min-height:\s*(\d+)px", block)
+    assert m, "textarea 没有 min-height"
+    assert int(m.group(1)) >= 42, f"min-height 只有 {m.group(1)}px，装不下两行"
+
+    # 两个 textarea 都声明 rows="2"，与 CSS 托底一致
+    for tid in ("resource-input", "movie-input"):
+        tag = re.search(rf'<textarea[^>]*id="{tid}"[^>]*>', HTML)
+        assert tag, f"缺 #{tid}"
+        assert 'rows="2"' in tag.group(0), f"#{tid} 还是 rows=1"
+
+
+def test_settings_first_screen_collapsed_by_default():
+    """高级设置折叠不许默认展开（开箱即用的前提是第一屏短）"""
+    assert '<details class="adv">' in HTML, "高级折叠没了"
+    assert '<details class="adv" open>' not in HTML, "高级折叠默认展开了"
+    # 折叠样式得存在（丢了 .adv 系列类，summary 会退化成浏览器默认三角）
+    for cls in (".adv {", ".adv-summary", ".adv-block"):
+        assert cls in CSS, f"main.css 缺 {cls}"

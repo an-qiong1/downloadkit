@@ -351,7 +351,7 @@ class OptimizedOfficialParser:
         }
         
         # 方案1：自动跟随重定向，让 httpx 处理完整链
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=headers) as client:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=headers, trust_env=False) as client:
             resp = await client.get(url)
             final_url = str(resp.url)
             logger.info(f"[Resolve] 最终URL: {final_url}")
@@ -502,7 +502,7 @@ class OptimizedOfficialParser:
                     "User-Agent": ua,
                     "Content-Type": "application/json",
                 }
-                async with httpx.AsyncClient(timeout=10) as client:
+                async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
                     resp = await client.post(url, json=data, headers=headers)
                     ttwid = resp.cookies.get("ttwid")
                     if ttwid:
@@ -867,7 +867,7 @@ class OptimizedOfficialParser:
                 "Accept": "application/json, text/plain, */*",
                 "Accept-Language": "zh-CN,zh;q=0.9",
             }
-            async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=15, follow_redirects=True, trust_env=False) as client:
                 try:
                     resp = await client.get(api_url, headers=headers)
                     if resp.status_code != 200:
@@ -1092,7 +1092,7 @@ class OptimizedOfficialParser:
             "Accept-Language": "zh-CN,zh;q=0.9",
         }
         
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
             return resp.text
@@ -1714,6 +1714,8 @@ _last_parse_result = {}  # 调试用：记录最近一次解析结果
 _browser_instance = None      # 全局共享的 DouyinBrowser（避免重复启动 Chromium）
 _browser_lock = None         # 保护 _browser_instance 的创建
 _browser_disabled = False    # 熔断标记：浏览器后端连续失败后不再重试
+_browser_fail_count = 0      # 连续失败计数（成功即清零）
+_BROWSER_FAIL_THRESHOLD = 3  # 连续失败这么多次后熔断，避免每次解析都卡在浏览器启动上
 
 
 def _get_browser_lock():
@@ -1789,11 +1791,14 @@ _login_state: dict = {
     "status": LOGIN_IDLE,
     "message": "",
     # started_at 是 time.time()（墙钟），只用来给前端显示「已用多少秒」
-    # started_mono 是 time.monotonic()（单调钟），只用来算 deadline
-    # 两者不能混用：早先拿墙钟去和单调钟比，算出 17 亿秒，
+    # started_mono 是 time.monotonic()（单调钟），记录流程启动时刻
+    # scan_deadline_mono 是「扫码截止时刻」，窗口就绪后才写入 ——
+    #   timeout 承诺的是留给用户扫码的时间，不该被浏览器冷启动吃掉。
+    # 墙钟/单调钟不能混用：早先拿墙钟去和单调钟比，算出 17 亿秒，
     # 结果超时永不触发，登录窗口一直挂着，把后续所有登录请求都堵死。
     "started_at": 0.0,
     "started_mono": 0.0,
+    "scan_deadline_mono": 0.0,
     "elapsed": 0,
 }
 _login_task: Optional[asyncio.Task] = None
@@ -1801,7 +1806,8 @@ _login_task: Optional[asyncio.Task] = None
 
 def _login_snapshot() -> dict:
     """给前端看的登录流程状态快照（waiting 时实时算已用秒数）"""
-    snap = {k: v for k, v in _login_state.items() if k != "started_mono"}
+    snap = {k: v for k, v in _login_state.items()
+            if k not in ("started_mono", "scan_deadline_mono")}
     if snap["status"] == LOGIN_WAITING:
         snap["elapsed"] = int(time.time() - snap["started_at"])
     return snap
@@ -1906,11 +1912,55 @@ async def douyin_start_login(timeout: int = 300) -> dict:
             **_login_snapshot(),
         }
 
+    # 已经是登录态就别再走「弹窗 → 秒关」的流程了。
+    # 实测：用户已登录时点「扫码登录」，headful 窗口刚打开、
+    # check_login_via_api() 第一次就返回 logged=True，窗口立刻被关掉 ——
+    # 用户看到的是「闪一下就没了，也没让我扫」，很像坏了。
+    # 这里直接回 already_logged，前端据此提示「当前已登录」而不是误报失败。
+    #
+    # ⚠️ 这个探测必须放在 busy / poller 两道检查**之后**：探测本身要在
+    # pages[0] 上导航/发请求，而订阅下载（_download_once）和登录探测
+    # 共用 pages[0] —— 放在前面的话，「下载中/轮询中点扫码登录」会先
+    # 碰一把浏览器再去被拒绝，探测纯属白做还可能干扰在跑的任务。
+    try:
+        probe = await douyin_login_status()
+        if probe.get("logged_in"):
+            return {
+                "ok": True,
+                "already_logged": True,
+                "detail": probe.get("detail", ""),
+                **_login_snapshot(),
+            }
+    except Exception as e:
+        # 探测失败不阻断登录：可能正是登录态坏了才需要重扫
+        logger.debug(f"[Login] 启动前探测登录态失败（继续走扫码）: {e}")
+
+    # ⚠️ probe 是个 await（0.1~2s），打破了上面「检查与置状态之间无
+    # await」的原子性——这期间订阅轮询可能恰好醒来开跑、或来了新下载。
+    # 不复查的话，登录流程会在轮询正在抓主页时 close_browser()，
+    # 直接掐断它。复查与 _login_state.update 之间同样无 await，
+    # 原子性论证继续成立（见上面 poller 检查处的注释）。
+    if is_login_running():
+        return {"ok": True, "already_running": True, **_login_snapshot()}
+    if _active_download_count():
+        return {
+            "ok": False,
+            "error": "探测登录态期间来了新的下载任务，请等下载结束后再登录。",
+            **_login_snapshot(),
+        }
+    if poller.is_round_running():
+        return {
+            "ok": False,
+            "error": "探测登录态期间订阅轮询开始了，等这一轮结束再登录。",
+            **_login_snapshot(),
+        }
+
     _login_state.update(
         status=LOGIN_WAITING,
         message="正在准备浏览器…",
-        started_at=time.time(),      # 墙钟：给前端显示已用秒数
-        started_mono=time.monotonic(),  # 单调钟：算 deadline
+        started_at=time.time(),         # 墙钟：给前端显示已用秒数
+        started_mono=time.monotonic(),  # 单调钟：记录流程起点
+        scan_deadline_mono=0.0,         # 窗口就绪后才填，见 _run_login
         elapsed=0,
     )
     _login_task = asyncio.create_task(_run_login(timeout))
@@ -1919,7 +1969,21 @@ async def douyin_start_login(timeout: int = 300) -> dict:
 
 
 async def _run_login(timeout: int) -> None:
-    """登录流程主体（跑在后台任务里）"""
+    """登录流程主体（跑在后台任务里）
+
+    计时口径（2026-10-19 修正）：
+        timeout 承诺的是「窗口出现后，留给用户扫码的时间」。
+        早先 deadline = 流程启动时刻 + timeout，把「关无头实例 + 冷启动
+        Chromium + 打开抖音首页」这几秒也算进去了 —— 打包版实测这几步
+        要 3~9 秒，于是窗口刚显示出来就只剩一半时间，用户感觉「点了没
+        反应 / 一会就超时」。
+
+        现在分两段算：
+          · 启动阶段：给固定预算 LOGIN_LAUNCH_BUDGET 秒，超了直接报错
+          · 扫码阶段：窗口就绪后才开始计 timeout 秒
+        前端显示的 elapsed 仍是「从点击到现在」的真实秒数（用户要看的是
+        自己等了多久），但「还剩 N 秒」只数扫码那一段。
+    """
     from .douyin_browser import DouyinBrowser
 
     headful = None
@@ -1936,16 +2000,14 @@ async def _run_login(timeout: int) -> None:
         await headful.start()
         await headful.open_login_page()
 
-        # 3. 等用户扫码（只轮询 cookie，不重复导航页面）
-        #    deadline 从流程开始算起，保证「最多等 timeout 秒」是准确的总数。
-        #    早先从开完窗口才起算，导致开窗口那几秒不计入，
-        #    前端显示的已用秒数会超出承诺（实测 timeout=8 却显示 12 秒）。
-        deadline = _login_state["started_mono"] + timeout
-        _login_state["message"] = _login_message(deadline)
+        # 3. 窗口就绪 → 从这里才开始算扫码时间
+        scan_deadline = time.monotonic() + timeout
+        _login_state["scan_deadline_mono"] = scan_deadline
+        _login_state["message"] = _login_message(scan_deadline)
         logger.info(f"[Login] 登录窗口已打开，等待扫码（{timeout} 秒）")
 
         tick = 0
-        while time.monotonic() < deadline:
+        while time.monotonic() < scan_deadline:
             # 用接口判定而不是 cookie：未登录访客也有占位 sessionid，
             # 只看 cookie 会一进来就误判成「已登录」。
             try:
@@ -1997,7 +2059,7 @@ async def _run_login(timeout: int) -> None:
             _login_state["elapsed"] = int(time.time() - _login_state["started_at"])
             # 每约 9 秒刷新一次剩余时间提示
             if tick % 3 == 0:
-                _login_state["message"] = _login_message(deadline)
+                _login_state["message"] = _login_message(scan_deadline)
             await asyncio.sleep(3)
 
         _login_state.update(
@@ -2055,7 +2117,7 @@ async def douyin_logout() -> dict:
 
     _login_state.update(
         status=LOGIN_IDLE, message="已退出登录",
-        started_at=0.0, started_mono=0.0, elapsed=0,
+        started_at=0.0, started_mono=0.0, scan_deadline_mono=0.0, elapsed=0,
     )
     logger.info(f"[Login] 已退出登录（清除 {cleared} 条 cookie）")
     return {"ok": True, "cleared": cleared, **_login_snapshot()}
@@ -2265,7 +2327,7 @@ async def fetch_content(input_text: str) -> DouyinContent:
     2. 旧官方页面解析 —— 保留兜底
     3. 第三方 API —— 保留兜底
     """
-    global _last_parse_result, _browser_disabled
+    global _last_parse_result, _browser_disabled, _browser_fail_count
 
     url = parse_url(input_text)
     if not url:
@@ -2277,9 +2339,16 @@ async def fetch_content(input_text: str) -> DouyinContent:
     if not _browser_disabled:
         try:
             content = await _fetch_content_browser(input_text)
+            _browser_fail_count = 0  # 成功即清零
         except Exception as e:
             logger.warning(f"[Fetch:browser] 解析失败: {type(e).__name__}: {e}")
-            # 连续失败后熔断，避免每次解析都卡在浏览器启动上
+            _browser_fail_count += 1
+            if _browser_fail_count >= _BROWSER_FAIL_THRESHOLD:
+                _browser_disabled = True
+                logger.warning(
+                    f"[Fetch:browser] 连续失败 {_browser_fail_count} 次已熔断，"
+                    "后续跳过浏览器直接走兜底。多半是缺 Edge/Chromium 内核或登录态失效。"
+                )
             content = None
     else:
         logger.info("[Fetch:browser] 已熔断，跳过浏览器后端")
@@ -2389,7 +2458,7 @@ async def download_content(
         "Referer": "https://www.douyin.com/",
     }
     
-    async with httpx.AsyncClient(timeout=120, follow_redirects=True, headers=headers) as client:
+    async with httpx.AsyncClient(timeout=120, follow_redirects=True, headers=headers, trust_env=False) as client:
         
         if content.content_type == ContentType.VIDEO:
             # 视频下载

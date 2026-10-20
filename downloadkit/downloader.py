@@ -1,4 +1,8 @@
-"""Download engine -- tries itzo.cn, gequbao, migu, kuwo, kugou, soda, then yt-dlp."""
+"""Download engine -- 平台直链 → gequbao → kuwo → kugou → soda → yt-dlp。
+
+2026-10-19 实测后剔除 itzo（域名下线）与 migu（接口失效），
+顺序按实测成功率与耗时重排，详见 _run_download_chain 的 docstring。
+"""
 
 import asyncio
 import logging
@@ -7,13 +11,13 @@ from pathlib import Path
 import httpx
 from .platforms import PLATFORM_MAP
 from .platforms.base import SongInfo
-from .platforms.itzo import search_and_get_url as itzo_search
+# 2026-10-19：itzo / migu 两源实测长期失效（域名下线 / 返回 HTML），
+# 已从下载链移除，这里不再 import，避免加载期的无用依赖。
 from .platforms.gequbao import search_and_get_url as gequbao_search
-from .platforms.migu import search_and_get_url as migu_search
 from .platforms.kuwo import search_and_get_url as kuwo_search
 from .platforms.kugou import search_and_get_url as kugou_search
 from .platforms.soda import search_and_get_url as soda_search
-from .utils import sanitize_filename, get_download_dir, get_download_subdir, CREATE_NO_WINDOW
+from .utils import sanitize_filename, get_download_dir, get_download_subdir, resolve_ffmpeg, CREATE_NO_WINDOW
 from .download_queue import download_queue
 from .exceptions import PauseException, CancelException
 from .utils import check_download_status
@@ -27,6 +31,11 @@ logger = logging.getLogger(__name__)
 # （服务器回 206 时），结果是两段不同的音频被拼进同一个文件。来源不明的
 # 残留一律重下——宁可多下一次，也不产出拼接出来的坏文件。
 _partial_source: dict[str, str] = {}
+
+# 单首歌的总下载预算（秒）。8 个源串行、每源 8-15s 超时，死歌最坏
+# 60-100 秒；这个闸门把它压到 90 秒内，让大批量歌单不至于被个别
+# 死链拖住整体进度。正常歌（第一个源就命中）通常 2-10 秒，远够用。
+DOWNLOAD_TOTAL_BUDGET_SEC = 90
 
 
 async def download_song(song: SongInfo, progress=None, task_id: str = None, output_dir: str | None = None) -> Path | None:
@@ -50,10 +59,32 @@ async def download_song(song: SongInfo, progress=None, task_id: str = None, outp
     result: Path | None = None
 
     try:
-        result = await _run_download_chain(song, filepath, task_id)
+        # 整首总预算：8 个源串行，每个源超时 8-15s，死歌最坏要 60-100 秒
+        # 才判失败。368 首里若有 20 首死的，就是多等 20-30 分钟。
+        # 用 wait_for 在外面套一层总闸，超时即判失败、立刻进下一首。
+        #
+        # 注意：wait_for 取消的是 _run_download_chain 这个协程，
+        # 抛的是 asyncio.CancelledError（不是我们的 CancelException）。
+        # 两者必须分开处理 —— 把 CancelledError 当成用户取消往上抛，
+        # 会让整个队列以为任务被取消了。
+        result = await asyncio.wait_for(
+            _run_download_chain(song, filepath, task_id),
+            timeout=DOWNLOAD_TOTAL_BUDGET_SEC,
+        )
+    except asyncio.TimeoutError:
+        _drop_empty_artifact(filepath)
+        logger.warning(
+            f"[DL] 整首超过 {DOWNLOAD_TOTAL_BUDGET_SEC}s 预算，判失败: "
+            f"{song.title} - {song.artist}"
+        )
+        return None
     except (PauseException, CancelException):
         _drop_empty_artifact(filepath)
         raise
+    except asyncio.CancelledError:
+        # 外部真的取消了（任务被 cancel）—— 语义等同 CancelException
+        _drop_empty_artifact(filepath)
+        raise CancelException("下载已取消")
     if not result:
         _drop_empty_artifact(filepath)
 
@@ -120,87 +151,51 @@ def _drop_empty_artifact(filepath: Path) -> None:
 
 async def _run_download_chain(song: SongInfo, filepath: Path,
                               task_id: str | None) -> Path | None:
+    """按源优先级逐个尝试，第一个成功即返回。
+
+    2026-10-19 实测后重新排序并剔除两个长期失效的源：
+      · itzo.cn  —— 域名解析失败（getaddrinfo failed），站点已下线，
+                    每次尝试都要白等一次 DNS 超时。**已移除**
+      · migu     —— 搜索接口返回 text/html 而非 JSON，源已失效。
+                    **已移除**
+    保留的顺序按实测成功率和速度排：
+      1. 平台自身直链（网易云/QQ/酷我，视 song.platform 而定）
+      2. gequbao  实测 1.9s 拿到真 MP3
+      3. kuwo     实测 1.4s，antiserver 返回真 MP3
+      4. kugou    实测 1.3s
+      5. soda     实测 2.6s，返回 audio/mp4（后面会转 mp3）
+      6. yt-dlp   兜底（视频向/特殊源）
+    """
     result: Path | None = None
 
-    # Step 1: Try platform direct URL
+    async def _try(label: str, coro_factory) -> None:
+        """跑一个源；取消/暂停必须原样透出，其余异常记日志后跳过。"""
+        nonlocal result
+        if result:
+            return
+        logger.info(f"[{label}] Searching...")
+        try:
+            u = await coro_factory()
+            if u and await _stream_download(u, filepath, task_id, song.duration):
+                result = filepath
+        except (PauseException, CancelException):
+            raise
+        except Exception as e:
+            logger.error(f"[{label}] Error: {e}")
+
+    # Step 1: 平台自身直链（网易云 / QQ音乐 / 酷我）
     if not result:
         url = await _get_download_url(song)
         if url and await _stream_download(url, filepath, task_id, song.duration):
             result = filepath
 
-    # Step 2: Try itzo.cn
-    if not result:
-        logger.info(f"[itzo] Searching: {song.title} - {song.artist.split(chr(47))[0]}")
-        try:
-            u = await itzo_search(song.title, song.artist)
-            if u and await _stream_download(u, filepath, task_id, song.duration):
-                result = filepath
-        except (PauseException, CancelException):
-            raise
-        except Exception as e:
-            logger.error(f"[itzo] Error: {e}")
+    # Step 2~5: 第三方源
+    await _try("gequbao", lambda: gequbao_search(song.title, song.artist))
+    await _try("kuwo", lambda: kuwo_search(song.title, song.artist))
+    await _try("kugou", lambda: kugou_search(song.title, song.artist))
+    await _try("soda", lambda: soda_search(song.title, song.artist))
 
-    # Step 3: Try gequbao
-    if not result:
-        logger.info("[gequbao] Searching...")
-        try:
-            u = await gequbao_search(song.title, song.artist)
-            if u and await _stream_download(u, filepath, task_id, song.duration):
-                result = filepath
-        except (PauseException, CancelException):
-            raise
-        except Exception as e:
-            logger.error(f"[gequbao] Error: {e}")
-
-    # Step 4: Try migu
-    if not result:
-        logger.info("[migu] Searching...")
-        try:
-            u = await migu_search(song.title, song.artist)
-            if u and await _stream_download(u, filepath, task_id, song.duration):
-                result = filepath
-        except (PauseException, CancelException):
-            raise
-        except Exception as e:
-            logger.error(f"[migu] Error: {e}")
-
-    # Step 5: Try kuwo
-    if not result:
-        logger.info("[kuwo] Searching...")
-        try:
-            u = await kuwo_search(song.title, song.artist)
-            if u and await _stream_download(u, filepath, task_id, song.duration):
-                result = filepath
-        except (PauseException, CancelException):
-            raise
-        except Exception as e:
-            logger.error(f"[kuwo] Error: {e}")
-
-    # Step 6: Try kugou
-    if not result:
-        logger.info("[kugou] Searching...")
-        try:
-            u = await kugou_search(song.title, song.artist)
-            if u and await _stream_download(u, filepath, task_id, song.duration):
-                result = filepath
-        except (PauseException, CancelException):
-            raise
-        except Exception as e:
-            logger.error(f"[kugou] Error: {e}")
-
-    # Step 7: Try soda (汽水音乐)
-    if not result:
-        logger.info("[soda] Searching...")
-        try:
-            u = await soda_search(song.title, song.artist)
-            if u and await _stream_download(u, filepath, task_id, song.duration):
-                result = filepath
-        except (PauseException, CancelException):
-            raise
-        except Exception as e:
-            logger.error(f"[soda] Error: {e}")
-
-    # Step 8: yt-dlp
+    # Step 6: yt-dlp 兜底
     if not result:
         logger.info("[yt-dlp] Searching...")
         try:
@@ -261,20 +256,37 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
                     # 没写入任何字节，半截文件（若有）仍属于同一源，保留以便续传
                     logger.warning("[DL error] Got HTML instead of audio (wrong Referer?)")
                     return False
-                
+
+                # 总大小：Content-Length 是本次响应的长度，加上已续传的字节
+                # 才是整首的大小。服务器没给（chunked）就按 0 处理 —— 此时
+                # 进度保持「未知」，只能显示已下字节数，不能瞎猜百分比。
+                total_bytes = 0
+                try:
+                    cl = int(resp.headers.get("content-length") or 0)
+                except (TypeError, ValueError):
+                    cl = 0
+                if cl > 0:
+                    total_bytes = downloaded_bytes + cl
+
                 with open(filepath, mode) as f:
                     async for chunk in resp.aiter_bytes(chunk_size=65536):
                         # 检查取消/暂停状态
                         check_download_status(task_id)
                         f.write(chunk)
-                        
-                        # 更新下载进度
+
+                        # 更新下载进度。
+                        # 早先这里把 progress 写死 0.0，前端 queue.js 用
+                        # `task.progress * 100` 算进度条宽度 → 音乐任务的
+                        # 进度条永远是空条、ETA 永远是 --，只有速度在动。
+                        # 视频走 yt-dlp 有真实进度，对比之下特别像 bug。
                         if task_id:
                             downloaded_bytes += len(chunk)
+                            pct = (downloaded_bytes / total_bytes) if total_bytes > 0 else 0.0
                             download_queue.update_progress(
-                                task_id, 
-                                progress=0.0,  # 未知总大小
-                                downloaded_size=downloaded_bytes
+                                task_id,
+                                progress=min(pct, 0.999),  # 1.0 留给完成态
+                                downloaded_size=downloaded_bytes,
+                                file_size=total_bytes,
                             )
         
         # 产物扩展名固定 .mp3，必须保证内容真的是 MP3：itzo 的 QQ 源给的是
@@ -332,7 +344,7 @@ async def _ensure_mp3(path: Path) -> bool:
 
 
 async def _transcode_to_mp3(path: Path) -> bool:
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = resolve_ffmpeg()
     if not ffmpeg:
         logger.warning("[DL] 未找到 ffmpeg，无法把非 MP3 音频转成 MP3")
         return False
@@ -384,6 +396,9 @@ async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:
                "--audio-quality", "0", "-o", output_template, "--no-playlist",
                "--max-downloads", "1", "--socket-timeout", "15",
                f"{search_prefix}:{query}"]
+        _ff = resolve_ffmpeg()
+        if _ff:
+            cmd += ["--ffmpeg-location", str(Path(_ff).parent)]
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             creationflags=CREATE_NO_WINDOW)

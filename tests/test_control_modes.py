@@ -31,10 +31,16 @@ MODES = ["f-label", "f-row", "f-switch"]
 # ---------------- 三模式齐全 ----------------
 
 def test_three_modes_present_with_expected_counts():
-    assert len(re.findall(r'class="f-label"', SETTINGS)) >= 9, "标签在上的控件少了"
-    assert len(re.findall(r'class="f-row"', SETTINGS)) == 2, "下拉右对齐应为 2 处（重名策略、日志级别）"
+    # 2026-10-19 开箱即用改造 + 二次收紧：首屏 5 项（目录 .f / 重名 .f-row /
+    # 并发 .f-row / 自启 .f-switch / 抖音登录 .f-label），其余进高级折叠。
+    # Cookie 路径输入框已整体删除，标签在上的只剩
+    # 总目录 + 4 个分类目录 + 抖音登录 = 6 处；
+    # 下拉/数字右对齐 .f-row = 重名、并发、日志、历史 = 4 处。
+    assert len(re.findall(r'class="f-label"', SETTINGS)) == 6, "标签在上的控件数量变了"
+    assert len(re.findall(r'class="f-row"', SETTINGS)) == 4, \
+        "下拉右对齐应为 4 处（重名策略、最大并发、日志级别、历史条数）"
     assert len(re.findall(r'class="f-switch"', SETTINGS)) == 3, \
-        "开关行应为 3 处（实况照片、开机自启、关闭到托盘；P3-1 后代理换三态 radio）"
+        "开关行应为 3 处（开机自启、实况照片、关闭到托盘；代理仍走三态 radio）"
     assert len(re.findall(r'class="search-input f-num"', SETTINGS)) == 2, \
         "数字输入应为 2 处（并发、历史）"
 
@@ -53,11 +59,14 @@ def test_modes_defined_in_css():
 def test_no_inline_width_left_in_settings():
     """宽度只有 100% 和 160px 两档，都由 CSS 管
 
-    注意用 (?<!-) 排除 min-width / max-width —— 登录状态提示那句
-    min-width:160px 是排版约束，不是控件宽度，别误伤。
+    用 (?<!-) 排除 min-width / max-width —— 登录状态提示那句
+    min-width:120px 是排版约束（防止状态文字抖成一行挤没），
+    不是控件宽度，别误伤。之前只对 160px 用了这个排除，
+    100/120/140 走的是裸子串匹配，min-width:120px 会被误判。
     """
-    for bad in ("width:100px", "width:120px", "width:140px"):
-        assert bad not in SETTINGS, f"设置页又出现了内联 {bad}"
+    for bad in ("100px", "120px", "140px"):
+        assert not re.search(rf"(?<!-)width:{bad}", SETTINGS), \
+            f"设置页又出现了内联 width:{bad}"
     assert not re.search(r"(?<!-)width:160px", SETTINGS), "设置页又出现了内联 width:160px"
 
 

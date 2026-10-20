@@ -8,6 +8,116 @@
 ## [Unreleased]
 
 ### 新增（v0.9.0 P0 批次，进行中）
+- **引擎全面体检与修复**（2026-10-19，联网实测，非猜测）：
+  逐个实测了 2 个搜索源 + 8 个下载源，按结果做增删改。
+
+  | 引擎 | 实测结果 | 处理 |
+  | --- | --- | --- |
+  | netease 搜索 | ✅ 0.2-0.9s | 保留 |
+  | qqmusic 搜索 | ❌ 旧端点 HTTP 500 + HTML | **改新端点** |
+  | kuwo 搜索 | ✅ 可用 | **加入搜索层** |
+  | kugou 搜索 | ❌ SSL 证书校验失败 | 未加入搜索层 |
+  | itzo.cn 下载 | ❌ 域名解析失败（下线） | **移除** |
+  | migu 下载 | ❌ 搜索接口返回 HTML | **移除** |
+  | gequbao 下载 | ✅ 真 MP3 3.5MB | 保留 |
+  | kuwo 下载 | ✅ 真 MP3 3.0MB | 保留 |
+  | kugou 下载 | ✅ 真 MP3 3.1MB | 保留 |
+  | soda 下载 | ✅ audio/mp4 1.2MB | 保留 |
+  | yt-dlp | ✅ YouTube / B站 均通过 | 保留（兜底） |
+
+  具体改动：
+  - **QQ 音乐搜索修复**：`c.y.qq.com/soso/fcgi-bin/client_search_cp` 对所有
+    查询返回 HTTP 500 + text/html（不是 JSON），导致搜索 100% 抛
+    `JSONDecodeError`。改用 `u.y.qq.com/cgi-bin/musicu.fcg` 的
+    `DoSearchForQQMusicDesktop` 协议，响应结构不同
+    （`req.data.body.song.list[]`），已按新结构重写解析。
+    **踩到一个坑**：`num_per_page` 传 5 时接口返回 `req.code=2001` 且
+    `song.list` 为空（看着像「没搜到」），传 20 才正常 —— 现在固定请求
+    20 条再本地截断。
+  - **酷我加入搜索层**：新增 `platforms/kuwo_platform.py`（BasePlatform
+    适配）+ `kuwo.search_songs()`。酷我原本只有「一步到直链」的
+    `search_and_get_url`，形状对不上搜索层。顺带处理了它返回文本里的
+    HTML 实体（`&nbsp;` / `&apos;` / `\u0026` 转义），不清会显示成乱码
+    且影响归一化匹配。酷我无公开歌单接口，`get_playlist` 明确抛
+    ValueError，`detect_platform` 加了容错避免它影响其他平台。
+  - **剔除两个失效下载源**：itzo（DNS 解析失败，每次都白等一次超时）、
+    migu（接口返回 HTML）。下载链从 8 级降到 6 级。
+  - **下载链重排 + 去重**：原先 8 段 `if not result:` 复制粘贴，
+    改成 `_try()` 辅助函数；顺序按实测耗时排
+    （gequbao 1.9s → kuwo 1.4s → kugou 1.3s → soda 2.6s → yt-dlp）。
+  - **新增 `/api/system/engines`**：并发探一次「搜索能不能搜到 / 下载源
+    能不能拿到直链」，把每个源的实际响应摊开。这类失效在界面上只表现为
+    「搜不到歌」「下载失败」，看不出是哪个源坏了；有这个端点一分钟就能定位。
+- **下载体验第三批：搜索跨平台合并去重**（2026-10-19）：
+  新增 `downloadkit/search_group.py`。原先 `search_all` 用
+  `(title.lower(), artist.lower())` 精确匹配去重，于是「稻香」与「稻香 」
+  （全角空格）、「周杰伦」与「周杰伦/Jay Chou」都算不同条目，同一首歌在
+  几个平台各出现一次。
+  **合并判据（三条同时满足）**：归一化标题相同（全角转半角、剥掉
+  `feat.` / 影视剧后缀 / 音质标记）、版本标记一致（Live / 伴奏 / Remix /
+  DJ 版等命中即视为不同录音）、时长差 ≤ 8 秒。
+  **红线**：绝不同名不同版本硬合并 —— 稻香 / 稻香 (Live) / 稻香 (伴奏)
+  是三首不同的东西，合并会让用户下错歌；时长是兜底判据。分组只与组代表
+  比较，避免「A≈B、B≈C 但 A≉C」的链式错误归并。
+  `/api/search` 改成返回分组（首条字段保持原样，另有 `sources` /
+  `platforms` / `merged_from` / `group_count`），`search_all` 保持
+  扁平列表不变（CLI 与老调用方依赖其形状）。前端卡片显示平台来源、
+  多源时出现「N 源」按钮可查看这首歌在哪些平台都有。
+- **下载体验第二批**（2026-10-19）：
+  - **补下失败项**（`/api/playlist/batch/{task_id}/retry-failed`）：
+    批任务跑完 368 首、失败 5 首时，原先只能整批重来 ——
+    `rename_strategy=skip` 虽然跳过已存在文件，但每首都要重新走一遍
+    解析链（8 个源逐个试），实际白跑几分钟。现在批任务用 `_songs`
+    留住原曲目快照，补下时只把 `status == "failed"` 的那几首重新入队，
+    并清掉它们的旧终态（不清的话 `_finalize_batch` 会以为早完事了）、
+    回退 failed 计数、重新申请 lane、批状态回到 downloading。
+    老任务（无快照）明确返回 409 而不是静默什么都不做。
+    status 端点同步过滤 `_` 开头的内部字段 —— `_songs` 是 SongInfo
+    对象列表，漏给前端会让 JSON 序列化直接炸。
+    前端批结束后出现「有 N 首失败，可以只补下这几首」+ 按钮，
+    点击后失败行状态点重置为「等待」并重启轮询。
+  - **整首下载总预算**（`DOWNLOAD_TOTAL_BUDGET_SEC = 90`）：
+    8 个源串行、每源超时 8-15s，死歌最坏要 60-100 秒才判失败；
+    368 首里若有 20 首死的，就是多等 20-30 分钟。现在 `download_song`
+    外面套一层 `asyncio.wait_for`，超时即 `return None` 判失败、
+    立刻进下一首，并打日志记下是哪首。
+    特别处理了 `asyncio.CancelledError` 与 `CancelException` 的区别 ——
+    `wait_for` 超时抛的是前者，若当成用户取消往上抛，整个队列会
+    误以为批量下载被取消而提前终止。
+- **下载体验第一批**（2026-10-19，按「数据已有但没被用起来」的思路做的三条）：
+  - **搜索排序修正**（`searcher.py`）：`PLATFORM_PRIORITY` 原先排在
+    `_match_score` 前面，匹配度沦为平台内的次级排序 —— 搜「稻香」时
+    QQ 音乐里匹配度 0 的结果会跑到网易云完美匹配前面，仅因为 qqmusic
+    编号是 0。改成匹配度优先、平台优先级只作同分时的次级键（**改 2 行**）。
+  - **音乐下载进度条**（`downloader.py` + `queue.js`）：`_stream_download`
+    原先 `progress=0.0` 写死、`file_size` 从不设置，于是音乐任务的进度条
+    永远是 0 宽的空条、ETA 永远是 `--`，只有速度在动；视频走 yt-dlp 有
+    真实进度，对比之下特别像 bug。现在按 `Content-Length` 算百分比
+    （含续传偏移），封顶 0.999 把 100% 留给完成态；服务器不给长度时前端
+    改显示已下载体积 + 呼吸式占位条（`@keyframes pulseBar`），
+    不再假装「0%」。实测 8.9MB 文件采样 137 次，0.7% → 99.9%。
+  - **歌单每首状态可视化**（`music.js` + `main.css`）：后端
+    `_downloads[task]["songs"]` 一直记着每首的 `completed/failed/error`，
+    前端 `pollBatchProgress` 却只读总数 —— 368 首跑完只知道「失败 5」，
+    不知道是哪 5 首。现在批下载不再关闭歌单预览，每行前置状态点
+    （灰待下载 / 黄呼吸下载中 / 绿完成 / 红失败），失败行整行泛红、
+    hover 看错误原因，完成时 toast 区分「全部成功」与「成功 N 失败 M」。
+- **B站扫码登录**（2026-10-19）：新增 `downloadkit/bilibili_login.py` +
+  4 个接口（`/api/bilibili/login/{status,start,cancel}`、`/api/bilibili/logout`），
+  与抖音同一套 Playwright 持久化 profile 方案 —— 开有头窗口、用户在窗口里
+  扫码、cookie 落进程序自己的 `bilibili_profile`，再导出到
+  `~/.downloadkit/cookies/bilibili.json` 并写入 `cookie.bilibili_path`。
+  **根因**：原先走「从系统浏览器读 Cookie」，Edge 127+ 的 App-Bound 加密
+  让 `browser_cookie3` 直接抛 `This operation requires admin` ——
+  用户明明在浏览器里登录成功了，程序却读不到，表现就是「B站登录用不了」。
+  设置页「B站登录」随之从「登录并获取 + 浏览器下拉」换成与抖音一致的
+  「扫码登录 / 退出登录 / 刷新状态」三件套；`settings.js` 里旧的
+  `openCookieLoginFlow` 分支整段删除。
+- **平台登录合并到首屏同一块**：抖音与 B站 登录并排成两行
+  （`.login-inline` + `.login-row`），不再出现「抖音在首屏、B站 在高级
+  折叠里」的割裂。两者都是「扫一次长期有效」的同一类操作，分开摆会让
+  用户以为 B站 是次要功能甚至找不到。高级折叠里那份 B站 副本同时删除
+  （重复 id 会让浏览器只认第一个）。
 - **批任务一键停止**（`bb403a7`）：`POST /api/playlist/batch/{task_id}/cancel`
   一次调用取消整批（此前 368 首要逐首 POST 369 次）；进度条右上角新增
   「停止下载」按钮（uiConfirm 二次确认 + 防重复点击）。已终结批幂等返回。
@@ -20,7 +130,94 @@
   `err.status`；批任务轮询对 404/400（任务记录被清理/服务重启后丢失）
   停止无限重试并明确提示。
 
+### 界面（2026-10-19 细节微调批次，只动 `downloadkit/static/`）
+- **设置页改成开箱即用**（第一轮）：5 组卡片收成 2 组，其余下沉到
+  「高级设置」`<details>` 折叠（默认收起）。控件 id 与后端字段一个没动，
+  老配置照常兼容。
+- **设置页二次收紧**（同日，按实际使用反馈）：
+  - **抖音登录提到首屏**。原先藏在高级折叠里，但抖音不只是订阅要用 ——
+    部分需要登录态的作品也靠它才能解析，藏起来等于找不到入口。
+  - **Cookie 输入框整段删除**：抖音 / B站 的「Cookie 文件路径」输入框、
+    「立即读取」按钮全部移除，只保留 B 站的「登录并获取」（走浏览器
+    读取后由后端写入 config）。登录不再需要 F12 导 Cookie。
+  - **`settings.js` 不再提交 `cookie` 段**：界面已无对应输入框，照旧
+    提交空串会把「登录并获取」写进去的路径抹掉 —— 保存一次设置
+    = 登录态全丢。「恢复默认」同理不含 cookie 段。
+  - 顶部「开箱即用…」说明段删除，首屏不再有解释性长文案。
+- **解答页删繁**：删掉「Cookie 怎么配」「代理设置」两节，新增
+  「哪些平台要登录」（必须登录 / 可选登录 / 1080P 要登录）；
+  目录同步收成 4 项；FAQ 与报错对照里指向旧位置的说法一并更新
+  （含删掉已不存在的「Cookie 文件不存在」报错行）。
+- **解析输入框两行高**：资源/影视解析的 textarea `min-height` 21px → 46px
+  （placeholder 是两行的「单条回车解析 / 多行批量」引导，原来第二行被裁掉，
+  表现为「文字显示不全要滚动」）；HTML 侧 `rows` 同步改 2。
+- **截断处一律补 hover 全文**：队列任务标题、歌单预览曲名/歌手、批量结果
+  标题、书签树标题、探测行（顺带修掉 `probe-title` 的 title 用未转义的
+  URL 拼进属性的问题）、歌单预览名。
+- **设计 token 收口**（走查发现 4 个 `var()` 引用从未定义的变量，
+  `var()` 取不到值不报错、只静默退化）：
+  - 补定义 `--bg-secondary`、`--surface-hover`、`--accent`
+    （`--accent` 未定义导致批量下载进度条fill不可见）
+  - `--card-bg` 从未定义：collections.js 的两处弹窗背景一直是透明的，
+    改走已定义的 `.modal-overlay/.modal-box/.modal-title/.modal-footer`
+    （新建，与 Cookie 登录弹窗同款），并把 `display:block` 改 `flex` 才居中
+  - `.btn btn-danger` 这个类原来在 CSS 里根本不存在：补定义，
+    「停止下载」按钮的内联 Bootstrap 红（#d9534f/#c9302c）随之删掉
+  - 收藏页平台徽标的内联 hex（#e74c3c/#3498db/#2ecc71）换成
+    `.plat-badge .plat-*` 类，与音乐结果页 `.platform-tag` 同一族色
+  - 探测/嗅探的蓝紫强调色收成 `--probe-blue`/`--probe-purple`；
+    `.episode-item:hover` 的内联 #e6e6e6 → `--bg-tertiary`
+  - `.file-row` 原本被写过两遍（后一遍覆盖前一遍的 background/transition），
+    合并成一块
+  - `#dir-advanced` 的箭头 `#dir-advanced-arrow` 没有任何 JS 去转它，
+    展开后还指着右边：换成 CSS `details[open]` 驱动的 `.adv-sub-summary`
+- **NAS 版标注**：新增 `frontend/README.md` 说明 `frontend/` + `backend/` 是
+  NAS 多容器版（React+AntD），当前不在跑；本次改动全部只针对 Windows 版，
+  并记下那边已知落后的 5 处（设置写 localStorage 等于没保存、下载目录写死
+  Windows 路径等），以后重启 NAS 版时照单处理。
+
 ### 修复
+- **登录探测与订阅轮询的浏览器抢占**（2026-10-20 开机前审核发现）：
+  `douyin_start_login` 里新加的「已登录探测」最初放在函数最前面，
+  有两个问题：① 探测要在 pages[0] 上导航/发请求，而订阅下载
+  （`_download_once`）与登录探测共用 pages[0] ——「下载中/订阅轮询中
+  点扫码登录」会先碰一把浏览器再被拒绝，探测白做还可能干扰在跑的
+  任务；② probe 是 await，打破了原代码「检查与置状态之间无 await」
+  的原子性 —— probe 的 0.1~2s 里订阅轮询可能恰好醒来开跑，登录流程
+  随后 `close_browser()` 直接掐断它。修法：probe 移到 busy/poller 两道
+  检查之后，并在 probe 之后、置状态之前**复查**三项（复查段无 await，
+  原子性论证继续成立）；对称地验证了轮询侧「拿锁 → 置 running」之间
+  也是同步的。新增 4 个时序断言钉住这套约束。
+- **`/api/search` 的 count 语义回归**（e2e 实测抓到）：搜索合并改造把
+  `limit` 直接透传给 `search_grouped`（= 每平台各搜 limit 条），count=1
+  时 3 个平台凑出 2 组返回 —— 老调用方约定的是「最多 count 条」。
+  改为分组后按 count 截断，`sources` 仍保留全部来源信息。
+- **e2e 测试对两类环境干扰免疫**（不影响产品代码）：
+  ① httpx 客户端全量 `trust_env=False` —— 系统 NO_PROXY 带 `[::1]`
+  时 httpx 环境代理解析抛 `Invalid port: ':1]'`，fixture 死在启动前；
+  ② 网络层重试 —— 本机回环偶发被安全软件 hook WinSock 后静默丢包
+  （实测同 server 上 PowerShell 原生 6/6 秒通、纯 socket 5/5 通、
+  唯 httpx 连续请求几乎全灭且服务端日志显示请求未到达）。4 次退避
+  重试穿过它，连续失败则如实报错。修复后 e2e 从「10 分钟卡死 + 38
+  失败」变成 41 秒全绿。
+- **已登录时点「扫码登录」窗口闪一下就没了**（2026-10-19 实测反馈）：
+  用户已是登录态时点扫码，有头窗口刚打开、`check_login_via_api()`
+  第一次轮询就返回 `logged=True`，于是窗口立刻被关 —— 用户看到的是
+  「闪一下就没，也没让我扫」，极易判断成「登录坏了 / 窗口弹不出来」。
+  改为 `douyin_start_login()` 先探一次登录态：已登录直接返回
+  `already_logged`（不启动窗口），前端显示「当前已登录」并提示换账号
+  要先退出；探测本身失败不阻断登录（可能正是登录态坏了才要重扫）。
+- **登录成功后界面还在转「等待扫码…」**：`_run_login` 判定成功到
+  `login_running` 转 false 之间还要关窗口、重拉无头实例（约 2-3 秒），
+  前端原先只看 `login_running`，这段时间用户已经登上了、界面还在转圈，
+  看起来像卡住。轮询里补一层 `logged_in` 判断，一旦后端确认就切「已登录」。
+- **扫码倒计时被浏览器冷启动吃掉**（打包版实测）：`deadline` 原先从
+  流程启动时刻算，而「关无头实例 + 冷启动 Chromium + 打开抖音首页」
+  在打包版要 3~9 秒 —— 窗口刚显示就只剩一半时间，`timeout` 小的场景
+  甚至窗口还没看清就超时，看起来完全是「点了没反应」。
+  改成两段计时：`scan_deadline` 在 `open_login_page()` 之后才算，
+  `timeout` 如实等于留给用户扫码的秒数；前端显示的 `elapsed` 仍是
+  「从点击到现在」的真实秒数。
 - **取消/暂停信号被兜底链逐级吞掉**（`bad18da`，一键停止验收的日志抓出）：
   每级 `except Exception` 把 CancelException/PauseException 当"本级源失败"
   继续往下烧，已取消的任务还要走完剩余各级（每首多花 20-40s，且批统计
@@ -31,6 +228,58 @@
 - 1309 → **1330 passed / 6 skipped**（+21：批停止 9 例含竞态/幂等/404/400、
   试听拦截 9 例含整链让位、取消传播 2 例——反向验证过修复回退则红、
   前端接线静态钉死 4 例 + 时长传递 2 例）。
+- 1330 → **1337 passed / 6 skipped**（+7 `tests/test_style_tokens.py`：
+  CSS 变量未定义扫描、`.btn-danger` 存在性与去内联红、收藏页去内联 hex、
+  textarea 两行 min-height、高级折叠默认收起。前 3 项是对着本次修掉的
+  真实缺陷写的反向验证）。设置页结构/控件模式两处回归
+  （`test_settings_groups.py`、`test_control_modes.py`）按 2 组 + 首屏 5 项
+  的新结构重写，锁死「首屏只有 5 项、其余在折叠内、控件一个没丢」。
+- 二次收紧后 **1339 passed / 6 skipped**。新增断言：
+  Cookie 路径输入框与「立即读取」必须**不存在**、`settings.js` 里
+  不得再有 `data.cookie =` 赋值（防「保存就清登录态」回归）、
+  解答页内容块与目录严格一一对应且为 4 块。
+- **1346 passed / 6 skipped**（+7 `tests/test_douyin_login_flow.py`：
+  已登录短路必须发生在启动有头窗口之前、探测失败要能兜底、
+  `already_logged` 必须是 ok=True（否则被 server 转成 409）、
+  前端要处理该分支、轮询里要在 `login_running` 中再看 `logged_in`、
+  扫码倒计时必须在 `open_login_page()` 之后才开始、
+  `scan_deadline_mono` 不得漏进前端快照）。
+- **1348 passed / 6 skipped**（+1 B站 +1 布局）：`test_bilibili_login_mirrors_douyin_ux`
+  锁住 B站登录五件套 id、旧的手动读 Cookie 交互必须不存在、
+  前端要处理 `already_logged` 短路；`test_both_logins_share_one_first_screen_block`
+  锁住两个登录按钮同在首屏 `.login-inline` 内、两行 `.login-row`、
+  高级折叠里不得再有 B站 副本。
+- **1358 passed / 6 skipped**（+10 `tests/test_download_ux_p1.py`：
+  匹配度必须是 sort key 第一项、`_match_score` 语义不变（完全等 >
+  包含 > 歌手 > 无）、`_stream_download` 必须读 Content-Length 且传
+  `file_size`、进度封顶 <1.0、前端处理「总大小未知」、歌单行带 `data-idx`、
+  批下载不再关预览、轮询回写每首状态、后端六种状态都有中文文案、
+  失败行有独立样式）。前三条是照着**真实缺陷**写的反向验证。
+- **1387 passed / 6 skipped**（+15 `tests/test_search_group.py`：
+  全角/空格归一化、只剥「安全噪声」而不剥 Live、版本标记识别、
+  歌手拆分、跨平台同曲合并、**不同版本拒绝合并**、时长差拒绝合并、
+  容差范围合理、缺失歌手/时长仍可合并、分组保序、不链式误并、
+  `as_dict` 暴露全部来源、API 返回分组、`search_all` 形状不变、
+  前端多源提示）。实数验证：8 条多平台数据正确合并为 6 组
+  （稻香三源合一、Live/伴奏/不同时长/不同歌手各自独立）。
+- **1402 passed / 6 skipped**（2026-10-20 审核轮 +5）：登录探测顺序
+  与竞态复查 3 例、轮询侧置位原子性 1 例、`/api/search` count 语义 1 例。
+  同轮修复 e2e 的两类环境干扰后，全量耗时从 ~2 分钟降到 77 秒。
+- **1398 passed / 6 skipped**（+11 `tests/test_engine_health.py`：
+  失效源（itzo/migu）不得回到下载链、保留的四个源都要接线、
+  yt-dlp 必须在最后、搜索层名单含酷我、kugou 不得进搜索层、
+  `detect_platform` 有容错、QQ 音乐必须打新端点且 `num_per_page >= 20`、
+  酷我文本清洗、`search_songs` 存在）。这些钉的是**联网实测后的决策**，
+  源随时可能再变，但至少不会有人把失效源加回去或把修好的端点改回废弃的。
+  实测数据见该测试模块的 docstring。
+- **1372 passed / 6 skipped**（+14 `tests/test_download_ux_p2.py`：
+  retry-failed 端点存在、批任务留曲目快照、快照不漏给前端、
+  只重跑 failed、清旧终态与回退计数、重新申请 lane 与重置状态、
+  老任务 409、前端按钮与显示条件、`lastBatch` 兜底（batchTask 在批结束时
+  置 null 而补下按钮恰在那时出现）、`DOWNLOAD_TOTAL_BUDGET_SEC` 存在且合理、
+  `wait_for` 包装、**超时不得与用户取消混淆**、超时要打日志带歌名）。
+  实数验证：2 秒预算准确截断 200 秒慢链、`CancelException` 原样透出、
+  补下只重跑 s1/s3 而保留已完成项。
 
 ## [0.8.0] - 2026-10-17
 

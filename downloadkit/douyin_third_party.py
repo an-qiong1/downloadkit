@@ -27,7 +27,7 @@ class ParseVideoLocalParser:
             try:
                 logger.info(f"[ParseVideo] 尝试本地API: {api_url}")
 
-                async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+                async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
                     resp = await client.get(api_url, params={"url": url})
                     resp.raise_for_status()
                     data = resp.json()
@@ -103,7 +103,7 @@ class LimmyParser:
         try:
             logger.info(f"[Limmy] 尝试解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
                 resp = await client.get(self.API_URL, params={"url": url})
                 resp.raise_for_status()
                 data = resp.json()
@@ -173,7 +173,7 @@ class ShanHaiParser:
         try:
             logger.info(f"[ShanHai] 尝试API解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
                 resp = await client.get(self.API_URL, params={"url": url})
                 resp.raise_for_status()
 
@@ -250,7 +250,7 @@ class TenAPIParser:
         try:
             logger.info(f"[TenAPI] 尝试解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
                 resp = await client.post(self.API_URL, data={"url": url})
                 resp.raise_for_status()
 
@@ -316,7 +316,7 @@ class FurryParser:
         try:
             logger.info(f"[Furry] 尝试解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
                 resp = await client.get(self.API_URL, params={"url": url})
                 resp.raise_for_status()
                 data = resp.json()

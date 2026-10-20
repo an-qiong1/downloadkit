@@ -197,17 +197,34 @@
       return;
     }
     
-    var icons = { netease: 'music', qq: 'music', kugou: 'music', migu: 'music', kuwo: 'music', soda: 'music' };
-    
+    var icons = { netease: 'music', qq: 'music', qqmusic: 'music', kugou: 'music', migu: 'music', kuwo: 'music', soda: 'music' };
+    var platLabels = {
+      netease: '网易云', qq: 'QQ音乐', qqmusic: 'QQ音乐',
+      kugou: '酷狗', migu: '咪咕', kuwo: '酷我', soda: '汽水'
+    };
+
     container.innerHTML = state.songs.map(function(s) {
       var icon = icons[s.platform] || 'music';
+      // 跨平台合并后，一条结果可能对应多个源。这里的 song_id/platform
+      // 是「首条来源」，下载就走它；其余来源只作信息展示 + 换源入口。
+      var sources = s.sources || [];
+      var platList = s.platforms || [s.platform];
+      var platText = platList.map(function(p) {
+        return platLabels[p] || p;
+      }).join(' / ');
+      var srcBtn = sources.length > 1
+        ? '<button class="src-btn" data-action="sources" title="这首歌在 ' +
+            sources.length + ' 个平台都有，点这里换源">' + sources.length + ' 源</button>'
+        : '';
       return '<div class="song-card" data-id="' + s.song_id + '" data-platform="' + s.platform + '">' +
         '<div class="song-cover ' + s.platform + '"><i data-lucide="' + icon + '"></i></div>' +
         '<div class="song-info">' +
           '<div class="song-title" title="' + escAttr(s.title) + '">' + escHtml(s.title) + '</div>' +
           '<div class="song-meta">' + escHtml(s.artist) + (s.album ? ' · ' + escHtml(s.album) : '') + '</div>' +
+          '<div class="song-plats" title="' + escAttr(platText) + '">' + escHtml(platText) + '</div>' +
         '</div>' +
         '<div class="song-actions">' +
+          srcBtn +
           '<button class="dl-btn" data-action="download" data-id="' + s.song_id + '" data-title="' + escAttr(s.title) + '" data-artist="' + escAttr(s.artist) + '" data-platform="' + s.platform + '" title="下载"><i data-lucide="download"></i></button>' +
         '</div>' +
       '</div>';
@@ -250,6 +267,47 @@
         handleDownload(btn);
       });
     });
+
+    // 绑定「N 源」：弹出来源列表，点哪条就用哪个平台下载
+    $$('.src-btn').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var card = btn.closest('.song-card');
+        var id = card && card.dataset.id;
+        var song = state.songs.filter(function(x) { return x.song_id === id; })[0];
+        if (song) showSourcePicker(song);
+      });
+    });
+  }
+
+  // ========== 换源选择（跨平台合并后的一条结果有多个来源） ==========
+  function showSourcePicker(song) {
+    var sources = song.sources || [];
+    if (sources.length <= 1) return;
+    var platLabels = {
+      netease: '网易云', qq: 'QQ音乐', qqmusic: 'QQ音乐',
+      kugou: '酷狗', migu: '咪咕', kuwo: '酷我', soda: '汽水'
+    };
+    uiConfirm(
+      '《' + song.title + '》在 ' + sources.length + ' 个平台都有：\n\n' +
+      sources.map(function(s, i) {
+        return (i + 1) + '. ' + (platLabels[s.platform] || s.platform) +
+               (s.duration ? '（' + fmtDuration(s.duration) + '）' : '');
+      }).join('\n') +
+      '\n\n默认用第一个源下载。想换源请到对应平台单独搜索。',
+      { title: '可用来源', okText: '用默认源下载', cancelText: '取消' }
+    ).then(function(ok) {
+      if (!ok) return;
+      var btn = document.querySelector('.dl-btn[data-id="' + song.song_id + '"]');
+      if (btn) handleDownload(btn);
+    });
+  }
+
+  function fmtDuration(sec) {
+    if (!sec) return '';
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
   }
   
   // ========== 下载处理 ==========
@@ -395,14 +453,17 @@
     preview.classList.add('show');
 
     $('#pl-name').textContent = data.name;
+    $('#pl-name').title = data.name;   // 长歌单名被省略号截断时，hover 看全名
     $('#pl-meta').textContent = data.song_count + ' 首 · ' + data.platform;
 
     var list = $('#pl-songs');
     list.innerHTML = data.songs.map(function(s, i) {
-      return '<div class="pl-song">' +
+      // data-idx 给批任务的每首状态回写用（后端 songs 的 key 就是这个序号）
+      return '<div class="pl-song" data-idx="' + i + '">' +
+        '<span class="pl-song-state" data-state="pending" title="等待下载"></span>' +
         '<span class="pl-song-idx">' + (i + 1) + '</span>' +
-        '<span class="pl-song-title">' + escHtml(s.title) + '</span>' +
-        '<span class="pl-song-artist">' + escHtml(s.artist) + '</span>' +
+        '<span class="pl-song-title" title="' + escAttr(s.title) + '">' + escHtml(s.title) + '</span>' +
+        '<span class="pl-song-artist" title="' + escAttr(s.artist) + '">' + escHtml(s.artist) + '</span>' +
       '</div>';
     }).join('');
 
@@ -433,9 +494,10 @@
 
   // ========== 歌单后台批量下载 ==========
   function downloadPlaylistBatch(songs, platform) {
+    // 不再关闭预览：批任务期间要按 data-idx 把每首状态回写到对应行，
+    // 否则 368 首跑完只看得到「失败 5」，不知道是哪 5 首。
     var preview = $('#playlist-preview');
-    preview.classList.remove('show');
-    state.playlistSongs = null;
+    preview.classList.add('show');
 
     // 找原始 URL（从 state 里取，或者让用户粘贴）
     var url = state.lastPlaylistUrl || '';
@@ -446,6 +508,9 @@
 
     var total = songs.length;
     state.batchTask = { task_id: null, total: total, completed: 0, failed: 0, cancelling: false };
+
+    // 所有行重置为待下载
+    resetPlaylistStates();
 
     // 显示进度条；重置停止按钮（上一批可能停在「停止中…」）
     var cancelBtn = $('#pl-batch-cancel');
@@ -467,6 +532,50 @@
     });
   }
 
+  // ========== 歌单每首状态（P0-1） ==========
+  var PL_STATE_TEXT = {
+    pending: '等待下载',
+    downloading: '下载中',
+    completed: '已完成',
+    failed: '失败',
+    cancelled: '已取消',
+    paused: '已暂停'
+  };
+
+  function resetPlaylistStates() {
+    $$('#pl-songs .pl-song').forEach(function(row) {
+      setSongState(row, 'pending', '');
+    });
+  }
+
+  function setSongState(row, state, detail) {
+    if (!row) return;
+    var dot = row.querySelector('.pl-song-state');
+    if (!dot) return;
+    dot.dataset.state = state;
+    var text = PL_STATE_TEXT[state] || state;
+    dot.title = detail ? (text + '：' + detail) : text;
+    row.classList.toggle('pl-song-failed', state === 'failed');
+    row.classList.toggle('pl-song-done', state === 'completed');
+  }
+
+  /** 把后端 songs{idx: {...}} 的每首状态刷到预览行上 */
+  function applySongStates(info) {
+    var songs = info && info.songs;
+    if (!songs) return;
+    var rows = $$('#pl-songs .pl-song');
+    if (!rows.length) return;
+    Object.keys(songs).forEach(function(idxKey) {
+      var idx = parseInt(idxKey, 10);
+      if (isNaN(idx) || idx < 0 || idx >= rows.length) return;
+      var s = songs[idxKey] || {};
+      var state = s.status || 'pending';
+      // 后端只区分 completed/failed/cancelled/paused；「没进 songs 表」
+      // 就是还在等（_finalize_batch 只在终态才写），前端据此区分。
+      setSongState(rows[idx], state, s.error || s.filename || '');
+    });
+  }
+
   function pollBatchProgress(task_id, total) {
     if (!task_id) return;
     api('/api/playlist/batch/' + task_id).then(function(info) {
@@ -477,13 +586,27 @@
       var label = '完成 ' + completed + '/' + total + (failed > 0 ? '  失败 ' + failed : '');
       updateBatchProgress(pct, total, label);
 
+      // 每首状态回写到歌单预览
+      applySongStates(info);
+
       if (info.status === 'done' || info.status === 'cancelled' || info.status === 'failed') {
         $('#pl-batch-progress').classList.remove('show');
+        state.lastBatch = { task_id: task_id, total: total };
         if (info.status === 'done') {
-          toast('歌单下载完成：' + completed + ' 首', 'success');
+          if (failed > 0) {
+            showRetryFailed(failed);
+            toast('歌单下载完成：成功 ' + completed + ' 首，失败 ' + failed +
+                  ' 首（失败行标红，hover 看原因）', 'info');
+          } else {
+            hideRetryFailed();
+            toast('歌单下载完成：' + completed + ' 首', 'success');
+          }
         } else if (info.status === 'cancelled') {
+          // 取消时失败项也值得补下（用户是主动停的，已完成的仍保留）
+          if (failed > 0) showRetryFailed(failed); else hideRetryFailed();
           toast('批量下载已取消', 'info');
         } else {
+          hideRetryFailed();
           toast('批量下载失败：' + (info.error || '未知错误'), 'error');
         }
         state.batchTask = null;
@@ -511,3 +634,55 @@
     $('#pl-batch-bar-fill').style.width = pct + '%';
     $('#pl-batch-label').textContent = label;
   }
+  // ========== 补下失败项（P0-2） ==========
+  function showRetryFailed(n) {
+    var box = $('#pl-batch-retry');
+    if (!box) return;
+    $('#pl-batch-retry-text').textContent =
+      '有 ' + n + ' 首失败，可以只补下这几首（已完成的不重下）';
+    box.style.display = 'flex';
+  }
+
+  function hideRetryFailed() {
+    var box = $('#pl-batch-retry');
+    if (box) box.style.display = 'none';
+  }
+
+  function retryFailed() {
+    var batch = state.batchTask || state.lastBatch;
+    if (!batch || !batch.task_id) return;
+    var btn = $('#pl-batch-retry-btn');
+    btn.disabled = true;
+    btn.textContent = '提交中…';
+    api('/api/playlist/batch/' + batch.task_id + '/retry-failed', {
+      method: 'POST',
+    }).then(function(r) {
+      if (!r || !r.retried) {
+        toast(r && r.message ? r.message : '没有需要补下的曲目', 'info');
+        hideRetryFailed();
+        return;
+      }
+      hideRetryFailed();
+      toast('已重新入队 ' + r.retried + ' 首，开始补下', 'success');
+      // 失败行状态重置为「等待」，再重启轮询
+      $$('#pl-songs .pl-song').forEach(function(row) {
+        if (row.classList.contains('pl-song-failed')) setSongState(row, 'pending', '');
+      });
+      var total = batch.total || r.total;
+      state.batchTask = { task_id: batch.task_id, total: total,
+                          completed: 0, failed: 0, cancelling: false };
+      $('#pl-batch-progress').classList.add('show');
+      var cancelBtn = $('#pl-batch-cancel');
+      cancelBtn.disabled = false;
+      cancelBtn.textContent = '停止下载';
+      updateBatchProgress(0, total, '补下中…');
+      pollBatchProgress(batch.task_id, total);
+    }).catch(function(err) {
+      toast('补下失败：' + (err && err.message || '未知错误'), 'error');
+    }).finally(function() {
+      btn.disabled = false;
+      btn.textContent = '补下失败项';
+    });
+  }
+
+  $('#pl-batch-retry-btn').addEventListener('click', retryFailed);

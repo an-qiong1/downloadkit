@@ -21,6 +21,7 @@ from .utils import (
     sanitize_filename,
     read_cookie_from_file,
     get_config_value,
+    resolve_ffmpeg,
     CREATE_NO_WINDOW,
 )
 
@@ -99,9 +100,15 @@ def get_headers_with_cookie() -> dict:
     获取带Cookie的请求头
 
     Cookie 加载优先级：
-    1. UI 配置的 cookie.bilibili_path
+    1. UI 配置的 cookie.bilibili_path（扫码登录成功后写的 JSON）
     2. ~/.downloadkit/cookies/bilibili.{txt,json}
     3. Edge 浏览器中 .bilibili.com 域的 Cookie
+
+    第 3 条在 Edge 127+ 上基本失效：App-Bound 加密会让
+    browser_cookie3 抛 "This operation requires admin"。
+    所以正常路径是 1 —— 用户在设置页「扫码登录」后，
+    bilibili_login 把 cookie 写进 cookie.bilibili_path 指向的文件。
+    第 3 条只作为老配置/手工放文件的兜底。
 
     Returns:
         包含Cookie的请求头字典
@@ -117,7 +124,7 @@ def get_headers_with_cookie() -> dict:
         if cookie:
             _cached_cookie = cookie
         else:
-            # 2. 退回浏览器
+            # 2. 退回浏览器（新系统上通常会因管理员权限失败，仅兜底）
             try:
                 _cached_cookie = get_bilibili_cookie_string('edge')
                 logger.info("已从Edge浏览器获取Cookie")
@@ -164,7 +171,7 @@ async def get_video_info(bvid: str) -> Optional[dict]:
     
     headers = get_headers_with_cookie()
     
-    async with httpx.AsyncClient(timeout=30, headers=headers) as client:
+    async with httpx.AsyncClient(timeout=30, headers=headers, trust_env=False) as client:
         resp = await client.get(url)
         data = resp.json()
         
@@ -200,7 +207,7 @@ async def get_video_stream(bvid: str, cid: int, quality: int = 80) -> Optional[d
     
     headers = get_headers_with_cookie()
     
-    async with httpx.AsyncClient(timeout=30, headers=headers) as client:
+    async with httpx.AsyncClient(timeout=30, headers=headers, trust_env=False) as client:
         resp = await client.get(url, params=params)
         data = resp.json()
         
@@ -330,7 +337,7 @@ async def download_bilibili_video(
     headers = get_headers_with_cookie()
     headers["Origin"] = "https://www.bilibili.com"
     
-    async with httpx.AsyncClient(timeout=300, headers=headers) as client:
+    async with httpx.AsyncClient(timeout=300, headers=headers, trust_env=False) as client:
         if video.audio_url:
             # DASH格式：分别下载视频和音频，然后合并
             video_path = output_dir / f"{filename}_video.m4s"
@@ -365,9 +372,14 @@ async def download_bilibili_video(
 async def _merge_video_audio(video_path: Path, audio_path: Path, output_path: Path):
     """使用ffmpeg合并音视频"""
     import subprocess
-    
+
+    ffmpeg = resolve_ffmpeg()
+    if not ffmpeg:
+        raise RuntimeError(
+            "未找到 ffmpeg，无法合并 B 站音视频。请把 ffmpeg.exe 放在程序同目录，或安装到系统 PATH。"
+        )
     cmd = [
-        "ffmpeg", "-y",
+        ffmpeg, "-y",
         "-i", str(video_path),
         "-i", str(audio_path),
         "-c", "copy",

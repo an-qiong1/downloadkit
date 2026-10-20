@@ -96,4 +96,27 @@
   
   refreshFiles();
   startQueueAutoRefresh();
+
+  // ========== 抖音浏览器内核预检 ==========
+  // 缺 Edge/Chromium 时抖音完全用不了，且头几次解析会卡十几秒才报错。
+  // 启动时探一次，缺了就在顶部挂一条常驻提示，别让朋友干等。
+  api('/api/system/browser-status').then(function(r) {
+    if (!r || r.available) return;
+    var banner = document.createElement('div');
+    banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;'
+      + 'background:#fde68a;color:#92400e;padding:10px 14px;font-size:13px;'
+      + 'border-bottom:1px solid #f59e0b;box-shadow:0 2px 4px rgba(0,0,0,.15);'
+      + 'display:flex;align-items:center;gap:8px;';
+    var msg = document.createElement('span');
+    msg.style.flex = '1';
+    msg.innerHTML = '<strong>⚠ 抖音不可用：</strong>' + escHtml(r.detail)
+      + ' <span style="opacity:.7">（B站/小红书/音乐/YouTube 不受影响）</span>';
+    var close = document.createElement('span');
+    close.textContent = '×';
+    close.style.cssText = 'cursor:pointer;font-size:18px;font-weight:bold;padding:0 6px;';
+    close.onclick = function() { banner.remove(); };
+    banner.appendChild(msg);
+    banner.appendChild(close);
+    document.body.appendChild(banner);
+  }).catch(function() {});
 })();

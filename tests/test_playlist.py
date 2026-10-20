@@ -106,11 +106,12 @@ class TestSodaPlaylistDuration:
             return "https://example.com/direct.mp3"
 
         monkeypatch.setattr(downloader, "_stream_download", _capture_stream)
-        # Step 1 给直链；Step 2-7 全 mock 掉不发网络；Step 8 ytdlp 返 None
+        # Step 1 给直链；第三方源全 mock 掉不发网络；yt-dlp 返 None
+        # 2026-10-19：itzo / migu 已从下载链移除
         monkeypatch.setattr(downloader, "_get_download_url",
                             lambda song: _mk_url())
-        for name in ("itzo_search", "gequbao_search", "migu_search",
-                     "kuwo_search", "kugou_search", "soda_search"):
+        for name in ("gequbao_search", "kuwo_search",
+                     "kugou_search", "soda_search"):
             monkeypatch.setattr(downloader, name, _no_extra)
         monkeypatch.setattr(downloader, "_download_via_ytdlp", _no_extra)
 

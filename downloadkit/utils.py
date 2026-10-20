@@ -40,6 +40,41 @@ def get_download_dir() -> Path:
     return p.resolve()
 
 
+def _portable_bin_dir() -> Path | None:
+    """便携随包二进制（ffmpeg/ffprobe）所在目录。
+
+    frozen（打包 exe）→ exe 同级目录；源码/测试 → 项目根下的 bin/。
+    None 表示无处可找（理论上不会发生，兜底）。
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return Path(__file__).resolve().parent.parent / "bin"
+
+
+def resolve_ffmpeg() -> str | None:
+    """找 ffmpeg：先便携随包（exe 同级 / 项目根 bin/），再系统 PATH。
+
+    便携分发把 ffmpeg.exe 和 exe 放一起，朋友机器不装 ffmpeg 也能合并 B 站
+    音视频、转码音乐、处理实况照片。找不到返回 None。
+    """
+    d = _portable_bin_dir()
+    if d:
+        cand = d / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("ffmpeg")
+
+
+def resolve_ffprobe() -> str | None:
+    """找 ffprobe：先便携随包，再系统 PATH。"""
+    d = _portable_bin_dir()
+    if d:
+        cand = d / ("ffprobe.exe" if sys.platform == "win32" else "ffprobe")
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("ffprobe")
+
+
 def get_download_subdir(category: str) -> Path:
     """获取分类子目录，不存在则创建。支持配置文件自定义各类别目录。
 
@@ -215,11 +250,15 @@ DEFAULT_CONFIG: dict = {
         # 分类目录一律收在总文件夹里 —— 不能直接在 ~/Downloads 下散落
         # music/、videos/ 这些软件自建目录（2026-09-27 用户反馈）。
         # 子目录会在 get_download_subdir() 中按需自动创建
-        "download_dir": "~/Downloads/DownloadKit",
-        "download_dir_music": "~/Downloads/DownloadKit/music",
-        "download_dir_video": "~/Downloads/DownloadKit/videos",
-        "download_dir_animated": "~/Downloads/DownloadKit/animated",
-        "download_dir_images": "~/Downloads/DownloadKit/images",
+        # 便携模式默认：相对路径 "downloads"，frozen 下按 exe 同级目录解析
+        # （见 get_download_dir），解压即用、下载内容落在解压目录里，删文件夹=卸载。
+        # 子目录留空 → get_download_subdir 回退到 download_dir/<category>，
+        # 跟着主目录走，不在 ~/Downloads 下散落。
+        "download_dir": "downloads",
+        "download_dir_music": "",
+        "download_dir_video": "",
+        "download_dir_animated": "",
+        "download_dir_images": "",
         "max_concurrent": 3,
         "log_level": "INFO",
         "language": "zh-CN",
@@ -304,39 +343,42 @@ def _normalize_config(raw: dict) -> dict:
 def _migrate_config(config: dict) -> dict:
     """自动迁移旧版默认值 → 新版默认值
 
-    背景：DEFAULT_CONFIG 历史上改过两次默认下载目录：
+    背景：DEFAULT_CONFIG 历史上改过几次默认下载目录：
       ./downloads            （2026-05 初版）
       ~/Downloads            （2026-07 改）
       ~/Downloads/DownloadKit（2026-09-27 改，分类目录收进总文件夹）
+      downloads              （便携版：相对路径，frozen 下按 exe 同级解析）
     但用户的 config.toml 里已经存了旧值，load_config() 优先读文件值，
     导致新默认值永远不生效。
 
     迁移规则（只针对"显然是旧默认值"的值，用户手动改过的值不碰）：
     每个 key 一条历史链，命中链上任意一档都直接跳到**最新**默认值
     （一次到位，不用等两次启动才生效）。
+    v3（~/Downloads/DownloadKit）故意不在链里：迁到便携默认会让老用户的存量
+    下载被孤留在旧位置，所以 v3 用户保持原样，只有更早的默认值才跳。
 
     返回 (config, did_migrate)；调用方如需落盘可自行 save_config。
     """
     # 历史链：旧默认值们 → 最新默认值（最后一项）
+    # v3 默认 ~/Downloads/DownloadKit 故意不进链——把它迁到便携 "downloads" 会让
+    # 老用户的存量下载被孤留在旧位置（配置迁移不搬文件）。所以 v3 用户保持原样，
+    # 只有更早的 v1/v2（./downloads、~/Downloads）才一次跳到便携默认。
+    # 子目录最新默认是空串（回退到 download_dir/<category>），空值不回填、不落盘。
     _MIGRATIONS = {
         "download_dir": [
-            "./downloads", "~/Downloads", "~/Downloads/DownloadKit",
+            "./downloads", "~/Downloads", "downloads",
         ],
         "download_dir_music": [
-            "./downloads/music", "~/Downloads/music",
-            "~/Downloads/DownloadKit/music",
+            "./downloads/music", "~/Downloads/music", "",
         ],
         "download_dir_video": [
-            "./downloads/videos", "~/Downloads/videos",
-            "~/Downloads/DownloadKit/videos",
+            "./downloads/videos", "~/Downloads/videos", "",
         ],
         "download_dir_animated": [
-            "./downloads/animated", "~/Downloads/animated",
-            "~/Downloads/DownloadKit/animated",
+            "./downloads/animated", "~/Downloads/animated", "",
         ],
         "download_dir_images": [
-            "./downloads/images", "~/Downloads/images",
-            "~/Downloads/DownloadKit/images",
+            "./downloads/images", "~/Downloads/images", "",
         ],
     }
 
@@ -346,10 +388,11 @@ def _migrate_config(config: dict) -> dict:
     for key, chain in _MIGRATIONS.items():
         cur = (gen.get(key, "") or "").strip()
         latest = chain[-1]
-        # 空值：填最新默认值
+        # 空值：最新默认非空才填（子目录最新默认就是空，别触发反复落盘）
         if not cur:
-            gen[key] = latest
-            did_migrate = True
+            if latest:
+                gen[key] = latest
+                did_migrate = True
             continue
         # 链上的历史默认值：一次跳到最新
         if cur in chain and cur != latest:
@@ -404,7 +447,13 @@ def save_config(config: dict) -> None:
         with open(path, "wb") as f:
             tomli_w.dump(current, f)
     else:
-        # 降级：手动写入 TOML（简单场景够用）
+        # 降级：手动写入 TOML（仅在 tomli_w 不可用时；正常走上面的 tomli_w.dump）
+        def _esc(s):
+            # TOML 基本字符串转义：反斜杠、双引号、换行/回车/制表符。
+            # 不转义换行会写出跨行字符串，tomllib 解析直接报错→全站 500。
+            return (str(s).replace('\\', '\\\\').replace('"', '\\"')
+                    .replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t'))
+
         lines = []
         for section, values in current.items():
             if isinstance(values, dict):
@@ -415,12 +464,9 @@ def save_config(config: dict) -> None:
                     elif isinstance(v, int):
                         lines.append(f"{k} = {v}")
                     else:
-                        # 转义 TOML 字符串中的特殊字符（反斜杠、双引号）
-                        escaped = str(v).replace('\\', '\\\\').replace('"', '\\"')
-                        lines.append(f'{k} = "{escaped}"')
+                        lines.append(f'{k} = "{_esc(v)}"')
             else:
-                escaped = str(values).replace('\\', '\\\\').replace('"', '\\"')
-                lines.append(f'{section} = "{escaped}"')
+                lines.append(f'{section} = "{_esc(values)}"')
         path.write_text("\n".join(lines).strip(), encoding="utf-8")
 
 

@@ -106,6 +106,9 @@ var state = {
   downloading: {},
   files: [],
   batchTask: null,
+  // 上一批的 {task_id, total}：补下失败项要用它 ——
+  // batchTask 在批任务结束时会置 null，而「补下」按钮恰恰那时才出现。
+  lastBatch: null,
 };
 
 // ========== 页面标题映射 ==========

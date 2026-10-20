@@ -23,11 +23,11 @@
       '<div id="coll-list"></div>' +
       // 添加弹窗
       '<div class="modal-overlay" id="coll-add-modal" style="display:none">' +
-        '<div class="modal-box" style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:520px;width:90%;margin:10vh auto;box-shadow:0 8px 32px rgba(0,0,0,0.3)">' +
-          '<h3 style="margin:0 0 16px;font-size:16px;font-weight:600">添加收藏歌单</h3>' +
+        '<div class="modal-box">' +
+          '<h3 class="modal-title">添加收藏歌单</h3>' +
           '<p style="margin:0 0 12px;font-size:13px;color:var(--text-secondary)">粘贴歌单链接，系统将自动解析并获取名称</p>' +
           '<input id="coll-add-url" class="search-input" type="text" placeholder="例如: https://music.163.com/playlist?id=..." style="width:100%;margin-bottom:12px">' +
-          '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+          '<div class="modal-footer">' +
             '<button class="btn btn-secondary" id="coll-add-cancel">取消</button>' +
             '<button class="btn btn-primary" id="coll-add-confirm">添加</button>' +
           '</div>' +
@@ -35,11 +35,11 @@
       '</div>' +
       // 详情弹窗
       '<div class="modal-overlay" id="coll-detail-modal" style="display:none">' +
-        '<div class="modal-box" style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:600px;width:90%;margin:5vh auto;box-shadow:0 8px 32px rgba(0,0,0,0.3);max-height:80vh;overflow-y:auto">' +
-          '<h3 style="margin:0 0 16px;font-size:16px;font-weight:600" id="coll-detail-title"></h3>' +
+        '<div class="modal-box">' +
+          '<h3 class="modal-title" id="coll-detail-title"></h3>' +
           '<div id="coll-detail-info" style="margin-bottom:16px;font-size:13px;color:var(--text-secondary)"></div>' +
           '<div id="coll-detail-tracks" style="margin-bottom:16px"></div>' +
-          '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">' +
+          '<div class="modal-footer">' +
             '<button class="btn btn-secondary" id="coll-detail-refresh"><i data-lucide="refresh-cw"></i>刷新</button>' +
             '<button class="btn btn-primary" id="coll-detail-download"><i data-lucide="download"></i>下载全部</button>' +
             '<button class="btn btn-secondary" id="coll-detail-close">关闭</button>' +
@@ -55,7 +55,7 @@
   function bindEvents() {
     $('#coll-add-btn').addEventListener('click', function() {
       $('#coll-add-url').value = '';
-      $('#coll-add-modal').style.display = 'block';
+      $('#coll-add-modal').style.display = 'flex';
     });
     $('#coll-add-cancel').addEventListener('click', function() {
       $('#coll-add-modal').style.display = 'none';
@@ -108,27 +108,25 @@
   function renderList(collections) {
     var list = $('#coll-list');
     var platformLabels = { netease: '网易云', qqmusic: 'QQ音乐', spotify: 'Spotify' };
-    var platformColors = { netease: '#e74c3c', qqmusic: '#3498db', spotify: '#2ecc71' };
 
     list.innerHTML = collections.map(function(c) {
       var pl = c.platform || 'unknown';
       var label = platformLabels[pl] || pl;
-      var color = platformColors[pl] || '#888';
       var refreshed = c.refreshed_at ? c.refreshed_at : '<span style="color:var(--text-secondary)">未刷新</span>';
-      return '<div class="song-card" style="display:flex;align-items:center;padding:12px 16px;margin-bottom:8px;border-radius:10px;background:var(--card-bg);border:1px solid var(--border);cursor:pointer">' +
+      return '<div class="song-card" style="display:flex;align-items:center;padding:12px 16px;margin-bottom:8px;border-radius:10px;border:1px solid var(--border);cursor:pointer">' +
         '<div style="flex-shrink:0;width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;margin-right:12px">🎵</div>' +
         '<div style="flex:1;min-width:0">' +
           '<div style="font-weight:500;margin-bottom:4px">' + escHtml(c.name) + '</div>' +
           '<div style="font-size:12px;color:var(--text-secondary)">' +
-            '<span style="display:inline-block;padding:1px 8px;border-radius:4px;font-size:11px;color:#fff;background:' + color + ';margin-right:8px">' + label + '</span>' +
+            '<span class="plat-badge plat-' + escAttr(pl) + '">' + escHtml(label) + '</span>' +
             '<span>' + c.song_count + ' 首</span>' +
             '<span style="margin-left:12px">上次: ' + refreshed + '</span>' +
           '</div>' +
         '</div>' +
         '<div style="display:flex;gap:4px;flex-shrink:0;margin-left:8px">' +
-          '<button class="btn btn-sm coll-refresh" data-id="' + c.id + '" title="刷新" style="padding:6px 10px;font-size:12px"><i data-lucide="refresh-cw" style="width:12px;height:12px"></i></button>' +
-          '<button class="btn btn-sm coll-download" data-id="' + c.id + '" title="下载全部" style="padding:6px 10px;font-size:12px"><i data-lucide="download" style="width:12px;height:12px"></i></button>' +
-          '<button class="btn btn-sm coll-delete" data-id="' + c.id + '" title="删除" style="padding:6px 10px;font-size:12px;color:#e74c3c"><i data-lucide="trash-2" style="width:12px;height:12px"></i></button>' +
+          '<button class="btn btn-xs coll-refresh" data-id="' + c.id + '" title="刷新"><i data-lucide="refresh-cw"></i></button>' +
+          '<button class="btn btn-xs coll-download" data-id="' + c.id + '" title="下载全部"><i data-lucide="download"></i></button>' +
+          '<button class="btn btn-xs coll-delete" data-id="' + c.id + '" title="删除"><i data-lucide="trash-2"></i></button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -222,7 +220,7 @@
       var info = $('#coll-detail-info');
       var plLabels = { netease: '网易云', qqmusic: 'QQ音乐' };
       info.innerHTML =
-        '<span style="display:inline-block;padding:1px 8px;border-radius:4px;font-size:11px;color:#fff;background:#888;margin-right:8px">' + (plLabels[data.platform] || data.platform) + '</span>' +
+        '<span class="plat-badge plat-' + escAttr(data.platform) + '">' + escHtml(plLabels[data.platform] || data.platform) + '</span>' +
         '<span>' + data.song_count + ' 首</span>' +
         '<span style="margin-left:12px">创建: ' + data.created_at + '</span>' +
         '<span style="margin-left:12px">刷新: ' + (data.refreshed_at || '未刷新') + '</span>';
@@ -242,7 +240,7 @@
           }).join('') + '</div>';
       }
 
-      $('#coll-detail-modal').style.display = 'block';
+      $('#coll-detail-modal').style.display = 'flex';
     }).catch(function(err) {
       toast('加载失败: ' + err.message, 'error');
     });
