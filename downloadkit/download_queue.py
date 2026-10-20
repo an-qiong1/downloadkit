@@ -193,6 +193,8 @@ class DownloadQueue:
     
     async def _process_task(self, task: DownloadTask, download_func: Callable):
         """处理下载任务"""
+        # 2026-10-20 审查 P0-C.2：标记任务正在执行，防止 resume_task 重复入队
+        task._inflight = True
         # 取并发额度（全局或按批 lane）。只在这里取，_process_task 直接
         # 被调用的路径（测试/手动，_running 为 False）不取也不归还，
         # 避免额度只涨不跌。
@@ -236,6 +238,8 @@ class DownloadQueue:
                 task.status = TaskStatus.FAILED
                 task.error = str(e)
         finally:
+            # 2026-10-20 审查 P0-C.2：清除在飞标记
+            task._inflight = False
             # 只归还 start() 实际取到的那个额度对象。直接调用
             # _process_task 的路径（测试/手动）没有取额度，不能归还，
             # 否则 Semaphore 只涨不跌、并发上限形同虚设。
@@ -252,15 +256,32 @@ class DownloadQueue:
             self.active_tasks[task_id].status = TaskStatus.PAUSED
     
     def resume_task(self, task_id: str):
-        """恢复任务"""
+        """恢复任务
+
+        2026-10-20 审查 P0-C.2：早先 resume 无条件重入队，但 asyncio.Queue
+        无法移除已入队的项 —— 若旧 _process_task 协程还在跑（pause 后
+        download_func 没及时响应 PauseException，或信号量还没释放），新入队的
+        任务会和旧协程并发写同一文件，交错写坏产物。
+        现在：只有当任务确实不在 _process_task 手里（既没在飞也没在等额度）
+        才入队；否则只清暂停标记，让在飞协程自己从 pause 循环里醒来。
+        """
         self._paused_tasks.discard(task_id)
-        if task_id in self.active_tasks:
-            task = self.active_tasks[task_id]
-            task.status = TaskStatus.PENDING
-            task.error = ""
-            # 重新添加到队列
-            if task.download_func:
-                asyncio.create_task(self.queue.put((task, task.download_func)))
+        if task_id not in self.active_tasks:
+            return
+
+        task = self.active_tasks[task_id]
+        task.status = TaskStatus.PENDING
+        task.error = ""
+
+        # 关键守卫：如果任务正在 _process_task 里跑（status=DOWNLOADING 或
+        # 已经取到额度在等信号量），不能再入队一份，否则两个协程写同一文件
+        if getattr(task, "_inflight", False):
+            logger.info(f"[Resume] 任务 {task_id} 仍在执行中，仅清暂停标记")
+            return
+
+        # 重新添加到队列
+        if task.download_func:
+            asyncio.create_task(self.queue.put((task, task.download_func)))
     
     def cancel_task(self, task_id: str):
         """取消任务"""

@@ -1000,6 +1000,7 @@ class DouyinBrowser:
         filename: Optional[str] = None,
         progress_callback=None,
         max_attempts: int = 3,
+        task_id: Optional[str] = None,
     ) -> Path:
         """
         下载视频（分块 Range）
@@ -1037,7 +1038,7 @@ class DouyinBrowser:
         for attempt in range(1, max_attempts + 1):
             try:
                 return await self._download_once(
-                    aweme_id, target, part, progress_callback
+                    aweme_id, target, part, progress_callback, task_id
                 )
             except _StreamExpired as e:
                 last_error = e
@@ -1060,6 +1061,7 @@ class DouyinBrowser:
         target: Path,
         part: Path,
         progress_callback,
+        task_id: str = None,
     ) -> Path:
         """单次下载尝试（内部方法）"""
         import time
@@ -1084,6 +1086,19 @@ class DouyinBrowser:
             with open(part, "ab" if written else "wb") as f:
                 start = written
                 while start < item.size:
+                    # 2026-10-20 审查 P1-8：chunk 循环无暂停/取消检查点
+                    # 用户点暂停要等整片下完（单视频直接完成）。每块下载前检查。
+                    if task_id:
+                        from .download_queue import download_queue
+                        if download_queue.is_cancelled(task_id):
+                            from .exceptions import CancelException
+                            raise CancelException(f"抖音浏览器下载已取消: {task_id}")
+                        while download_queue.is_paused(task_id):
+                            await asyncio.sleep(0.3)
+                            if download_queue.is_cancelled(task_id):
+                                from .exceptions import CancelException
+                                raise CancelException(f"抖音浏览器下载已取消: {task_id}")
+
                     end = min(start + self.chunk_size - 1, item.size - 1)
 
                     res = await page.evaluate(

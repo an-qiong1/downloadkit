@@ -1749,7 +1749,7 @@ async def get_browser():
 
 async def close_browser():
     """关闭全局浏览器实例（程序退出时调用）"""
-    global _browser_instance
+    global _browser_instance, _browser_disabled, _browser_fail_count
 
     if _browser_instance is None:
         return
@@ -1761,6 +1761,11 @@ async def close_browser():
         logger.warning(f"[Fetch] 关闭浏览器失败: {e}")
     finally:
         _browser_instance = None
+        # 2026-10-20 审查 P1-3：关闭浏览器时重置熔断状态
+        # 否则下次启动时 _browser_disabled=True 会永久禁用浏览器后端
+        _browser_disabled = False
+        _browser_fail_count = 0
+        logger.info("[Fetch] 浏览器熔断状态已重置")
 
 
 # ==================================================================
@@ -2311,6 +2316,7 @@ async def _browser_download_pending(
         video_dir,
         filename=filename,
         progress_callback=_on_progress,
+        task_id=task_id,
     )
 
     content.file_path = str(path)

@@ -31,9 +31,10 @@ from .platforms.base import SongInfo
 # 只列「同一个录音的另一种写法」，不列 Live/伴奏/Remix 这类真正的不同版本。
 # 例如 "晴天 (电视剧片尾曲)" 与 "晴天" 是同一个录音，可以合并；
 # 但 "晴天 (Live)" 不是。
+# 2026-10-20 修复 P1-16：feat/ft 正则加词边界 \b，避免 "Soft Rain" 被误匹配
 _NOISE_PATTERNS = [
-    r"\(?\s*(?:feat\.?|ft\.?|featuring)\s+[^)\]]*[)\]]?",  # feat. XXX
-    r"\(?\s*(?:prod\.?|produced\s+by)\s+[^)\]]*[)\]]?",
+    r"\b(?:feat\.?|ft\.?|featuring)\s+[^)\]]*[)\]]?",  # feat. XXX（加 \b 词边界）
+    r"\b(?:prod\.?|produced\s+by)\s+[^)\]]*[)\]]?",
     r"[（(]\s*(?:电视剧|电影|动画|动漫|网剧|广播剧)[^）)]*[)）]",  # 影视剧片头尾曲
     r"[（(]\s*(?:片头曲|片尾曲|主题曲|插曲|推广曲|宣传曲)[^）)]*[)）]",
     r"[（(]\s*(?:高音质|无损|HQ|SQ|320K|flac)[^）)]*[)）]",

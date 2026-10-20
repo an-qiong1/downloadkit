@@ -61,6 +61,15 @@ _login_state: dict = {
     "detail": "",
 }
 _login_task: Optional[asyncio.Task] = None
+_login_start_lock: Optional[asyncio.Lock] = None  # 2026-10-20 P1-7: 防止双击并发
+
+
+def _get_login_start_lock() -> asyncio.Lock:
+    """惰性创建锁（避免 import 时绑定事件循环）"""
+    global _login_start_lock
+    if _login_start_lock is None:
+        _login_start_lock = asyncio.Lock()
+    return _login_start_lock
 
 
 # ----------------------------------------------------------------------
@@ -333,18 +342,34 @@ async def start_login(timeout: int = 300) -> dict:
             **_login_snapshot(),
         }
 
-    _login_state.update(
-        status=LOGIN_WAITING,
-        message="正在准备浏览器…",
-        started_at=time.time(),
-        started_mono=time.monotonic(),
-        scan_deadline_mono=0.0,
-        elapsed=0,
-        detail="",
-    )
-    _login_task = asyncio.create_task(_run_login(timeout))
-    logger.info("[BiliLogin] 已启动 B站登录流程")
-    return {"ok": True, **_login_snapshot()}
+    # 2026-10-20 审查 P1-7：probe 后到启动任务之间有时间窗口，
+    # 用户双击会创建两个登录流程。加锁防止并发。
+    async with _get_login_start_lock():
+        # 锁内再检查一次，防止并发双击
+        if is_login_running():
+            return {"ok": True, "already_running": True, **_login_snapshot()}
+        
+        probe2 = await login_status()
+        if probe2.get("logged_in"):
+            return {
+                "ok": True,
+                "already_logged": True,
+                "detail": probe2.get("detail", ""),
+                **_login_snapshot(),
+            }
+
+        _login_state.update(
+            status=LOGIN_WAITING,
+            message="正在准备浏览器…",
+            started_at=time.time(),
+            started_mono=time.monotonic(),
+            scan_deadline_mono=0.0,
+            elapsed=0,
+            detail="",
+        )
+        _login_task = asyncio.create_task(_run_login(timeout))
+        logger.info("[BiliLogin] 已启动 B站登录流程")
+        return {"ok": True, **_login_snapshot()}
 
 
 async def cancel_login() -> dict:

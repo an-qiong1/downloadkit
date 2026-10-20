@@ -297,26 +297,33 @@ def refresh_collection(collection_id: int) -> Optional[dict]:
     with _db_lock:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        # 如果 auto_name 开启，用最新的歌单名更新
-        if auto_name and pl_info.name:
-            conn.execute(
-                "UPDATE collections SET name = ?, song_count = ?, refreshed_at = ? WHERE id = ?",
-                (pl_info.name, len(pl_info.songs), now, collection_id),
-            )
-        else:
-            conn.execute(
-                "UPDATE collections SET song_count = ?, refreshed_at = ? WHERE id = ?",
-                (len(pl_info.songs), now, collection_id),
-            )
+        # ── 2026-10-20 审查 P1-10 修正 ─────────────────────────────────────
+        # 早先 DELETE + 多次 INSERT + commit 是裸执行，中间任何一条抛异常
+        # （磁盘满、锁超时、并发冲突）都会留下悬挂事务：DELETE 已执行但
+        # INSERT 未完成，下次无关操作触发隐式 commit 时把半成品数据提交。
+        # 现在用 `with conn:` 包装 —— pysqlite 的事务语义保证正常退出
+        # commit、异常退出 rollback，不会出现「删了旧数据没插新数据」的
+        # 中间态。
+        with conn:
+            # 如果 auto_name 开启，用最新的歌单名更新
+            if auto_name and pl_info.name:
+                conn.execute(
+                    "UPDATE collections SET name = ?, song_count = ?, refreshed_at = ? WHERE id = ?",
+                    (pl_info.name, len(pl_info.songs), now, collection_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE collections SET song_count = ?, refreshed_at = ? WHERE id = ?",
+                    (len(pl_info.songs), now, collection_id),
+                )
 
-        # 清空旧缓存曲目，插入新的
-        conn.execute("DELETE FROM collection_tracks WHERE collection_id = ?", (collection_id,))
-        for idx, song in enumerate(pl_info.songs):
-            conn.execute(
-                "INSERT INTO collection_tracks (collection_id, title, artist, album, song_id, platform, sort_order) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (collection_id, song.title, song.artist, song.album or "", song.song_id, song.platform, idx),
-            )
-        conn.commit()
+            # 清空旧缓存曲目，插入新的
+            conn.execute("DELETE FROM collection_tracks WHERE collection_id = ?", (collection_id,))
+            for idx, song in enumerate(pl_info.songs):
+                conn.execute(
+                    "INSERT INTO collection_tracks (collection_id, title, artist, album, song_id, platform, sort_order) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (collection_id, song.title, song.artist, song.album or "", song.song_id, song.platform, idx),
+                )
 
     return get_collection(collection_id)

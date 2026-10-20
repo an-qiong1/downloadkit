@@ -70,6 +70,36 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ── 安全中间件（2026-10-20 全项目审查 P0-A/P1-1）──────────────────────
+# 两个威胁都是「恶意网页把请求打进本地 8765」：
+#   1. DNS rebinding —— 攻击域重绑到 127.0.0.1 后相对路径 fetch 即"同源"，
+#      CORS 白名单形同虚设（CORS 只管浏览器主动跨域，不管 Host 伪造）。
+#   2. 本地 API 无鉴权 —— 一旦同源就等于把全部 API 交给攻击者。
+# Host 校验是唯一可靠防线：本地应用只该被 127.0.0.1/localhost[::1] 访问。
+# 注意 run.py 的 find_available_port 会在 8765 被占时顺延到 8800 ——
+# Host 只校验主机名，不校验端口，否则换端口时把自己也拦了。
+_ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
+
+
+class LocalOnlyMiddleware(BaseHTTPMiddleware):
+    """Host 头不是本机地址一律 403；响应统一带 nosniff。
+
+    X-Content-Type-Options: nosniff 让浏览器不得嗅探响应类型 ——
+    media/proxy 即便漏了白名单，text/html 也不会被当 HTML 执行（纵深防御）。
+    """
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        host = (request.headers.get("host") or "").split(":")[0].strip().lower()
+        if host and host not in _ALLOWED_HOSTS:
+            logger.warning(f"[Security] 拒绝非本机 Host: {host!r} path={request.url.path}")
+            return JSONResponse({"detail": "forbidden"}, status_code=403)
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+app.add_middleware(LocalOnlyMiddleware)
+
 # No-cache middleware to prevent browser caching of static files
 class NoCacheMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -762,9 +792,14 @@ async def api_pick_directory(req: PickDirectoryRequest):
         return {"ok": False, "error": f"启动 PowerShell 失败：{e}"}
 
     try:
-        stdout, stderr = proc.communicate(timeout=60)
+        # 2026-10-20 审查 P0-C.1：proc.communicate(timeout=60) 是同步阻塞调用，
+        # 在 async def 里直接卡死事件循环 60 秒。用 asyncio.to_thread 把它丢到
+        # 线程池执行，事件循环继续处理其他请求。
+        stdout, stderr = await asyncio.to_thread(proc.communicate, timeout=60)
     except subprocess.TimeoutExpired:
         proc.kill()
+        # kill 后还要 reap，否则僵尸进程
+        await asyncio.to_thread(proc.wait)
         proc.communicate()  # 清空管道
         return {"ok": False, "error": "选择超时（60 秒）"}
 
@@ -1548,9 +1583,22 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
         async with httpx.AsyncClient(timeout=120, follow_redirects=True, headers=proxy_headers) as client:
             resp = await client.get(url)
             logger.info(f"[Proxy] 响应: {resp.status_code}, Type: {resp.headers.get('content-type','?')}, Len: {resp.headers.get('content-length','?')}, Body: {len(resp.content)} bytes")
-            
-            media_type = resp.headers.get("content-type", "video/mp4")
-            
+
+            # ── 内容型白名单（2026-10-20 审查 P0-A，实测可利用）──────────
+            # 代理把上游 Content-Type 原样内联回传曾是零点击 RCE 链的起点：
+            # 恶意网页嵌 iframe 到本端点 → 上游 text/html 在应用源内渲染 →
+            # 同源 JS 调用全部本地 API。本端点只为媒体播放服务，
+            # 只放行 media 类型；其余一律按二进制附件返回（不渲染）。
+            upstream_ct = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+            if upstream_ct.startswith(("video/", "audio/", "image/")):
+                media_type = upstream_ct
+            else:
+                media_type = "application/octet-stream"
+                logger.warning(
+                    f"[Proxy] 拦截非媒体 Content-Type: {upstream_ct!r} "
+                    f"（按 octet-stream 返回）url={url[:80]}"
+                )
+
             # 构建响应头
             resp_headers = {"accept-ranges": "bytes"}
             for h in ("content-range", "content-length"):
@@ -1559,7 +1607,7 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
                     resp_headers[h] = v
             if "content-length" not in resp_headers:
                 resp_headers["content-length"] = str(len(resp.content))
-            
+
             return Response(
                 content=resp.content,
                 status_code=resp.status_code,
@@ -2326,13 +2374,17 @@ async def api_settings_download_dir_info(path: str = Query("")):
 
     Query:
         path: 用户输入的路径（空字符串表示当前配置值）
+
+    create=False：GET 端点必须无副作用（2026-10-20 审查 P1）——
+    目录不存在时只探测父目录可写性，不真建；创建动作留给
+    POST /api/settings/update 之后的显式保存流程。
     """
     if not path or not path.strip():
         # 用当前配置值
         cfg = load_config()
         path = (cfg.get("general", {}) or {}).get("download_dir", "./downloads")
 
-    result = validate_download_dir(path)
+    result = validate_download_dir(path, create=False)
     result["input"] = path
     return result
 
@@ -2953,11 +3005,30 @@ async def api_cookies_save(req: CookieSaveRequest):
     if req.platform not in ("douyin", "bilibili"):
         raise HTTPException(400, f"不支持的平台: {req.platform}")
 
-    # 决定保存路径
+    # 决定保存路径。
+    # 2026-10-20 审查 P1：custom_path 原先无任何约束 —— 本地单用户下接近
+    # 「设计如此」，但与 media/proxy 的同源 XSS 组合即是 RCE 落点
+    # （写 .bat 到启动文件夹）。现在把自定义路径钉死在 cookies 目录内：
+    #   · 必须落在 ~/.downloadkit/cookies/ 之下（resolve + relative_to 双保险）
+    #   · 只允许 .txt 扩展名（防 .bat/.hta/.vbs 等可执行后缀）
+    #   · 老配置里已经指向外部的路径不受影响（读取端不设限），只是新写入被约束
+    cookies_root = (Path.home() / ".downloadkit" / "cookies").resolve()
+
     if req.custom_path and req.custom_path.strip():
         save_path = Path(req.custom_path.strip()).expanduser()
+        if save_path.suffix.lower() != ".txt":
+            raise HTTPException(400, "自定义路径只能用 .txt 扩展名")
+        resolved = save_path.resolve()
+        try:
+            resolved.relative_to(cookies_root)
+        except ValueError:
+            raise HTTPException(
+                400,
+                f"Cookie 文件只能保存在 {cookies_root} 目录内",
+            )
+        save_path = resolved
     else:
-        save_path = Path.home() / ".downloadkit" / "cookies" / f"{req.platform}.txt"
+        save_path = cookies_root / f"{req.platform}.txt"
 
     try:
         save_path.parent.mkdir(parents=True, exist_ok=True)

@@ -183,8 +183,17 @@ async def test_save_invalid_platform():
 
 @pytest.mark.asyncio
 async def test_save_custom_path_writes_file(tmp_path, monkeypatch):
-    """保存成功：写入指定文件，不更新 config。"""
-    cookie_file = tmp_path / "cookies" / "douyin.txt"
+    """保存成功：写入指定文件，不更新 config。
+
+    2026-10-20 安全审查后 custom_path 被约束在 ~/.downloadkit/cookies/
+    内（防 RCE 链写任意路径），所以这里 monkeypatch home 到 tmp_path，
+    custom_path 指向 fake home 下的合法 .txt。
+    """
+    fake_home = tmp_path / "fakehome"
+    fake_home.mkdir()
+    monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
+
+    cookie_file = fake_home / ".downloadkit" / "cookies" / "douyin.txt"
     req = CookieSaveRequest(
         platform="douyin",
         cookie_string="session=abc; uid=123",
@@ -196,6 +205,45 @@ async def test_save_custom_path_writes_file(tmp_path, monkeypatch):
     assert result["path"] == str(cookie_file)
     saved = cookie_file.read_text(encoding="utf-8")
     assert saved.strip() == "session=abc; uid=123"
+
+
+@pytest.mark.asyncio
+async def test_save_custom_path_outside_cookies_rejected(tmp_path):
+    """安全回归（2026-10-20 审查 P1）：cookies 目录之外的路径必须 400。
+
+    原实现 custom_path 无任何约束，与 media/proxy 同源 XSS 组合即是
+    RCE 落点（写 .bat 到启动文件夹）。
+    """
+    evil = tmp_path / "evil.bat"
+    req = CookieSaveRequest(
+        platform="douyin",
+        cookie_string="x=y",
+        save_to_config=False,
+        custom_path=str(evil),
+    )
+    with pytest.raises(HTTPException) as exc:
+        await api_cookies_save(req)
+    # 越界 + 可执行后缀，两个原因都会 400；顺序上后缀检查更靠前
+    assert exc.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_save_custom_path_executable_suffix_rejected(tmp_path, monkeypatch):
+    """安全回归：即使路径在 cookies 目录内，非 .txt 后缀也要 400。"""
+    fake_home = tmp_path / "fakehome"
+    fake_home.mkdir()
+    monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
+
+    req = CookieSaveRequest(
+        platform="douyin",
+        cookie_string="x=y",
+        save_to_config=False,
+        custom_path=str(fake_home / ".downloadkit" / "cookies" / "evil.bat"),
+    )
+    with pytest.raises(HTTPException) as exc:
+        await api_cookies_save(req)
+    assert exc.value.status_code == 400
+    assert ".txt" in exc.value.detail
 
 
 @pytest.mark.asyncio
@@ -223,11 +271,13 @@ async def test_save_updates_config(tmp_path, monkeypatch):
     fake_home.mkdir()
     monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
 
+    # 2026-10-20：custom_path 必须在 fake home 的 cookies 目录内
+    cookie_file = fake_home / ".downloadkit" / "cookies" / "douyin.txt"
     req = CookieSaveRequest(
         platform="douyin",
         cookie_string="s=v",
         save_to_config=True,
-        custom_path=str(tmp_path / "cookies" / "douyin.txt"),
+        custom_path=str(cookie_file),
     )
     result = await api_cookies_save(req)
     assert result["ok"] is True
@@ -246,6 +296,10 @@ async def test_save_file_write_failure(tmp_path, monkeypatch):
     import server
     orig_mkdir = Path.mkdir
 
+    fake_home = tmp_path / "fakehome"
+    fake_home.mkdir()
+    monkeypatch.setattr("pathlib.Path.home", lambda: fake_home)
+
     def failing_mkdir(self, *args, **kwargs):
         if "impossible" in str(self):
             raise OSError("No such file or directory")
@@ -255,7 +309,7 @@ async def test_save_file_write_failure(tmp_path, monkeypatch):
     req = CookieSaveRequest(
         platform="douyin",
         cookie_string="x=y",
-        custom_path=str(tmp_path / "impossible" / "deep" / "douyin.txt"),
+        custom_path=str(fake_home / ".downloadkit" / "cookies" / "impossible" / "douyin.txt"),
         save_to_config=False,
     )
     with pytest.raises(HTTPException) as exc:

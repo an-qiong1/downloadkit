@@ -184,10 +184,12 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
             logger.error(f"[{label}] Error: {e}")
 
     # Step 1: 平台自身直链（网易云 / QQ音乐 / 酷我）
-    if not result:
-        url = await _get_download_url(song)
-        if url and await _stream_download(url, filepath, task_id, song.duration):
-            result = filepath
+    # ── 2026-10-20 审查 P1-13 修正 ─────────────────────────────────────
+    # 早先 Step 1 直接在裸 try 外调用 _get_download_url —— QQ 音乐的
+    # get_song_url 没有内部 try/except，resp.json() 抛异常时整条链路直接
+    # 废掉，后面 5 个后备源一个都不试。现在统一走 _try 包装，异常记日志
+    # 后跳到下一源。
+    await _try("platform", lambda: _get_download_url(song))
 
     # Step 2~5: 第三方源
     await _try("gequbao", lambda: gequbao_search(song.title, song.artist))
@@ -217,7 +219,18 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
         headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         
         # 断点续传：只有这份半截文件确实是同一个源留下来的才续，
-        # 否则（换了源 / 来源不明）丢掉重下，避免两段不同音频被拼进一个文件
+        # 否则（换了源 / 来源不明）视为「上次已完整下载」直接跳过重下。
+        #
+        # ── 2026-10-20 审查 P0 修正 ─────────────────────────────────────
+        # 早先的 else 分支是无条件 unlink —— 一首歌成功下载后
+        # _partial_source 已 pop，用户重试 / 重复点击 / 歌单含重复曲目时，
+        # 完整产物会被当作「残留」删掉；若本次 6 级链路恰好全失败，
+        # 用户已下载的文件就凭空消失。同名同歌手两首 + batch_size≥2 时
+        # 更会两个任务并发 open("wb") 同一文件交错写坏。
+        # 现在：不在 _partial_source 里的现存文件 = 上次完整下载的产物，
+        # 直接返回 True（download_song 会照常做后处理打标签）。
+        # 想强制重下：先删文件再点下载（rename_strategy=overwrite 的语义
+        # 也由调用方在删除时体现，音乐链保持「已存在即跳过」）。
         downloaded_bytes = 0
         if filepath.exists():
             if _partial_source.get(str(filepath)) == url:
@@ -226,7 +239,15 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
                 headers["Range"] = f"bytes={downloaded_bytes}-"
                 logger.info(f"[Resume] 同源续传，从 {downloaded_bytes} 字节继续")
             else:
-                logger.info("[Resume] 残留文件不是本源产物，丢弃后重新下载")
+                size = filepath.stat().st_size
+                if size > 0:
+                    logger.info(
+                        f"[Skip] 产物已存在（{size} B，非半截残留），跳过下载: "
+                        f"{filepath.name}"
+                    )
+                    _partial_source.pop(str(filepath), None)
+                    return True
+                # 0 字节的空壳才删（与 _drop_empty_artifact 同一语义）
                 filepath.unlink(missing_ok=True)
         _partial_source[str(filepath)] = url
 
@@ -234,7 +255,12 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
             async with client.stream("GET", url) as resp:
                 # 处理 Range 响应
                 if downloaded_bytes > 0 and resp.status_code == 416:
-                    # 已经下载完成
+                    # 服务器返回 416 表示请求范围无效，通常意味着文件已完整下载
+                    # 但需要检查是否为试听片段（P1-14 修复）
+                    if _looks_like_preview(filepath, duration):
+                        logger.warning(f"[Preview] 文件已下载但疑似试听片段: {filepath.name}")
+                        _drop_empty_artifact(filepath)
+                        return False
                     logger.info("[Resume] 文件已下载完成")
                     _partial_source.pop(str(filepath), None)
                     return await _ensure_mp3(filepath)
@@ -352,13 +378,32 @@ async def _transcode_to_mp3(path: Path) -> bool:
     # 剥掉原容器元数据，标签交给 tagger 统一写
     cmd = [ffmpeg, "-y", "-i", str(path), "-vn", "-map_metadata", "-1",
            "-codec:a", "libmp3lame", "-q:a", "0", str(tmp)]
+    proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
             creationflags=CREATE_NO_WINDOW)
         _, stderr = await asyncio.wait_for(proc.communicate(), timeout=180)
+    except asyncio.TimeoutError:
+        # P1-17 修复：超时后必须显式终止子进程，否则 ffmpeg 会继续运行
+        if proc and proc.returncode is None:
+            logger.warning("[DL] ffmpeg 转码超时，终止子进程")
+            try:
+                proc.kill()
+                await proc.wait()
+            except Exception:
+                pass
+        tmp.unlink(missing_ok=True)
+        return False
     except Exception as e:
         logger.warning(f"[DL] 转码失败: {type(e).__name__}: {e}")
+        # P1-17 修复：异常时也要清理子进程
+        if proc and proc.returncode is None:
+            try:
+                proc.kill()
+                await proc.wait()
+            except Exception:
+                pass
         tmp.unlink(missing_ok=True)
         return False
     if proc.returncode != 0 or not tmp.exists() or tmp.stat().st_size == 0:
@@ -410,6 +455,16 @@ async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:
         # rc==0，把下成功的歌报成 "All yt-dlp sources exhausted"。
         actual, state = _artifact_state(filepath, song, return_path=True)
         if actual and state != before and actual.stat().st_size > 0:
+            # P1-4 修复：yt-dlp 产物也要检查试听片段和 MP3 格式
+            if _looks_like_preview(actual, song.duration):
+                logger.warning(f"[Preview] yt-dlp 产物疑似试听片段: {actual.name}")
+                _drop_empty_artifact(actual)
+                continue  # 尝试下一个源
+            # 确保是 MP3 格式（可能需要转码）
+            if not await _ensure_mp3(actual):
+                logger.warning(f"[DL] yt-dlp 产物格式校验失败: {actual.name}")
+                _drop_empty_artifact(actual)
+                continue
             return actual
 
         tail = (stderr or b"").decode(errors="replace").strip()[-300:]

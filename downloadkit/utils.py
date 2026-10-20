@@ -409,8 +409,29 @@ def load_config() -> dict:
     path = _config_path()
     if not path.exists():
         return _normalize_config({})
-    with open(path, "rb") as f:
-        raw = tomllib.load(f)
+
+    # ── 2026-10-20 审查 P1-11 补充 ─────────────────────────────────────
+    # 早先 load_config 没有 TOMLDecodeError 兜底 —— 文件损坏时直接抛异常，
+    # 调用方（server.py 启动、settings 页面加载）拿到 500，用户看到「配置解析
+    # 失败」但无法自救。现在捕获解析异常后：
+    #   1. 把损坏文件备份为 .corrupt（保留现场供排查）
+    #   2. 返回空配置（应用照常启动，用默认值）
+    #   3. 记日志提示用户
+    try:
+        with open(path, "rb") as f:
+            raw = tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        _log.error(f"配置文件解析失败，备份为 {path}.corrupt: {e}")
+        corrupt_backup = path.with_suffix(".corrupt")
+        try:
+            path.replace(corrupt_backup)
+        except OSError:
+            pass
+        return _normalize_config({})
+    except Exception as e:
+        _log.error(f"配置文件加载失败: {e}")
+        return _normalize_config({})
+
     config = _normalize_config(raw)
 
     # 自动迁移旧默认值 → 静默落盘（不打断调用方）
@@ -430,6 +451,11 @@ def save_config(config: dict) -> None:
 
     Args:
         config: 完整配置字典（general / proxy / cookie 结构）
+
+    ── 2026-10-20 审查 P1-11 修正 ─────────────────────────────────────
+    早先直接 open(path, "wb") 写入 —— 崩溃/断电/磁盘满时留下半截文件，
+    下次 load_config 解析失败 → 应用无法启动。现在先写到临时文件再原子替换
+    （os.replace 在 Windows 上也是原子的），保证要么写成功、要么保留旧版本。
     """
     _ensure_config_dir()
     path = _config_path()
@@ -443,31 +469,41 @@ def save_config(config: dict) -> None:
         else:
             current[section] = values
 
-    if tomli_w:
-        with open(path, "wb") as f:
-            tomli_w.dump(current, f)
-    else:
-        # 降级：手动写入 TOML（仅在 tomli_w 不可用时；正常走上面的 tomli_w.dump）
-        def _esc(s):
-            # TOML 基本字符串转义：反斜杠、双引号、换行/回车/制表符。
-            # 不转义换行会写出跨行字符串，tomllib 解析直接报错→全站 500。
-            return (str(s).replace('\\', '\\\\').replace('"', '\\"')
-                    .replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t'))
+    # 原子写：先写临时文件，成功后替换
+    tmp_path = path.with_suffix(".tmp")
+    try:
+        if tomli_w:
+            with open(tmp_path, "wb") as f:
+                tomli_w.dump(current, f)
+        else:
+            # 降级：手动写入 TOML（仅在 tomli_w 不可用时；正常走上面的 tomli_w.dump）
+            def _esc(s):
+                # TOML 基本字符串转义：反斜杠、双引号、换行/回车/制表符。
+                # 不转义换行会写出跨行字符串，tomllib 解析直接报错→全站 500。
+                return (str(s).replace('\\', '\\\\').replace('"', '\\"')
+                        .replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t'))
 
-        lines = []
-        for section, values in current.items():
-            if isinstance(values, dict):
-                lines.append(f"\n[{section}]")
-                for k, v in values.items():
-                    if isinstance(v, bool):
-                        lines.append(f'{k} = {"true" if v else "false"}')
-                    elif isinstance(v, int):
-                        lines.append(f"{k} = {v}")
-                    else:
-                        lines.append(f'{k} = "{_esc(v)}"')
-            else:
-                lines.append(f'{section} = "{_esc(values)}"')
-        path.write_text("\n".join(lines).strip(), encoding="utf-8")
+            lines = []
+            for section, values in current.items():
+                if isinstance(values, dict):
+                    lines.append(f"\n[{section}]")
+                    for k, v in values.items():
+                        if isinstance(v, bool):
+                            lines.append(f'{k} = {"true" if v else "false"}')
+                        elif isinstance(v, int):
+                            lines.append(f"{k} = {v}")
+                        else:
+                            lines.append(f'{k} = "{_esc(v)}"')
+                else:
+                    lines.append(f'{section} = "{_esc(values)}"')
+            tmp_path.write_text("\n".join(lines).strip(), encoding="utf-8")
+
+        # 原子替换（Windows 上 os.replace 也是原子的）
+        os.replace(tmp_path, path)
+    except Exception:
+        # 写失败时清理临时文件
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def check_download_status(task_id: str) -> None:
@@ -552,8 +588,16 @@ def read_cookie_from_file(path: str) -> str:
     return content
 
 
-def validate_download_dir(path: str) -> dict:
+def validate_download_dir(path: str, create: bool = True) -> dict:
     """校验下载目录路径
+
+    Args:
+        path: 用户输入的路径
+        create: 目录不存在时是否创建。**GET 端点（download-dir-info）必须传
+            False** —— GET + 无鉴权 + 简单请求可被任意网页用 <img>/跨站表单
+            触发（无预检），带副作用就等于给了远程网页一个「任意位置建目录」
+            原语（2026-10-20 审查 P1）。显式保存流程（POST /api/settings/update
+            之后）才允许创建。
 
     Returns:
         {
@@ -582,19 +626,31 @@ def validate_download_dir(path: str) -> dict:
         if not p.is_dir():
             return {"ok": False, "absolute": str(p), "exists": True, "writable": False, "message": f"路径存在但不是目录：{p}"}
         writable = os.access(p, os.W_OK)
-    else:
-        # 尝试创建
+    elif create:
+        # 尝试创建（仅显式保存流程；探测端点传 create=False 走 else）
         try:
             p.mkdir(parents=True, exist_ok=True)
             writable = True
             exists = True
         except Exception as e:
             return {"ok": False, "absolute": str(p), "exists": False, "writable": False, "message": f"无法创建目录：{e}"}
+    else:
+        # 纯探测：不存在的目录不创建、不算失败（父目录可写即视为可用，
+        # 保存时自然会建）。父目录取最近一个已存在的祖先判断可写性。
+        writable = _parent_writable(p)
 
     if not writable:
-        return {"ok": False, "absolute": str(p), "exists": True, "writable": False, "message": f"目录不可写：{p}"}
+        return {"ok": False, "absolute": str(p), "exists": exists, "writable": False, "message": f"目录不可写：{p}"}
 
-    return {"ok": True, "absolute": str(p), "exists": True, "writable": True, "message": "OK"}
+    return {"ok": True, "absolute": str(p), "exists": exists, "writable": True, "message": "OK"}
+
+
+def _parent_writable(p: Path) -> bool:
+    """目录还不存在时，看最近的已存在祖先是否可写。"""
+    for anc in p.parents:
+        if anc.exists():
+            return os.access(anc, os.W_OK)
+    return False
 
 
 async def download_file(
