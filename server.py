@@ -3280,6 +3280,42 @@ async def shutdown_event():
         logger.warning(f"关闭嗅探浏览器失败: {e}")
 
 
+# ----------------------------------------------------------------------
+# R4：统一 agent 接口（薄路由，业务全在 downloadkit/agent_service.py）
+# ----------------------------------------------------------------------
+
+class AgentDownloadRequest(BaseModel):
+    """R4 统一下载接口请求。"""
+    input: str = ""          # 链接或抖音分享文案
+    kind: str = "auto"       # auto / douyin_work / douyin_creator / ...
+    options: dict = {}       # {skip_existing, place_music, rename_strategy, ...}
+
+
+@app.post("/api/agent/download")
+async def api_agent_download(req: AgentDownloadRequest):
+    from downloadkit.agent_service import agent_service
+    return await agent_service.submit(req.input, kind=req.kind,
+                                      options=req.options)
+
+
+@app.get("/api/agent/tasks/{task_id}")
+async def api_agent_task_status(task_id: str):
+    from downloadkit.agent_service import agent_service
+    try:
+        return await agent_service.status(task_id)
+    except KeyError:
+        raise HTTPException(404, "Task not found")
+
+
+@app.post("/api/agent/tasks/{task_id}/cancel")
+async def api_agent_task_cancel(task_id: str):
+    from downloadkit.agent_service import agent_service
+    try:
+        return await agent_service.cancel(task_id)
+    except KeyError:
+        raise HTTPException(404, "Task not found")
+
+
 def main():
     uvicorn.run(app, host="127.0.0.1", port=8765)
 
