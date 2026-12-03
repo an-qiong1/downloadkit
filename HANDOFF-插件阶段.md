@@ -29,7 +29,7 @@
 | 任务登记 + 后台轮询 + 系统通知 | `storage` 持久化最近 20 条 + `alarms` 0.5min 轮询 + 终态 `notifications` 横幅 | `scripts/probe/verify_v2.py` 4/4 绿 |
 | 最近下载区 / 失败重试 | popup「最近下载」区，failed/cancelled 显示「重试」 | 同上 |
 | 弹层(modal)识别（视频/图文） | `detectModalKind` 首 video src 性质判据：blob/真实流→video，ies-music/.mp3→note；大图仅无视频时兜底（≥2 判 note）；拿不准返 null 由定时器补判 | `verify_coverage.py` 5/5 绿 + `modal_download_probe.py` 真下载 ✅ |
-| 预览清单（悬停自动攒，购物车） | background `dlkQueue`（awemeId 去重、上限 50）+ queueAutoAdd/Add/Remove/Clear/List/DownloadAll；**悬停停 3 秒才自动入列**（防误触，划走取消；单作品页/弹层直接入列），popup 没开也攒；清单区（移除/清空/全部下载），提交后自动轮询到终态 | `queue_flow_probe.py` 全链路绿 + `queue_auto_probe.py` 悬停三卡攒 3 条 + `dwell_probe.py` 快速划过不入列/停够才入列 ✅ |
+| 预览清单（悬停自动攒，购物车） | background `dlkQueue`（awemeId 去重、上限 50）+ queueAutoAdd/Add/Remove/Clear/List/DownloadAll；**悬停停 3 秒才自动入列**（矩形坐标判定、防误触；单作品页/弹层直接入列），popup 没开也攒；清单区（移除/清空/全部下载），提交后自动轮询到终态 | `queue_flow_probe.py` 全链路绿 + `dwell_probe.py` 快速划过不入列/停够才入列 + `dwell_stability_probe.py` 连续悬停 4 卡无漏加 ✅ |
 | 清单项下载状态标注 | 每项按 URL 对照任务表显示 未下载/下载中/已下过 ✓/下载失败 四态彩色徽标；「全部下载 (N)」按待下数显示，全下过则禁用 | `scripts/probe/queue_status_probe.py` 四态/按钮计数/全下禁用全绿 ✅ |
 
 **git 提交线**（自 `0e9b535c` 起）：
@@ -54,7 +54,10 @@
 - `7ede218a` probe：悬停自动入列验证
 - `c4e53f4d` docs：PLAN R2-10 章节+进度条、HANDOFF 更新
 - `81445fdd` chore(extension)：版本升 v0.1.1 标注悬停自动入列版（便于确认重载生效）
-- **（本轮优化，未提交，工作树有）** R2-11 悬停停留确认防误触：悬停改停 3 秒才入列、划走取消；content 加 mouseout→hoverleave、tick 不入列；单作品页/弹层直接入列。文案改「停留3秒自动加入」、版本升 v0.1.2。`dwell_probe.py/.json` 真机快速划过不入列/停够才入列全绿。待三笔提交：code（background.js/content.js/popup.html/popup.js/manifest.json）+ probe（dwell_probe.py/.json）+ docs（PLAN/HANDOFF）
+- `c119588e` feat(extension)：悬停停留3秒才入列（防误触）
+- `c09e1073` probe：悬停停留防误触验证
+- `1350a492` docs：PLAN R2-11 停留确认章节+进度条、HANDOFF 更新
+- **（本轮优化，未提交，工作树有）** R2-12 悬停入列稳定性修复：根因 mouseout/elementFromPoint 在抖音浮层动画下抖动误判划走。改为矩形坐标判定（content 记卡片矩形、鼠标物理坐标在矩形内停够 3 秒才发 hoverdwell 入列），删 background 旧计时、判定收口 content，popup 收到 hoverdwell 实时刷新。新图标落地、版本升 v0.1.3。`dwell_probe.py` + `dwell_stability_probe.py/.json` 验证全绿。待三笔提交：code（background.js/content.js/popup.html/manifest.json + 图标）+ probe（dwell_stability_probe.py/.json）+ docs（PLAN/HANDOFF）
 
 ---
 

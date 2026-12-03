@@ -416,7 +416,15 @@ build/                             # 打包、安装、真实环境验收
 - [x] **单作品页/弹层不等**：打开作品页/弹层（`reason=auto/init/modal-meta`）属明确要看，直接入列不等 3 秒。
 - [x] **界面提示同步**：文案改「停留3秒自动加入」、清单标题「预览清单（停留3秒自动加入）」；版本号升 v0.1.2（便于用户 reload 后确认生效）。
 - [x] 验证：`dwell_probe.py` 真机——快速划过两张卡清单仍为空、停 3.5 秒才入列、再停另一张卡也入列 ✅。
-- 踩坑：初版只在 background 做计时、划走不取消，导致快速划过仍入列；根因是 tick 广播残留预览 + 划走无信号，补 `mouseout`→`hoverleave` 取消 + tick 不入列后解决。
+- 踩坑：初版只在 background 做计时、划走不取消，导致快速划过仍入列；根因是 tick 广播残留预览 + 划走无信号，补 `mouseout`→`hoverleave` 取消 + tick 不入列后解决。**注：该 `mouseout` 方案在 R2-12 因「偶发加不上」被替换为矩形坐标判定**。
+
+**R2-12 悬停入列稳定性修复（2026-12-04，用户反馈「有时停很久都加不上」）**：
+- 背景：R2-11 用 `mouseout` 取消计时 + `elementFromPoint` 判定停留，抖音卡片浮层/动画会让 DOM 命中抖动，偶发把「停着」误判成「划走」，导致停很久也加不上。
+- [x] **改为矩形坐标判定**：content 在 mouseover 时记录候选卡片的屏幕矩形（`cardRectOf`），每 500ms 只看鼠标物理坐标是否还在该矩形内且停够 3 秒；不再依赖 `mouseout`/`elementFromPoint`，不受浮层 DOM 抖动干扰。同一卡片内微动只刷新矩形、不动计时起点。
+- [x] **入列信号简化**：content 确认停够后发 `reason="hoverdwell"`，background 收到直接入列；删掉 background 侧旧的 `scheduleQueueAdd`/`dwellTimers` 计时逻辑（判定统一收口到 content）。单作品页/弹层（auto/init/modal-meta）仍直接入列；preview/tick 只更新显示不入列。
+- [x] **popup 实时刷新**：收到 hoverdwell 广播立刻刷新清单，弹窗开着时也能看到新入列。
+- [x] **新图标落地**：另一对话设计的新图标（icon16/48/128.png + icon.svg + downloadkit.ico）已在磁盘、manifest 已指向，一并提交入库；版本升 v0.1.3 便于确认重载。
+- [x] 验证：`dwell_probe.py` 快速划过不入列/停够才入列绿；`dwell_stability_probe.py` 连续悬停 4 张视口内卡（每张带卡片内微动）全部入列无漏加 ✅。踩坑：视口外卡片的坐标 `mouse.move` 不触发 hover，probe 必须先按 y 过滤视口内卡片。
 
 **R2 完成标准**：至少 20 次预览识别零错配；其中 5 个不同作品真实下载零错配。产物真实存在且可播放，并发重复点击和跨入口重复下载不产生第二份。
 
@@ -676,3 +684,4 @@ build/                             # 打包、安装、真实环境验收
 | 2026-12-03 | R2-9 清单项下载状态标注（优化轮） | 清单每项按 URL 对照任务表显示 `未下载`/`下载中`/`已下过 ✓`/`下载失败` 四态彩色徽标；初始化先读任务表再渲染、任务变化实时刷新；「全部下载」按钮按待下数变 `全部下载 (N)`，全下过则「都下过了」并禁用。`queue_status_probe.py` 前端渲染验证四态标签/按钮计数/全下禁用全绿 |
 | 2026-12-03 | R2-10 预览自动入列（用户反馈「还是只显示一个」） | 交互从「手动点加入」改为**悬停即攒**：background 在 pageState 上报时调 `queueAutoAdd`（按 awemeId 去重、不改 addedAt 防 2s 反复重排），popup 没开也在后台攒；popup 收到 tabStateChanged 且预览 id 变化时实时刷新清单，「加入待下载」按钮改为只读提示「✓ 已自动加入清单」，清单标题改「预览清单（悬停自动加入）」。`queue_auto_probe.py` 真机连续悬停三张推荐卡 → 清单自动攒到 3 条（全程未开 popup）✅ |
 | 2026-12-03 | R2-11 悬停停留确认防误触（用户反馈「有点容易误触」） | 悬停作品改 3 秒停留才入列：`reason=preview` 启动计时、划到别的作品取消重来；content 加 `mouseout`→`hoverleave` 取消计时（不清 lastPreview），tick 广播不入列；单作品页/弹层打开直接入列不等。文案改「停留3秒自动加入」、版本升 v0.1.2。`dwell_probe.py` 真机：快速划过清单为空、停 3.5 秒才入列、再停另一张也入列 ✅ |
+| 2026-12-04 | R2-12 悬停入列稳定性修复（用户反馈「有时停很久加不上」） | 根因：`mouseout`/`elementFromPoint` 在抖音浮层动画下抖动误判「划走」。改为矩形坐标判定——content 记卡片屏幕矩形、鼠标物理坐标在矩形内停够 3 秒才发 `hoverdwell` 入列；删 background 旧计时逻辑、判定收口到 content；popup 收到 hoverdwell 实时刷新。新图标落地、版本升 v0.1.3。`dwell_stability_probe.py` 连续悬停 4 张视口内卡（带微动）全入列无漏加 ✅ |
