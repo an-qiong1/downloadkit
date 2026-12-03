@@ -1,0 +1,71 @@
+{
+  "videoId": "7712737964660477224",
+  "noteId": "7546940404206849343",
+  "sw": true,
+  "m1_videoModal": {
+    "preview": {
+      "awemeId": "7712737964660477224",
+      "kind": "video",
+      "url": "https://www.douyin.com/video/7712737964660477224",
+      "title": "奶龙落子无悔🛸想赢也不怕输@暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙",
+      "fromPage": "modal"
+    },
+    "pageUrl": "https://www.douyin.com/jingxuan?modal_id=7712737964660477224"
+  },
+  "m1_download": {
+    "url": "https://www.douyin.com/video/7712737964660477224",
+    "status": "done",
+    "kind": "douyin_work",
+    "summary": "",
+    "errors": [],
+    "taskId": "agent_douyin_work_1796297080911",
+    "paths": [
+      "C:\\Users\\AQ\\Downloads\\DownloadKit\\videos\\奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙 2026-11-27.mp4"
+    ],
+    "verified": [
+      {
+        "path": "C:\\Users\\AQ\\Downloads\\DownloadKit\\videos\\奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙 2026-11-27.mp4",
+        "name": "奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙 2026-11-27.mp4",
+        "exists": true,
+        "bytes": 11268474,
+        "kind": ".mp4"
+      }
+    ]
+  },
+  "m1_prod": [
+    "C:\\Users\\AQ\\Downloads\\DownloadKit\\videos\\奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙 2026-11-27.mp4"
+  ],
+  "m2_noteModal": {
+    "preview": {
+      "awemeId": "7546940404206849343",
+      "kind": "note",
+      "url": "https://www.douyin.com/note/7546940404206849343",
+      "title": "say： “海~”",
+      "fromPage": "modal"
+    },
+    "pageUrl": "https://www.douyin.com/jingxuan?modal_id=7546940404206849343"
+  },
+  "m2_download": {
+    "url": "https://www.douyin.com/note/7546940404206849343",
+    "status": "done",
+    "kind": "douyin_work",
+    "summary": "",
+    "errors": [],
+    "taskId": "agent_douyin_work_1796297112824",
+    "paths": [
+      "C:\\Users\\AQ\\Downloads\\DownloadKit\\images\\🐡 say： “海~”👋🏻 2025-09-06_1.webp"
+    ],
+    "verified": [
+      {
+        "path": "C:\\Users\\AQ\\Downloads\\DownloadKit\\images\\🐡 say： “海~”👋🏻 2025-09-06_1.webp",
+        "name": "🐡 say： “海~”👋🏻 2025-09-06_1.webp",
+        "exists": true,
+        "bytes": 229022,
+        "kind": ".webp"
+      }
+    ]
+  },
+  "m2_prod": [
+    "C:\\Users\\AQ\\Downloads\\DownloadKit\\images\\🐡 say： “海~”👋🏻 2025-09-06_1.webp"
+  ]
+}
