@@ -12,6 +12,7 @@ let currentTaskId = null;   // 正在轮询的任务
 let pollTimer = null;
 let queueItems = [];        // 待下载清单（内存态，随消息同步）
 let lastState = null;       // 最近一次渲染的页面状态
+let lastPreviewId = null;   // 上一次预览的作品 id（用于触发清单自动刷新）
 let taskRows = [];          // 最近下载任务（用来给清单项标下载状态）
 
 // ── 初始化 ────────────────────────────────────────────────────────
@@ -87,10 +88,9 @@ function renderState(state) {
     $("btnDownload").disabled = false;
     $("workResult").textContent = "";
     $("workProgress").style.display = "none";
-    // 加入按钮：已在清单 → 置灰显示「已在清单」
+    // 预览即自动入列，提示文案确认（正常情况下这条已在清单里）
     const inQueue = queueItems.some((q) => q.awemeId === preview.awemeId);
-    $("btnAddQueue").textContent = inQueue ? "已在清单 ✓" : "加入待下载";
-    $("btnAddQueue").disabled = inQueue;
+    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "悬停即自动加入清单";
   } else {
     secP.style.display = "none";
   }
@@ -126,17 +126,11 @@ async function loadQueueAndRender() {
   if (!resp || !resp.ok) return;
   queueItems = resp.items || [];
   renderQueueList();
-  renderQueuePreviewState();
-}
-
-function renderQueuePreviewState() {
-  const st = lastState || null;
-  const pv = st && st.preview;
+  // 同步「当前预览」的自动入列提示
+  const pv = lastState && lastState.preview;
   if (pv && pv.awemeId) {
     const inQueue = queueItems.some((q) => q.awemeId === pv.awemeId);
-    const btn = $("btnAddQueue");
-    btn.textContent = inQueue ? "已在清单 ✓" : "加入待下载";
-    btn.disabled = inQueue;
+    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "悬停即自动加入清单";
   }
 }
 
@@ -416,32 +410,6 @@ $("btnDownload").addEventListener("click", async () => {
 
 // ── 待下载清单事件 ────────────────────────────────────────────────
 
-$("btnAddQueue").addEventListener("click", async () => {
-  const st = await getActiveState();
-  const pv = st && st.preview;
-  if (!pv || !pv.awemeId) {
-    showResult($("workResult"), "还没有预览到作品，请先把鼠标移到某个作品卡片上", "err");
-    return;
-  }
-  try {
-    const resp = await chrome.runtime.sendMessage({
-      type: "queueAdd",
-      item: {
-        awemeId: pv.awemeId,
-        url: pv.url || "",
-        kind: pv.kind || "",
-        title: pv.title || "",
-      },
-    });
-    if (!resp || !resp.ok) throw new Error(resp && resp.error || "加入失败");
-    await loadQueueAndRender();
-    $("workResult").textContent = "已加入待下载清单";
-    $("workResult").className = "result ok";
-  } catch (e) {
-    showResult($("workResult"), `失败：${e.message}`, "err");
-  }
-});
-
 $("btnQueueAll").addEventListener("click", async () => {
   if (!queueItems.length) return;
   const btn = $("btnQueueAll");
@@ -497,5 +465,13 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === "tabStateChanged") {
     const tab = msg.state || null;
     if (tab && tab.page) renderState(tab);
+    // 预览到新作品会在 background 自动入列 → 刷新清单让它立刻出现
+    if (tab && tab.preview && tab.preview.awemeId) {
+      const pid = tab.preview.awemeId;
+      if (pid !== lastPreviewId) {
+        lastPreviewId = pid;
+        loadQueueAndRender();
+      }
+    }
   }
 });

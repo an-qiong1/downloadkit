@@ -47,6 +47,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const oldest = tabStates.keys().next().value;
       tabStates.delete(oldest);
     }
+    // 悬停预览到的作品自动攒进待下载清单（popup 没开也在攒）
+    if (msg.preview && msg.preview.awemeId) {
+      queueAutoAdd(msg.preview).catch(() => {});
+    }
     // 主动广播新状态给已打开的 popup（悬停/切页实时刷新）
     try {
       chrome.runtime.sendMessage({ type: "tabStateChanged", tabId: sender.tab.id, state: msg })
@@ -339,6 +343,30 @@ async function queueAdd(item) {
   return rec;
 }
 
+/** 预览自动入列：同 id 已存在则跳过（不改 addedAt，避免每次上报反复重排） */
+async function queueAutoAdd(item) {
+  if (!item || !item.awemeId) return false;
+  const queue = await loadQueue();
+  if (queue[item.awemeId]) return false; // 已在清单里，跳过
+  const rec = {
+    awemeId: item.awemeId,
+    url: item.url || "",
+    kind: item.kind || "",
+    title: item.title || "",
+    authorSecUid: item.authorSecUid || "",
+    addedAt: Date.now(),
+    auto: true,
+  };
+  queue[item.awemeId] = rec;
+  const keys = Object.keys(queue);
+  if (keys.length > 50) {
+    keys.sort((a, b) => (queue[a].addedAt || 0) - (queue[b].addedAt || 0));
+    for (const old of keys.slice(0, keys.length - 50)) delete queue[old];
+  }
+  await saveQueue(queue);
+  return true;
+}
+
 /** 从清单移除一个作品 */
 async function queueRemove(awemeId) {
   const queue = await loadQueue();
@@ -452,5 +480,5 @@ ensurePollAlarm();
 globalThis.__dlk = {
   findService, submitDownload, queryTask, cancelTask, getStateForTab,
   registerTask, listTasks, pollTasks,
-  queueAdd, queueRemove, queueClear, queueList, queueDownloadAll,
+  queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
 };
