@@ -91,6 +91,39 @@ class WorkRef:
             "create_time": self.create_time,
         }
 
+    def to_persist_dict(self) -> dict:
+        """带辅助字段的完整序列化 —— 用于本地清单/检查点落盘。
+
+        与 to_dict() 的区别：多带 duration_ms / image_count / is_top。
+        这些字段**不用于下载判定**（下载只认 aweme_id 重新解析），
+        但批量前的容量预检需要它们才能把体积估准：
+        实测若不存 duration_ms，视频只能走兜底值，估算偏差达 2 倍。
+        """
+        d = self.to_dict()
+        d.update({
+            "duration_ms": self.duration_ms,
+            "image_count": self.image_count,
+            "is_top": self.is_top,
+        })
+        return d
+
+    @classmethod
+    def from_persist_dict(cls, d: dict) -> "WorkRef":
+        """从落盘清单还原（保留辅助字段，供容量预检复用）。"""
+        return cls(
+            aweme_id=d.get("aweme_id", ""),
+            url=d.get("url", ""),
+            kind=d.get("kind", "unknown"),
+            title=d.get("title", ""),
+            cover=d.get("cover", ""),
+            author_sec_uid=d.get("author_sec_uid", ""),
+            author_name=d.get("author_name", ""),
+            create_time=d.get("create_time", ""),
+            duration_ms=int(d.get("duration_ms") or 0),
+            image_count=int(d.get("image_count") or 0),
+            is_top=int(d.get("is_top") or 0),
+        )
+
 
 @dataclass
 class CreatorCollection:
