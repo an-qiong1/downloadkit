@@ -1,0 +1,40 @@
+{
+  "verdict": "still_blocked",
+  "captured": [
+    {
+      "n": 18,
+      "has_more": 1,
+      "max_cursor": 1763017004000,
+      "status_code": 0,
+      "cursor_in_url": "0"
+    },
+    {
+      "n": 6,
+      "has_more": 0,
+      "max_cursor": 1714986164000,
+      "status_code": 0,
+      "cursor_in_url": "1763017004000"
+    }
+  ],
+  "rewrite_attempts": {
+    "steps": [
+      {
+        "page": 0,
+        "stage": "parse",
+        "status": 403,
+        "len": 43,
+        "head": "Blocked by ArgusSecurityPlugin Sign Invalid"
+      }
+    ],
+    "ok": false,
+    "template": "https://www-hj.douyin.com/aweme/v1/web/aweme/post/?device_platform=webapp&aid=6383&channel=channel_pc_web&sec_user_id=MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k&max_cursor=1763017004000&l",
+    "total_unique": 0
+  },
+  "scrolled": false,
+  "summary": {
+    "initial_page_n": 18,
+    "driven_ok_pages": 0,
+    "total_unique": 0,
+    "scrolled": false
+  }
+}

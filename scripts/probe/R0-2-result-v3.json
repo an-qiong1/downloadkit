@@ -1,0 +1,45 @@
+{
+  "verdict": "sign_available",
+  "probe": {
+    "globals": {
+      "byted_acrawler": {
+        "type": "object",
+        "keys": [
+          "frontierSign",
+          "getReferer",
+          "init",
+          "isWebmssdk",
+          "report",
+          "setConfig",
+          "setTTWebid",
+          "setTTWebidV2",
+          "setTTWid",
+          "setUserMode"
+        ]
+      },
+      "bdms": {
+        "type": "object",
+        "keys": [
+          "getReferer",
+          "init"
+        ]
+      }
+    },
+    "sign_funcs": [
+      {
+        "path": "byted_acrawler.frontierSign",
+        "name": "frontierSign",
+        "arity": 1
+      }
+    ],
+    "secsdk": [
+      {
+        "label": "byted_acrawler.frontierSign",
+        "ok": true,
+        "ret": "[object Object]"
+      }
+    ],
+    "result": null,
+    "error": null
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "verdict": "PASS_no_scroll_data_acquired",
+  "q1": {
+    "count_text_raw": {
+      "found": [
+        {
+          "num": "7",
+          "ctx": "粉丝7"
+        },
+        {
+          "num": "329",
+          "ctx": "粉丝329"
+        },
+        {
+          "num": "7099",
+          "ctx": "获赞7099"
+        },
+        {
+          "num": "24",
+          "ctx": "作品24"
+        },
+        {
+          "num": "41",
+          "ctx": "41突然翻到前女友之前跟我报备的视频  她以前好漂亮好可爱好后悔"
+        }
+      ],
+      "domNumbers": []
+    },
+    "unique_works": 24,
+    "pages": 2
+  },
+  "q2": {
+    "pages_after_wait": 2,
+    "auto_continued": false
+  },
+  "q3": {
+    "probe": {
+      "attempts": [],
+      "lastUrl": "https://www-hj.douyin.com/aweme/v1/web/aweme/post/?device_platform=webapp&aid=6383&channel=channel_pc_web&sec_user_id=MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k&max_cu"
+    }
+  },
+  "scrolled": false
+}

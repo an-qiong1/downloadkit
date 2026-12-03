@@ -1,0 +1,77 @@
+{
+  "sec_uid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k",
+  "responses": [
+    {
+      "url": "https://www.douyin.com/aweme/v1/web/aweme/post/?device_platform=webapp&aid=6383&channel=channel_pc_web&sec_user_id=MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k&max_cursor=0&locate_query=false&show_live_replay_strategy=1&need_time_list=1&time_list_query=0&whale_cut_token=&cut_version=1&count=18&publish_video_strategy_type=2&from_user_page=1&update_version_code=170400&pc_client_type=1&pc_libra_divert=Windows&support_h265=1&support_dash=1&cpu_core_num=12&version_code=290100&version_name=29.1.0&cookie_enabled=true&screen_width=1440&screen_height=900&browser_language=zh-CN&browser_platform=Win32&browser_name=Edge&browser_version=158.0.0.0&browser_online=true&engine_name=Blink&engine_version=158.0.0.0&os_name=Windows&os_version=10&device_memory=16&platform=PC&downlink=1.65&effective_type=4g&round_trip_time=200&webid=<REDACTED>&uifid=<REDACTED>&msToken=<REDACTED>&a_bogus=<REDACTED>&verifyFp=<REDACTED>&fp=<REDACTED>&timestamp=<REDACTED>&x-secsdk-web-signature=<REDACTED>",
+      "status": 200,
+      "page_host": "www.douyin.com",
+      "body_len": 867051,
+      "is_json": true,
+      "status_code": 0,
+      "aweme_count": 18,
+      "has_more": 1,
+      "max_cursor": 1763017004000,
+      "min_cursor": 0,
+      "sample": [
+        {
+          "aweme_id": "7709345102305678666",
+          "desc": "#聊聊我的拍照习惯 O.o？",
+          "type": "video"
+        },
+        {
+          "aweme_id": "7709011854656078513",
+          "desc": "没有无缘无故的爱恨只有无缘无故的自拍",
+          "type": "video"
+        },
+        {
+          "aweme_id": "7706153195479422437",
+          "desc": "你记起我的时候，我就在过去等你",
+          "type": "video"
+        }
+      ]
+    },
+    {
+      "url": "https://www-hj.douyin.com/aweme/v1/web/aweme/post/?device_platform=webapp&aid=6383&channel=channel_pc_web&sec_user_id=MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k&max_cursor=1763017004000&locate_query=false&show_live_replay_strategy=1&need_time_list=0&time_list_query=0&whale_cut_token=&cut_version=1&count=18&publish_video_strategy_type=2&from_user_page=1&update_version_code=170400&pc_client_type=1&pc_libra_divert=Windows&support_h265=1&support_dash=1&cpu_core_num=12&version_code=290100&version_name=29.1.0&cookie_enabled=true&screen_width=1440&screen_height=900&browser_language=zh-CN&browser_platform=Win32&browser_name=Edge&browser_version=158.0.0.0&browser_online=true&engine_name=Blink&engine_version=158.0.0.0&os_name=Windows&os_version=10&device_memory=16&platform=PC&downlink=1.65&effective_type=4g&round_trip_time=200&webid=<REDACTED>&uifid=<REDACTED>&msToken=<REDACTED>&a_bogus=<REDACTED>&verifyFp=<REDACTED>&fp=<REDACTED>&timestamp=<REDACTED>&x-secsdk-web-signature=<REDACTED>",
+      "status": 200,
+      "page_host": "www-hj.douyin.com",
+      "body_len": 272616,
+      "is_json": true,
+      "status_code": 0,
+      "aweme_count": 6,
+      "has_more": 0,
+      "max_cursor": 1714986164000,
+      "min_cursor": 1757158994000,
+      "sample": [
+        {
+          "aweme_id": "7546940404206849343",
+          "desc": "🐡 say： “海~”👋🏻",
+          "type": "video"
+        },
+        {
+          "aweme_id": "7531397902822018343",
+          "desc": "#小电驴 #人要吃什么油对身体好 #她的背影",
+          "type": "video"
+        },
+        {
+          "aweme_id": "7494537155621522725",
+          "desc": "#喵 #厌世眼 #搞不懂 #有点意思 +1+1=520@芝麻盐 #眼睛会说话",
+          "type": "video"
+        }
+      ]
+    }
+  ],
+  "verdict": "success",
+  "summary": {
+    "total_responses": 2,
+    "json_responses": 2,
+    "responses_with_aweme_list": 2,
+    "distinct_cursors": [
+      1714986164000,
+      1763017004000
+    ],
+    "has_more_values": [
+      0,
+      1
+    ]
+  }
+}

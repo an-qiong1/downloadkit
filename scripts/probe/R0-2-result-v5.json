@@ -1,0 +1,110 @@
+{
+  "verdict": "still_blocked",
+  "A": {
+    "error": "ReferenceError: API is not defined"
+  },
+  "B": {
+    "attempts": [],
+    "discovered": []
+  },
+  "C": {
+    "hijacked": []
+  },
+  "discovered": {
+    "globalSigners": [
+      {
+        "name": "window",
+        "keys": [
+          "useWebSecsdkApi",
+          "_secsdk_uifid"
+        ]
+      },
+      {
+        "name": "self",
+        "keys": [
+          "useWebSecsdkApi",
+          "_secsdk_uifid"
+        ]
+      },
+      {
+        "name": "location",
+        "keys": [
+          "assign"
+        ]
+      },
+      {
+        "name": "frames",
+        "keys": [
+          "useWebSecsdkApi",
+          "_secsdk_uifid"
+        ]
+      },
+      {
+        "name": "top",
+        "keys": [
+          "useWebSecsdkApi",
+          "_secsdk_uifid"
+        ]
+      },
+      {
+        "name": "parent",
+        "keys": [
+          "useWebSecsdkApi",
+          "_secsdk_uifid"
+        ]
+      },
+      {
+        "name": "localStorage",
+        "keys": [
+          "web_secsdk_runtime_cache",
+          "security-sdk/s_sdk_sign_data_key/web_protect"
+        ]
+      },
+      {
+        "name": "w0_0x3771f2",
+        "keys": [
+          "useWebSecsdkApi",
+          "_secsdk_uifid"
+        ]
+      },
+      {
+        "name": "byted_acrawler",
+        "keys": [
+          "frontierSign",
+          "isWebmssdk"
+        ]
+      },
+      {
+        "name": "__ucSecureWebTrustedTimeService",
+        "keys": [
+          "isAnchorSignExpired",
+          "hasSignableAnchor"
+        ]
+      },
+      {
+        "name": "securitySDK",
+        "keys": [
+          "pageSignatureRenewal",
+          "setDisableStorageSignData"
+        ]
+      },
+      {
+        "name": "abTestData",
+        "keys": [
+          "useSecsdk",
+          "liveRevertSecsdk"
+        ]
+      }
+    ],
+    "secsdk": {
+      "window.bdms": {
+        "type": "object",
+        "keys": [
+          "getReferer",
+          "init"
+        ]
+      }
+    }
+  },
+  "scrolled": false
+}

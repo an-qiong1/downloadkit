@@ -1,0 +1,27 @@
+{
+  "verdict": "FAIL",
+  "pages": [
+    {
+      "page": 1,
+      "stage": "parse",
+      "status": 403,
+      "len": 43,
+      "head": "Blocked by ArgusSecurityPlugin Sign Invalid",
+      "sigKeys": [
+        "X-Bogus"
+      ]
+    }
+  ],
+  "summary": {
+    "ok_pages": 0,
+    "total_unique": 0,
+    "final_cursor": "0",
+    "page_was_scrolled": false
+  },
+  "error": null,
+  "total_unique": 0,
+  "final_cursor": "0",
+  "scroll_y_before": 0,
+  "scroll_y_after": 0,
+  "page_was_scrolled": false
+}
