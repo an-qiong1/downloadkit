@@ -169,6 +169,10 @@
 
   // ── 事件监听 ────────────────────────────────────────────────────
 
+  /** 防抖：同一作品短时间内不重复广播（快速扫过卡片也不刷屏）。 */
+  let lastBroadcast = { awemeId: null, ts: 0 };
+  const DEBOUNCE_MS = 800;
+
   /** 用事件委托监听卡片悬停：性能好、SPA 新卡片也能命中。 */
   function setupPreviewTracking() {
     document.addEventListener(
@@ -178,9 +182,16 @@
         const el = e.target;
         if (!el || !el.closest) return;
         const work = parseWorkFromElement(el);
-        if (work) {
-          lastPreview = { ...work, ts: Date.now() };
-          broadcastState("preview");
+        if (work && work.awemeId) {
+          const now = Date.now();
+          // 同一作品：限频（首次立即广播，之后 800ms 内不再重复）
+          if (lastBroadcast.awemeId === work.awemeId &&
+              now - lastBroadcast.ts < DEBOUNCE_MS) return;
+          lastBroadcast = { awemeId: work.awemeId, ts: now };
+          if (work.awemeId !== (lastPreview && lastPreview.awemeId)) {
+            lastPreview = { ...work, ts: now };
+            broadcastState("preview");
+          }
         }
       },
       { passive: true }

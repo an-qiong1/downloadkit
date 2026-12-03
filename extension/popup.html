@@ -81,6 +81,26 @@
   .result { margin-top: 8px; font-size: 12px; word-break: break-all; }
   .result.ok { color: var(--ok); }
   .result.err { color: var(--err); }
+  .task-item { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .task-item:last-child { border-bottom: none; }
+  .task-item .t2 {
+    font-size: 12px; font-weight: 500;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+  }
+  .task-item .row2 { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+  .task-item .st { font-size: 11px; color: var(--muted); flex: 1; }
+  .task-item .retry {
+    flex: 0 0 auto; padding: 3px 10px; font-size: 12px;
+  }
+  .task-item .mini {
+    height: 4px; background: var(--line); border-radius: 2px;
+    margin-top: 4px; overflow: hidden;
+  }
+  .task-item .mini > span {
+    display: block; height: 100%; background: var(--accent); width: 0%;
+  }
+  .task-item .mini.ok > span { background: var(--ok); }
+  .task-item .mini.err > span { background: var(--err); }
   footer { padding: 8px 14px; font-size: 11px; color: var(--muted); }
   .link { color: var(--accent); cursor: pointer; }
 </style>
@@ -121,6 +141,11 @@
 <section id="secNone">
   <div class="sec-title">当前页面</div>
   <div class="empty" id="noneText">当前页面没有可下载的内容。<br/>请打开抖音作者主页或某个作品页。</div>
+</section>
+
+<section id="secTasks" style="display:none;">
+  <div class="sec-title">最近下载</div>
+  <div id="taskList"></div>
 </section>
 
 <footer>

@@ -5,6 +5,8 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const secTasks = $("secTasks");
+const taskList = $("taskList");
 
 let currentTaskId = null;   // 正在轮询的任务
 let pollTimer = null;
@@ -23,6 +25,8 @@ async function init() {
     return;
   }
   renderState(resp.state);
+  // 最近下载（重开弹窗也能看到进行中/失败任务）
+  loadTasksAndRender();
 }
 
 async function refreshServiceStatus() {
@@ -91,6 +95,59 @@ function showEmpty(text) {
   $("noneText").textContent = text;
 }
 
+// ── 最近下载区（任务登记 + 重试） ────────────────────────────────
+
+/** 把「最近下载」列表渲染成任务条：进行中显示进度，终态显示状态+重试。 */
+function renderTaskList(tasks) {
+  if (!tasks || !tasks.length) { secTasks.style.display = "none"; return; }
+  const active = tasks.filter((t) => ["queued", "running"].includes(t.status));
+  if (tasks.length) secTasks.style.display = "";
+  taskList.textContent = "";
+  for (const t of tasks.slice(0, 5)) {
+    const item = document.createElement("div");
+    item.className = "task-item";
+    const label = t.label || "下载任务";
+    item.innerHTML =
+      `<div class="t2">${escapeHtml(label)}</div>` +
+      `<div class="row2">` +
+      `<span class="st">${statusLabel(t.status)}${t.summary ? " · " + escapeHtml(String(t.summary).slice(0, 40)) : ""}</span>` +
+      ((["failed", "cancelled"].includes(t.status)) && t.input
+        ? `<button class="retry ghost" data-task="${t.taskId}">重试</button>`
+        : "") +
+      `</div>` +
+      (["queued", "running"].includes(t.status)
+        ? `<div class="mini"><span style="width:${Math.round((t.progress || 0) * 100)}%"></span></div>`
+        : t.status === "done"
+          ? `<div class="mini ok"><span style="width:100%"></span></div>`
+          : `<div class="mini err"><span style="width:100%"></span></div>`);
+    // 事件绑定
+    item.querySelector(".retry")?.addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      const resp = await chrome.runtime.sendMessage({ type: "retryTask", taskId: btn.dataset.task });
+      if (resp && resp.ok) {
+        btn.textContent = "已提交";
+        // 刷新列表
+        loadTasksAndRender();
+      } else {
+        btn.textContent = "失败";
+        btn.disabled = false;
+      }
+    });
+    taskList.appendChild(item);
+  }
+}
+
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function loadTasksAndRender() {
+  const resp = await chrome.runtime.sendMessage({ type: "getTasks" });
+  if (resp && resp.ok) renderTaskList(resp.tasks || []);
+}
+
 // ── 任务提交与轮询 ────────────────────────────────────────────────
 
 function startPoll(taskId, onUpdate, onDone) {
@@ -129,6 +186,12 @@ function statusLabel(s) {
 
 function formatResult(task) {
   if (task.status === "done") {
+    // 展示保存位置：优先 outputDirs（批量/单作品都有），再 paths
+    const dirs = (task.outputDirs || []).map((d) => d).join("\n");
+    if (dirs) {
+      const head = task.summary ? task.summary + "\n" : "";
+      return { text: `${head}已保存到：\n${dirs}`, cls: "ok" };
+    }
     if (task.summary) return { text: task.summary, cls: "ok" };
     if (task.paths && task.paths.length) {
       return { text: `已保存：\n${task.paths.map((p) => "  " + p).join("\n")}`, cls: "ok" };
@@ -185,6 +248,7 @@ $("btnBatch").addEventListener("click", async () => {
       (t) => renderProgress($("batchProgress"), t),
       (t, err) => {
         $("btnBatch").disabled = false;
+        loadTasksAndRender();
         if (err) {
           showResult($("batchResult"), `失败：${err}`, "err");
           return;
@@ -225,6 +289,7 @@ $("btnDownload").addEventListener("click", async () => {
       (t) => renderProgress($("workProgress"), t),
       (t, err) => {
         $("btnDownload").disabled = false;
+        loadTasksAndRender();
         if (err) {
           showResult($("workResult"), `失败：${err}`, "err");
           return;

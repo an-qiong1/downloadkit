@@ -156,7 +156,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === "submitDownload") {
     submitDownload(msg.input, msg.opts || {})
-      .then((d) => sendResponse({ ok: true, task: d }))
+      .then((d) => {
+        registerTask(d.task_id, {
+          input: msg.input,
+          kind: d.kind,
+          label: msg.label || trimLabel(msg.input),
+        });
+        sendResponse({ ok: true, task: d });
+      })
       .catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
@@ -172,7 +179,158 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
+  if (msg.type === "getTasks") {
+    listTasks()
+      .then((tasks) => sendResponse({ ok: true, tasks }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "retryTask") {
+    retryTask(msg.taskId)
+      .then((d) => sendResponse({ ok: true, task: d }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
 });
 
+// ── 任务登记与后台轮询（关掉弹窗也能接着下 + 完成系统通知） ────────
+
+const TASKS_KEY = "dlkTasks";
+
+function trimLabel(s) {
+  s = String(s || "").replace(/^https?:\/\//, "");
+  return s.length > 40 ? s.slice(0, 40) + "…" : s;
+}
+
+async function loadTasks() {
+  try {
+    const raw = await chrome.storage.local.get(TASKS_KEY);
+    return raw[TASKS_KEY] || {};
+  } catch (_) { return {}; }
+}
+
+async function saveTasks(tasks) {
+  try { await chrome.storage.local.set({ [TASKS_KEY]: tasks }); } catch (_) {}
+}
+
+async function listTasks() {
+  const tasks = await loadTasks();
+  return Object.values(tasks)
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+/** 提交成功后登记任务元数据（label 供 popup 展示；storage 持久化，重开弹窗可恢复）。 */
+async function registerTask(taskId, meta) {
+  const tasks = await loadTasks();
+  tasks[taskId] = {
+    taskId,
+    input: meta.input || "",
+    kind: meta.kind || "",
+    label: meta.label || "下载任务",
+    status: "queued",
+    progress: 0,
+    summary: "",
+    errors: [],
+    paths: [],
+    outputDirs: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    notified: false,
+  };
+  // 只保留最近 20 条
+  const ids = Object.keys(tasks);
+  if (ids.length > 20) {
+    ids.sort((a, b) => (tasks[a].createdAt || 0) - (tasks[b].createdAt || 0));
+    for (const old of ids.slice(0, ids.length - 20)) delete tasks[old];
+  }
+  await saveTasks(tasks);
+  ensurePollAlarm();
+  return tasks[taskId];
+}
+
+async function updateTask(taskId, upd) {
+  const tasks = await loadTasks();
+  if (!tasks[taskId]) return null;
+  tasks[taskId] = { ...tasks[taskId], ...upd, updatedAt: Date.now() };
+  await saveTasks(tasks);
+  return tasks[taskId];
+}
+
+/** 重试失败任务：用原 input 重新提交（skip_existing 自动跳过已成功的）。 */
+async function retryTask(taskId) {
+  const tasks = await loadTasks();
+  const rec = tasks[taskId];
+  if (!rec || !rec.input) throw new Error("找不到可重试的任务");
+  const d = await submitDownload(rec.input, { skip_existing: true });
+  await registerTask(d.task_id, {
+    input: rec.input,
+    kind: d.kind || rec.kind,
+    label: (rec.label || "下载任务") + "（重试）",
+  });
+  return d;
+}
+
+function ensurePollAlarm() {
+  try {
+    chrome.alarms.get("dlk-poll", (a) => {
+      if (!a) chrome.alarms.create("dlk-poll", { periodInMinutes: 0.5 });
+    });
+  } catch (_) {}
+}
+
+/** 轮询所有未完成任务；到终态时更新登记并发系统通知。 */
+async function pollTasks() {
+  const tasks = await loadTasks();
+  const active = Object.values(tasks).filter(
+    (t) => ["queued", "running"].includes(t.status));
+  if (!active.length) return;
+  for (const rec of active) {
+    try {
+      const t = await queryTask(rec.taskId);
+      const done = ["done", "failed", "cancelled", "error"].includes(t.status);
+      await updateTask(rec.taskId, {
+        status: t.status,
+        progress: t.progress,
+        summary: t.summary || "",
+        errors: t.errors || [],
+        paths: t.paths || [],
+        outputDirs: t.output_dirs || [],
+      });
+      if (done && !rec.notified) {
+        await notifyTaskDone(rec.taskId, t.status);
+        await updateTask(rec.taskId, { notified: true });
+      }
+    } catch (_) { /* 服务可能未启动，下轮再试 */ }
+  }
+}
+
+/** 完成后弹一条系统横幅。 */
+function notifyTaskDone(taskId, status) {
+  return new Promise((resolve) => {
+    try {
+      const ok = status === "done";
+      chrome.notifications.create("dlk-" + taskId, {
+        type: "basic",
+        iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+        title: ok ? "下载完成" : "下载未完成",
+        message: ok
+          ? "DownloadKit 已完成下载任务，点开扩展图标查看保存位置"
+          : "有作品没下成功，点开扩展图标可查看并重试",
+        priority: 1,
+      }, resolve);
+    } catch (_) { resolve(); }
+  });
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "dlk-poll") pollTasks();
+});
+// SW 每次被唤醒也立即同步一次；确保轮询闹钟已注册
+pollTasks();
+ensurePollAlarm();
+
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
-globalThis.__dlk = { findService, submitDownload, queryTask, cancelTask, getStateForTab };
+globalThis.__dlk = {
+  findService, submitDownload, queryTask, cancelTask, getStateForTab,
+  registerTask, listTasks, pollTasks,
+};

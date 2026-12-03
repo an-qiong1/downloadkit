@@ -5,7 +5,9 @@
   "description": "在抖音网页上识别最近预览的作品和当前作者主页，一键调本机 DownloadKit 下载（单作品/作者全部作品）。",
   "permissions": [
     "storage",
-    "tabs"
+    "tabs",
+    "notifications",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.douyin.com/*",
