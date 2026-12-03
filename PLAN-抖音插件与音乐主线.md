@@ -343,6 +343,12 @@ build/                             # 打包、安装、真实环境验收
 - [x] SPA 导航、打开菜单、移出作品都不清除记录；同时保存来源页 URL/作者，菜单明确展示“预览来自：某作者主页”，避免跨页混淆。**已完成**：`pageState` 带 `fromPage`/`authorSecUid`；preview 在单作品页自动设为当前作品。
 - [x] 保存标题、封面、作品类型、作者和标准链接，菜单不依赖预览仍在播放。**已完成**：`WorkRef` 结构含 `url`/`kind`/`title`/`awemeId`，菜单展示 kind 映射 + id。
 
+**R2-5 内容脚本真实页面验证（2026-12-03 第二轮补验）**：`scripts/probe/ext_content_verify.py` 在真实 Edge 加载扩展后实测：
+- 作者主页：`page.type=creator` + `secUid` 与目标作者完全一致（识别不依赖登录，DOM 昵称在无登录临时 profile 下为空属预期降级）；
+- 作者页滚动+悬停真实作品卡片 → 采集到真实 `awemeId`+`kind=note` 并广播进 `tabStates`；
+- 单作品页：识别为 `work`，停留自动预览的 `awemeId` 与作品 ID 一致；
+- 全部经 SW `getStateForTab` 取得（popup 渲染数据源），四步全绿。
+
 ### R2-2 菜单单作品下载
 
 - [x] 点击“下载这个作品”后，通过桥接调用统一下载服务。**已完成（2026-12-03，桥接前的直连过渡版）**：`popup.js` 经 background `submitDownload` 调 `POST /api/agent/download`（`input=作品标准链接`），轮询 `GET /api/agent/tasks/{id}`。
@@ -369,7 +375,7 @@ build/                             # 打包、安装、真实环境验收
 
 ### R3-1 作者采集服务
 
-- [ ] 从 `/user/{sec_uid}` 识别作者，校验采集结果与当前作者一致，防止跨页串数据。**识别已实现**（`content.js` 从 URL 提取 `sec_uid` + DOM 昵称），「校验采集结果与当前作者一致」待菜单→服务端对照时补。
+- [x] 从 `/user/{sec_uid}` 识别作者，校验采集结果与当前作者一致，防止跨页串数据。**识别已完成并真实验证（2026-12-03）**：`content.js` 从 URL 提取 `sec_uid`（真实作者主页实测 `page.type=creator` + secUid 与目标作者一致，`ext_content_verify.py` D1），DOM 昵称在无登录临时 profile 下可为空属预期降级；「校验采集结果与当前作者一致」（菜单→服务端对照）随 R1 桥接补。
 - [x] **实现统一采集适配器**。**已实现 Windows 侧**：`downloadkit/creator_collector.py` 的 `CreatorCollector`（方案 A：route 拦截页面自身请求）。`ExtensionSessionCollector`（在线插件）待 R1 桥接就绪后再做，两者共用本模块的 `WorkRef` / `CreatorCollection` 契约。
 - [x] 使用 `cursor + has_more` 自动翻页，按 `aweme_id` 去重保序。**实现方式已按实测调整**：不用 `cursor` 主动翻页（签名绑定 query，改不了），改为「页面自己翻 → route 拦截收数」；完整性判据仍是 `has_more`，去重保序按 `aweme_id`。
 - [x] 识别重复游标、异常空页、接口结构变化、限流和风控；区分"本轮未继续"与"数据完整结束"。**已实现**：403 → `incomplete/blocked_403`；非 JSON 响应（Argus 拦截页）→ 同上；连续 3 轮无新增 → `incomplete` 并留 warnings；只有 `has_more=0` 才 `complete=True`。

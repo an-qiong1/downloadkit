@@ -1,0 +1,35 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "sw",
+      "ok": true
+    },
+    {
+      "step": "creatorPage",
+      "ok": true,
+      "pageType": "creator",
+      "secUid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k",
+      "uidOk": true,
+      "nickname": "",
+      "hasPreview": false
+    },
+    {
+      "step": "hoverPreview",
+      "ok": true,
+      "hoveredHref": "//www.douyin.com/note/7709345102305678666",
+      "awemeId": "7709345102305678666",
+      "kind": "note",
+      "title": "",
+      "idOk": true
+    },
+    {
+      "step": "workPage",
+      "ok": true,
+      "pageId": "7709011854656078513",
+      "idOk": true,
+      "autoPreviewId": "7709011854656078513",
+      "autoPreviewOk": true
+    }
+  ]
+}
