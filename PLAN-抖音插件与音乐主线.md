@@ -353,14 +353,14 @@ build/                             # 打包、安装、真实环境验收
 ### R3-1 作者采集服务
 
 - [ ] 从 `/user/{sec_uid}` 识别作者，校验采集结果与当前作者一致，防止跨页串数据。
-- [ ] 实现统一采集适配器：`ExtensionSessionCollector`（在线插件）与 `WindowsPageSessionCollector`（DSH/无插件），共享游标、完整性、字段清洗和 `WorkRef` 契约。
-- [ ] 使用 `cursor + has_more` 自动翻页，按 `aweme_id` 去重保序，优先使用页面会话，不滚动页面。
-- [ ] 识别重复游标、异常空页、接口结构变化、限流和风控；区分“本轮未继续”与“数据完整结束”。
-- [ ] **不破坏现有订阅采集**：`douyin_browser.fetch_creator` 当前就是滚动实现（`max_scrolls`），订阅链路依赖它。新采集器必须是独立新增路径，不许直接改造 `fetch_creator` 的滚动语义。
+- [x] **实现统一采集适配器**。**已实现 Windows 侧**：`downloadkit/creator_collector.py` 的 `CreatorCollector`（方案 A：route 拦截页面自身请求）。`ExtensionSessionCollector`（在线插件）待 R1 桥接就绪后再做，两者共用本模块的 `WorkRef` / `CreatorCollection` 契约。
+- [x] 使用 `cursor + has_more` 自动翻页，按 `aweme_id` 去重保序。**实现方式已按实测调整**：不用 `cursor` 主动翻页（签名绑定 query，改不了），改为「页面自己翻 → route 拦截收数」；完整性判据仍是 `has_more`，去重保序按 `aweme_id`。
+- [x] 识别重复游标、异常空页、接口结构变化、限流和风控；区分"本轮未继续"与"数据完整结束"。**已实现**：403 → `incomplete/blocked_403`；非 JSON 响应（Argus 拦截页）→ 同上；连续 3 轮无新增 → `incomplete` 并留 warnings；只有 `has_more=0` 才 `complete=True`。
+- [x] **不破坏现有订阅采集**。已遵守：`douyin_browser.py` 零改动（`git status` 确认），`fetch_creator` 滚动语义不动，新采集器是独立新增模块。
 - [ ] 每页采集后写入持久化检查点（插件侧用浏览器存储、服务侧用任务记录），支持 Service Worker 终止、浏览器重启和 DownloadKit 重启后恢复。插件侧存储上限见 R1-1「检查点存储方案」。
 - [ ] 限速、指数退避、取消和断点续采；大批量作者不一次性把完整清单反复塞给 popup。
 - [ ] 菜单打开即开始识别；后台继续执行，重新打开菜单可恢复进度。
-- [ ] 只有 `complete=true` 才允许显示“全部识别完成”；部分结果必须单独标记。作者主页展示的投稿数只作差异警告，不作为唯一判据。
+- [ ] 只有 `complete=true` 才允许显示"全部识别完成"；部分结果必须单独标记。作者主页展示的投稿数只作差异警告，不作为唯一判据。**判定逻辑已实现**（`expected_count` 差异只进 warnings），菜单展示待 R1。
 
 ### R3-2 全局作品去重索引
 
@@ -590,4 +590,5 @@ build/                             # 打包、安装、真实环境验收
 | 2026-12-02 | 计划建立 | 需求、交互、技术门槛、接口、阶段与验收已锁定；尚未实施 |
 | 2026-12-03 | v1.2 实码复核修订 | 对着仓库逐个核实并修正：R5 现状前置（MDA 全仓仅 3 处调用；网易云/QQ 原生搜索/详情/歌词/歌单已存在；试听拦截与 verify_recording 已实现）→ R5 工作量大幅下调；R4-2 澄清服务状态文件不存在、需新建；R3-3 补容量预检与二次确认；R3-1 补 MV3 存储上限、补「不破坏订阅滚动采集」；R1-2 补服务令牌待办；R1-1 补单实例复用；WorkRef 的 url 按 kind 区分 `/video/` 与 `/note/`；基线实测 1510 passed / 1 failed（断言未跟上 MOTIONFIX 分支）并写入 R0-1 |
 | 2026-12-03 | R0-1 前置清理已完成 | ① 修 `test_four_naming_sites_use_builder` 断言 5→6 + 注释，全量 **1511 passed / 6 skipped / 0 failed**；② 新增 `.gitattributes`（`text=auto eol=lf`），diff 噪声实测消除（ARCHITECTURE 648→24 行、CHANGELOG 1435→163 行）；③ 修 `.gitignore` 两处失效规则（行内注释失效的 `build/bin/`、匹配不到日期后缀的 `*.bak`），补 `*.bak-*`/`*.orig`，未跟踪 27→25；④ 存量行尾转换：全仓实为 **81 个含 CRLF 文本文件**（不止 4 个 md），转换 74 个为 LF、4 个 bat/cmd/ps1 按规则保留、2 个混合行尾核实后一并转，`_vendor/` 与压缩资源未动 |
-| 2026-12-03 | R0-2 实验完成（结论推翻原假设） | 七轮真实环境实验收敛（[报告](scripts/probe/R0-2-实验报告.md)）。**可用**：页面上下文内 `/aweme/v1/web/aweme/post/` 返回真 JSON，含 `aweme_list`/`has_more`/`max_cursor`；不滚动时页面首屏自动加载 1–2 页，样本作者 24/24 全拿到且与主页显示「作品 24」一致。**不可用**：无法主动驱动翻页 —— v4 用 `frontierSign` 返回 `X-Bogus` 拼错参数名 403；v5 新 secsdk 无 a_bogus 生成入口；v6 复用旧 URL 只改 cursor 仍 403（签名绑定整条 query）。**对 R3 的影响**：原「不滚动 + 接口自动翻页」不成立，改为「route 拦截页面自己请求收 JSON，滚动只作驱动器」，待拍板 A/B 选型 |
+| 2026-12-03 | R0-2 实验完成（结论推翻原假设） | 七轮真实环境实验收敛（[报告](scripts/probe/R0-2-实验报告.md)）。**可用**：页面上下文内 `/aweme/v1/web/aweme/post/` 返回真 JSON，含 `aweme_list`/`has_more`/`max_cursor`；不滚动时页面首屏自动加载 1–2 页，样本作者 24/24 全拿到且与主页显示「作品 24」一致。**不可用**：无法主动驱动翻页 —— v4 用 `frontierSign` 返回 `X-Bogus` 拼错参数名 403；v5 新 secsdk 无 a_bogus 生成入口；v6 复用旧 URL 只改 cursor 仍 403（签名绑定整条 query）。**对 R3 的影响**：原「不滚动 + 接口自动翻页」不成立，改为「route 拦截页面自己请求收 JSON，滚动只作驱动器」 |
+| 2026-12-03 | R3-1 采集器实现并真机验证（方案 A） | 用户拍板选 A。新增 `downloadkit/creator_collector.py`（`CreatorCollector` / `WorkRef` / `CreatorCollection`），route 拦截取数，不碰签名。真机跑通：`status=complete`、24 作品、2 页、游标 `['0','1763017004000']`、`has_more=0` 收尾、唯一 ID 24/24 零重复、URL 规则错误 0。类型判定基于 24 个真实作品取证：`image_post_info` 全 False 已废弃不可用，改判 `images` 数组 + `live_photo_type`/`video.play_addr`，得 `{live_photo:6, note:8, video:10}`，与官方字段交叉一致。`douyin_browser.py` 零改动，订阅链路无回归。新增 28 例单测，全量 **1539 passed / 6 skipped / 0 failed** |
