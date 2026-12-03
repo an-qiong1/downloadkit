@@ -4,7 +4,11 @@ __pycache__/
 *.egg-info/
 dist/
 build/downloadkit/
-build/bin/          # ffmpeg/ffprobe 二进制（~100MB），构建时另行获取
+# build/bin/ 是 ffmpeg/ffprobe 二进制（~100MB），构建时另行获取。
+# 注意：这一行原来写成「build/bin/          # ffmpeg/...」，gitignore 不支持
+# 行内注释，整行会被当成字面模式匹配，于是 build/bin/ 从来没被真正忽略 ——
+# 2026-12-03 复核时它仍以未跟踪状态出现在 git status 里。注释必须独占一行。
+build/bin/
 *.egg
 .venv/
 venv/
@@ -58,5 +62,10 @@ backend/data/
 
 # ── Temp files ──────────────────────────────────────────────────────────
 *.bak
+# 带日期后缀的中间产物，形如 douyin.py.bak-20261128。
+# 原来的 *.bak 只匹配以 .bak 结尾的文件，`.bak-日期` 匹配不到，
+# 于是 2026-11-28 改抖音解析时留的两份备份一直挂在未跟踪列表里。
+*.bak-*
+*.orig
 *.tmp
 video_url.txt

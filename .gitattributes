@@ -1,0 +1,29 @@
+# 统一行尾：仓库内文本文件一律 LF 存库，检出时按平台还原。
+#
+# 为什么加（2026-12-03）：加之前仓库里 ARCHITECTURE.md / CHANGELOG.md /
+# DEVELOPMENT.md / TESTING.md 是 CRLF，其余 md 是 LF，且没有 .gitattributes，
+# 结果 git diff --stat 被行尾差异撑大数倍（ARCHITECTURE.md 显示 648 行改动，
+# --ignore-all-space 后实际只有 24 行；CHANGELOG.md 1435 行 vs 163 行）。
+# 阶段拆分提交时这些噪声会混进 diff，让「每阶段独立提交、可独立回退」失效。
+
+* text=auto eol=lf
+
+# Windows 批处理必须是 CRLF，否则 cmd 解析异常
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# 二进制：不做行尾转换、不参与 diff 文本化
+*.ico   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.webp  binary
+*.mp3   binary
+*.mp4   binary
+*.zip   binary
+*.db    binary
+*.exe   binary
+*.dll   binary
+*.zst   binary
