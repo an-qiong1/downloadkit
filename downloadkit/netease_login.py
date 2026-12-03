@@ -1,0 +1,344 @@
+"""网易云扫码登录 —— DLK 后端状态机（子进程方案）。
+
+**为什么用子进程**：MDA 的凭据用 Windows DPAPI 存在 MDA 自己的存储里，
+DownloadKit 与 MDA 共用这份凭据（详见 platforms/mda.py）。生成二维码、
+轮询扫码要用 pyncm/qrcode，而 DLK 的 .venv **故意不装**这些（避免 bloated、
+避免和 MDA 的版本打架），MDA 的 venv 里全都有。所以这里用 **MDA 的 python**
+以子进程方式跑 `scripts/mda_login.py`，两者通过 stdout 的 JSON 行通信。
+
+前端接口（server.py 注册）：
+  GET  /api/netease/login/status   查登录态（走 MDA account 子进程 + 流程快照）
+  POST /api/netease/login/start    启动扫码登录（立即返回，前端轮询）
+  POST /api/netease/login/cancel   取消
+  POST /api/netease/logout         退出登录（走 scripts/mda_login.py --clear）
+  GET  /api/netease/login/qr-image 返回当前二维码 PNG（img src 用）
+
+**GPL 边界**：DLK 不 port MDA 的 DPAPI/扫码实现。扫码登录走
+`scripts/mda_login.py`（用 **MDA 自己的 python** 跑，import pyncm 和它的
+credentials——子进程调用）；登录态查询走 MDA 的 `account` 命令（子进程）；
+退出登录走 `scripts/mda_login.py --clear`。DLK 只 orchestrate 子进程。
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+# ── 状态常量 ─────────────────────────────────────────────
+LOGIN_IDLE = "idle"
+LOGIN_STARTING = "starting"   # 正在启动子进程/生成二维码
+LOGIN_WAITING = "waiting"     # 二维码已就绪，等用户扫码
+LOGIN_SUCCESS = "success"
+LOGIN_FAILED = "failed"
+LOGIN_TIMEOUT = "timeout"
+LOGIN_CANCELLED = "cancelled"
+
+# 默认扫码超时（秒，可由前端覆盖）
+_DEFAULT_TIMEOUT = 300
+# 子进程单行读取超时
+_LINE_TIMEOUT = 30
+
+# 二维码临时目录
+_QR_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") \
+    / "DownloadKit" / "tmp"
+
+
+class _LoginState:
+    """网易云登录流程状态（进程内单例，进程重启即重置，状态以 DPAPI 为准）。"""
+
+    def __init__(self):
+        self.status = LOGIN_IDLE
+        self.message = ""
+        self.started_at = 0.0
+        self.started_mono = 0.0
+        self.qr_image: Optional[Path] = None
+        self.result: Optional[dict] = None
+
+    def snapshot(self) -> dict:
+        elapsed = 0
+        if self.started_at and self.status in (LOGIN_STARTING, LOGIN_WAITING):
+            elapsed = int(time.time() - self.started_at)
+        return {
+            "status": self.status,
+            "message": self.message,
+            "elapsed": elapsed,
+            "login_running": self.status in (LOGIN_STARTING, LOGIN_WAITING),
+            "qr_ready": self.qr_image is not None and self.qr_image.is_file(),
+        }
+
+
+_state = _LoginState()
+_login_task: Optional[asyncio.Task] = None
+_proc: Optional[subprocess.Popen] = None
+
+
+# ── 登录态查询（走 MDA account 子进程，不碰 DPAPI） ──────────
+def is_logged_in() -> bool:
+    """是否已登录（委托给 MDA 的 account 命令，权威判定）。"""
+    try:
+        from downloadkit.platforms.mda import call_mda
+        data = call_mda(["account", "--provider", "netease"])
+    except Exception:  # noqa: BLE001
+        return False
+    for acc in data.get("accounts") or []:
+        if acc.get("provider") == "netease":
+            auth = acc.get("auth") or {}
+            # credential_present=True → 有 MUSIC_U；再看 authenticated
+            if auth.get("credential_present") is True:
+                return True
+    return False
+
+
+# ── 子进程 ──────────────────────────────────────────────
+def _find_login_script() -> Optional[Path]:
+    """定位 scripts/mda_login.py。
+
+    两种场景：
+      - 源码运行：在仓库 scripts/ 下（相对本模块上两级）。
+      - PyInstaller 打包：脚本作为数据文件放进包，运行时会解包到
+        sys._MEIPASS，路径是 <bundle>/scripts/mda_login.py。
+    """
+    # 1) PyInstaller 冻结运行时（onefile 临时解包目录）
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", ""))
+        if base.is_dir():
+            cand = base / "scripts" / "mda_login.py"
+            if cand.is_file():
+                return cand
+    # 2) 源码 / 常规安装：仓库根/scripts/ 下
+    cand = Path(__file__).resolve().parent.parent / "scripts" / "mda_login.py"
+    if cand.is_file():
+        return cand
+    # 3) 兜底：可执行文件旁边（便携包把脚本放在 exe 同目录的 scripts\ 下）
+    if getattr(sys, "frozen", False) and Path(sys.executable).parent.is_dir():
+        exe_side = Path(sys.executable).parent / "scripts" / "mda_login.py"
+        if exe_side.is_file():
+            return exe_side
+    return None
+
+
+def _py_argv() -> Optional[list[str]]:
+    """构造 [python, script] 子进程参数。复用 mda.py 的运行时探测。"""
+    from downloadkit.platforms.mda import MDARuntime
+    rt = MDARuntime.detect()
+    if not rt.available or not rt.python:
+        return None
+    script = _find_login_script()
+    if script is None:
+        return None
+    return [str(rt.python), str(script)]
+
+
+def _mda_env() -> dict:
+    """子进程环境：把 MDA 的 run.py 父目录加进 PYTHONPATH，
+    这样 scripts/mda_login.py 能 import 到 music_assistant（pyncm 等）。"""
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    from downloadkit.platforms.mda import MDARuntime
+    rt = MDARuntime.detect()
+    if rt.available and rt.run:
+        env["PYTHONPATH"] = str(rt.run.parent) + os.pathsep + env.get("PYTHONPATH", "")
+    return env
+
+
+async def _start_flow(timeout: int) -> dict:
+    global _login_task, _proc
+    if _login_task is not None and not _login_task.done():
+        return {"ok": True, "already_running": True, **_state.snapshot()}
+
+    argv = _py_argv()
+    if argv is None:
+        return {"ok": False,
+                "error": "未找到网易云登录组件：MDA 未安装或 scripts/mda_login.py 缺失。"
+                         "（见过主页使）可重新安装 MDA 后重试。",
+                **_state.snapshot()}
+
+    _QR_DIR.mkdir(parents=True, exist_ok=True)
+    qr_path = _QR_DIR / f"netease-login-{int(time.time())}.png"
+
+    # 重置状态
+    _state.status = LOGIN_STARTING
+    _state.message = "正在生成二维码…"
+    _state.started_at = time.time()
+    _state.started_mono = time.monotonic()
+    _state.qr_image = None
+    _state.result = None
+
+    _login_task = asyncio.create_task(
+        _run_flow(argv, timeout, qr_path))
+    return {"ok": True, **_state.snapshot()}
+
+
+async def _run_flow(argv, timeout: int, qr_path: Path) -> None:
+    global _proc
+    env = _mda_env()
+    try:
+        _proc = subprocess.Popen(
+            [*argv, "--timeout", str(timeout), "--qr-dir", str(qr_path)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env=env, cwd=str(qr_path.parent), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception as e:  # noqa: BLE001
+        _state.status = LOGIN_FAILED
+        _state.message = f"启动登录失败: {type(e).__name__}: {e}"
+        return
+
+    stderr_lines: list[str] = []
+    try:
+        deadline = time.monotonic() + timeout + 10
+        while True:
+            line = await asyncio.wait_for(
+                _read_line(_proc), timeout=max(1.0, deadline - time.monotonic()))
+            if line is None:  # EOF
+                break
+            line = line.strip()
+            if not line:
+                continue
+            if not line.startswith("{"):
+                stderr_lines.append(line)
+                continue
+            try:
+                evt = json.loads(line)
+            except (ValueError, TypeError):
+                stderr_lines.append(line)
+                continue
+            _handle_event(evt)
+            # 成功/失败/超时 → 结束
+            if _state.status in (LOGIN_SUCCESS, LOGIN_FAILED, LOGIN_TIMEOUT):
+                break
+    except asyncio.TimeoutError:
+        _kill_proc()
+        if _state.status not in (LOGIN_SUCCESS, LOGIN_FAILED):
+            _state.status = LOGIN_TIMEOUT
+            _state.message = "等待扫码超时"
+        return
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[netease-login] 读取子进程出错: {type(e).__name__}: {e}")
+        _kill_proc()
+        if _state.status not in (LOGIN_SUCCESS, LOGIN_FAILED, LOGIN_TIMEOUT):
+            _state.status = LOGIN_FAILED
+            _state.message = f"登录流程出错: {type(e).__name__}: {e}"
+        return
+    finally:
+        _kill_proc()
+
+
+async def _read_line(proc) -> Optional[str]:
+    """读 stdout 一行（同步缓冲，用线程跑避免阻塞事件循环）。
+
+    stdout 是二进制缓冲（Popen 未开 encoding），readline 返回 bytes，
+    这里解码成 str，否则后面 startswith("{") 会报 TypeError。
+    """
+    loop = asyncio.get_running_loop()
+    raw = await loop.run_in_executor(None, proc.stdout.readline)
+    if not raw:  # b"" == EOF
+        return None
+    return raw.decode("utf-8", errors="replace")
+
+
+def _kill_proc():
+    global _proc
+    if _proc is not None and _proc.poll() is None:
+        try:
+            _proc.terminate()
+        except Exception:  # noqa: BLE001
+            pass
+    _proc = None
+
+
+def _handle_event(evt: dict) -> None:
+    stage = evt.get("stage")
+    if stage == "start":
+        _state.status = LOGIN_WAITING
+        _state.message = "请用网易云音乐 App 扫码登录"
+        _state.qr_image = Path(evt.get("qr_image") or "")
+    elif stage == "state":
+        code = evt.get("code")
+        _state.message = evt.get("message") or "等待扫码"
+        if code == 802:
+            _state.status = LOGIN_WAITING  # 已扫码待确认，仍算等待
+    elif stage == "saved":
+        _state.result = evt
+        _state.status = LOGIN_SUCCESS
+        _state.message = "登录成功"
+    # success=False 的 start/state/saved 或直接 error
+    if not evt.get("success") and _state.status not in (LOGIN_SUCCESS, LOGIN_FAILED):
+        _state.status = LOGIN_FAILED
+        _state.message = evt.get("error") or "登录失败"
+
+
+# ── 对外接口（供 server.py 调用） ─────────────────────────
+async def netease_login_status() -> dict:
+    """查登录态 + 流程快照。"""
+    return {
+        "logged_in": is_logged_in(),
+        "detail": "",
+        "provider": "netease",
+        **_state.snapshot(),
+    }
+
+
+async def netease_start_login(timeout: int = _DEFAULT_TIMEOUT) -> dict:
+    """启动扫码登录（立即返回，前端轮询 /login/status）。"""
+    return await _start_flow(timeout)
+
+
+async def netease_cancel_login() -> dict:
+    """取消正在进行的登录。"""
+    global _login_task
+    _kill_proc()
+    _state.status = LOGIN_CANCELLED
+    _state.message = "已取消登录"
+    if _login_task is not None:
+        _login_task.cancel()
+        _login_task = None
+    return {"ok": True, **netease_login_sync_snapshot()}
+
+
+def netease_login_sync_snapshot() -> dict:
+    return _state.snapshot()
+
+
+async def netease_logout() -> dict:
+    """退出登录：走 scripts/mda_login.py --clear 清空 MUSIC_U（子进程）。"""
+    return await _run_clear()
+
+
+async def _run_clear() -> dict:
+    """以子进程方式跑 scripts/mda_login.py --clear。"""
+    argv = _py_argv()
+    if argv is None:
+        return {"ok": False,
+                "error": "未找到网易云登录组件：MDA 未安装或 scripts/mda_login.py 缺失。"}
+    env = _mda_env()
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *argv, "--clear",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env=env, creationflags=getattr(asyncio.subprocess, "CREATE_NO_WINDOW", 0))
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=40)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"退出失败: {type(e).__name__}: {e}"}
+    text = (stdout or b"").decode("utf-8", errors="replace").strip()
+    try:
+        data = json.loads(text)
+        return {"ok": bool(data.get("ok")), **data}
+    except (ValueError, TypeError):
+        return {"ok": False, "error": f"退出失败（无法解析结果）: {text[-200:]}"}
+
+
+def qr_image_path() -> Optional[Path]:
+    """当前二维码文件路径（不存在返回 None）。"""
+    p = _state.qr_image
+    if p and p.is_file():
+        return p
+    return None

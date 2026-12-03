@@ -32,6 +32,11 @@ a = Analysis(
     datas=[
         (str(project_root / 'downloadkit' / 'static'), 'downloadkit/static'),
         (str(project_root / 'server.py'), '.'),
+        # 网易云扫码登录：scripts/mda_login.py 由 DLK 用 MDA 的 venv 子进程跑
+        # （需要 pyncm/qrcode，DLK 的 venv 没有）。打包进 exe 的 scripts/ 下，
+        # netease_login._find_login_script() 运行时会从 sys._MEIPASS 找到它。
+        (str(project_root / 'scripts' / 'mda_login.py'),
+         'scripts'),
         # 托盘图标：只写下面的 icon= 只是把图标嵌进 exe 的资源段，
         # 运行时拿不到实体文件，Pillow 就打不开。必须再作为数据文件
         # 放一份进包，run.py 的 _tray_image() 才读得到。

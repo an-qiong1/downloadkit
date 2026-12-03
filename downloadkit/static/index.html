@@ -452,6 +452,18 @@
                   <span id="bili-login-status" style="font-size:12px;flex:1;min-width:120px">正在检查登录状态…</span>
                 </div>
                 <div id="bili-login-box" style="display:none;margin:0;padding:8px 10px;background:var(--bg-tertiary);border-radius:6px;font-size:12px;line-height:1.6"></div>
+
+                <div class="login-row">
+                  <span class="login-row-label">网易云</span>
+                  <button class="btn btn-primary btn-sm" id="ne-login-btn">扫码登录</button>
+                  <button class="btn btn-secondary btn-sm" id="ne-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-xs" id="ne-login-refresh" title="重新检查登录状态">刷新状态</button>
+                  <span id="ne-login-status" style="font-size:12px;flex:1;min-width:120px">正在检查登录状态…</span>
+                </div>
+                <div id="ne-login-box" style="display:none;margin:0;padding:10px;background:var(--bg-tertiary);border-radius:6px;font-size:12px;line-height:1.6;text-align:center">
+                  <img id="ne-qr-img" alt="网易云登录二维码" style="max-width:220px;width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;padding:4px">
+                  <div id="ne-qr-hint" style="margin-top:6px;color:var(--text-secondary)">请用网易云音乐 App 扫码</div>
+                </div>
               </div>
 
               <!-- 首屏之外的都收在这里：展开才会看到，不展开也不影响保存 -->
@@ -769,6 +781,7 @@
 <script src="js/settings.js?v=20261019b"></script>
 <script src="js/douyin-login.js?v=20261019b"></script>
 <script src="js/bilibili-login.js?v=20261019a"></script>
+<script src="js/netease-login.js?v=20261024a"></script>
 <script src="js/subscriptions.js?v=20260927m"></script>
 <script src="js/collections.js?v=20261019a"></script>
 <script src="js/help.js?v=20260927g"></script>
