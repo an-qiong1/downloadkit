@@ -1,0 +1,30 @@
+[1] 采集真实作者…
+    status=complete complete=True 作品=24 页=2
+    kind 分布: {'live_photo': 6, 'note': 8, 'video': 10}
+[2] plan_batch: 待下载=24 跳过=0 认领=0 ok=True
+
+[B] 视频链路：第一个 video 作品真实下载…
+    作品 7676862672588218875 (眼睛一转，动作全乱，后面就没了)
+    共 1 个：成功 0、跳过 0、失败 1
+    对账: PASS
+    [B] PASS 视频链路真实出文件
+
+[C] 图文/实况链路：探测图片 URL 与 httpx 直连…
+    作品 7709345102305678666 kind=live_photo
+      backend=browser type=animated 图=4 实况对=3
+      img[0].url=https://p3-pc-sign.douyinpic.com/tos-cn-i-0813/oAAQAEoA7hmIVAMf6AgfHRPDwveDBEF7a3bBkT~tplv-dy-aweme-images:q75.webp?biz_tag=aweme_images&fro
+      [img0] FAIL ConnectError: 
+      img[1].url=https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c001/oUvoMVAHfAEeAwD7BPl6h3QAmF7cRf0ATaEIBi~tplv-dy-aweme-images:q75.webp?biz_tag=aweme_images
+      [img1] FAIL ConnectError: 
+      pair[0].video=https://v11-weba.douyinvod.com/ff0afd9ec96d735fe3a972e1f96285b6/6b10e0df/video/tos/cn/tos-cn-ve-15/ok9DAfDERIVxFf6huafC7M04JkoDGRBtAEB8lQ/?a
+      [pair0v] HTTP 200 len=156303 head=b'\x00\x00\x00 ftypisom\x00\x00\x02\x00'
+    作品 7709011854656078513 kind=note
+      backend=browser type=image 图=1 实况对=0
+      img[0].url=https://p9-pc-sign.douyinpic.com/tos-cn-i-0813c000-ce/oMlolwAeEEFog1AJe6VB7DWF9I2OO1AfgAbFD7~tplv-dy-aweme-images:q75.webp?biz_tag=aweme_ima
+      [img0] HTTP 200 len=157206 head=b'RIFF\x0ef\x02\x00WEBPVP8 '
+    作品 7706153195479422437 kind=live_photo
+      backend=browser type=animated 图=1 实况对=1
+      img[0].url=https://p3-pc-sign.douyinpic.com/tos-cn-i-0813c000-ce/ocxALNAFixBDH80vBMZSaywiEAuATPrcvpIAP~tplv-dy-aweme-images:q75.webp?biz_tag=aweme_imag
+      [img0] FAIL ConnectError: 
+      pair[0].video=https://v26-web.douyinvod.com/3c95a46fde5c7c44e7289892758c1327/6b10e101/video/tos/cn/tos-cn-ve-15c000-ce/o8iVEnwfNYiIriA97weqdDi9xC2BSnwEAW6
+      [pair0v] HTTP 200 len=218153 head=b'\x00\x00\x00 ftypisom\x00\x00\x02\x00'
