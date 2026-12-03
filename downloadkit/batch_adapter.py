@@ -1,0 +1,147 @@
+# -*- coding: utf-8 -*-
+"""把批量编排接到真实的抖音下载链。
+
+`batch_runner` 的 `download_one` 是注入的，本模块提供真实实现：
+    WorkRef -> fetch_content(douyin.py) -> download_content -> 产物路径
+
+**作者子目录（PLAN R3-3 要求「默认输出到 videos/<作者昵称>/」）**
+
+现有落盘是扁平的 `videos/` 直下（`_resolve_out_dir` 用
+`get_download_subdir(category)`）。改成按作者分目录时有两个坑：
+
+1. **旧文件还在扁平目录** -> 会被当成没下过而重下。
+   这个由 `batch_download.legacy_lookup()` 在 plan 阶段解决，本模块不重复处理。
+
+2. **作者昵称可能非法或重名** -> 直接拿昵称当目录名会出问题：
+   Windows 非法字符 `\\/:*?"<>|`、纯空格、超长、两个不同作者同名。
+   本节用 `safe_author_dir()` 统一处理：清洗 + 空回落 + 长度封顶。
+
+**目录规则**（`output_dir` 传什么就落什么，不传走现有配置）
+    output_dir 指定  -> output_dir/{videos,images,animated}（沿用 douyin.py 语义）
+    作者子目录       -> 在 output_dir 下面多一层 <作者名>/
+
+即：作者批量时传 `output_dir = <下载根>/<作者名>`，
+download_content 再按分类建子目录，最终是
+`<下载根>/<作者名>/videos/xxx.mp4` —— 分类目录仍在前，
+不会把视频和图文混在一层。
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Optional
+
+from .creator_collector import WorkRef
+from .logger import get_logger
+from .utils import sanitize_filename
+
+logger = get_logger("batch_adapter")
+
+# 作者目录名长度上限。Windows 路径 260 上限，
+# 还要留出 <分类>/<文件名>+扩展名 的余量。
+MAX_AUTHOR_DIR_LEN = 60
+
+# 同名作者加序号后缀
+_DEDUP_SUFFIX_RE = re.compile(r"^(.*?)(?:_(\d+))?$")
+
+
+def safe_author_dir(nickname: str, aweme_author_sec_uid: str = "") -> str:
+    """把作者昵称变成安全的目录名。
+
+    Args:
+        nickname: 作者昵称
+        aweme_author_sec_uid: 作者 sec_uid（昵称清洗后为空时用它兜底）
+
+    Returns:
+        安全目录名，永不为空
+
+    处理：
+      · 非法字符 `\\/:*?"<>|` -> `_`（sanitize_filename 已做）
+      · 纯空格/空/全是非法字符 -> 用 sec_uid 前 12 位兜底，再不行用 "unknown"
+      · 超长 -> 截断到 60 字
+      · 首尾空格与点去掉（Windows 目录名不能以 . 或空格结尾）
+    """
+    raw = (nickname or "").strip()
+    name = sanitize_filename(raw) if raw else "unknown"
+
+    # sanitize_filename 对空/全非法返回 "unknown"
+    if not name or name == "unknown":
+        if aweme_author_sec_uid:
+            name = f"author_{aweme_author_sec_uid[:12]}"
+        else:
+            name = "unknown_author"
+
+    # Windows 上目录名不能以点或空格结尾
+    name = name.strip().rstrip(".")
+    if not name:
+        name = "unknown_author"
+
+    if len(name) > MAX_AUTHOR_DIR_LEN:
+        name = name[:MAX_AUTHOR_DIR_LEN].rstrip()
+
+    return name or "unknown_author"
+
+
+def resolve_author_dir(base_dir: str | Path, nickname: str,
+                       sec_uid: str = "") -> Path:
+    """算出某作者的输出根目录（不创建）。
+
+    重名时**不自动加序号** —— 因为「同名不同作者」在抖音很少见，
+    而自动加序号会让第二次批量落到不同目录、导致重复下载。
+    改为：目录已存在就不动它；判断是否同一作者靠索引里的 author_sec_uid，
+    不靠目录名。
+    """
+    return Path(base_dir) / safe_author_dir(nickname, sec_uid)
+
+
+def make_download_one(
+    out_root: Optional[str | Path] = None,
+    *,
+    merge_motion_photo: Optional[bool] = None,
+    apple_live_photo: bool = False,
+    rename_strategy: Optional[str] = None,
+    fetch_content_fn=None,
+    download_content_fn=None,
+):
+    """构造可注入 `BatchRunner.run()` 的 download_one。
+
+    Args:
+        out_root: 产物根目录。None -> 用配置里的分类目录（保持现有行为）。
+                  作者批量时传 `<下载根>/<作者名>`。
+        merge_motion_photo / apple_live_photo / rename_strategy: 透传给下载链
+        fetch_content_fn / download_content_fn: 便于测试注入替身
+
+    返回:
+        async (work, task_id) -> list[Path]
+    """
+    # 延迟 import，避免模块级循环依赖与 playwright 未装时 import 失败
+    def _fetch():
+        if fetch_content_fn is not None:
+            return fetch_content_fn
+        from .douyin import fetch_content
+        return fetch_content
+
+    def _download():
+        if download_content_fn is not None:
+            return download_content_fn
+        from .douyin import download_content
+        return download_content
+
+    async def download_one(work: WorkRef, task_id: str) -> list[Path]:
+        url = work.url or f"https://www.douyin.com/video/{work.aweme_id}"
+        fetch = _fetch()
+        dl = _download()
+
+        # 按 aweme_id 重新解析（临时地址会过期，不能用缓存的）
+        content = await fetch(url)
+        paths = await dl(
+            content,
+            out_root,
+            merge_motion_photo=merge_motion_photo,
+            apple_live_photo=apple_live_photo,
+            task_id=task_id,
+            rename_strategy=rename_strategy,
+        )
+        return [Path(p) for p in (paths or [])]
+
+    return download_one
