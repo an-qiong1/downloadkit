@@ -43,11 +43,13 @@ DownloadKit 是一个多平台资源下载工具，采用前后端分离架构�
 ├─────────────────────────────────────────────────────────────┤
 │  platforms/                                                 │
 │  ├── base.py (抽象基类)                                     │
+│  ├── matching.py (共享匹配原语：分级候选判定)               │
 │  ├── netease.py (网易云音乐)                                │
 │  ├── qqmusic.py (QQ音乐)                                   │
-│  ├── itzo.py (itzo.cn下载源)                                │
-│  ├── gequbao.py (歌曲宝下载源)                              │
-│  └── migu.py (咪咕音乐)                                     │
+│  ├── kuwo.py (酷我下载源) / kuwo_platform.py (搜索适配)      │
+│  ├── kugou.py (酷狗下载源)                                  │
+│  ├── soda.py (汽水下载源) / soda_platform.py (搜索适配)      │
+│  └── gequbao.py (歌曲宝下载源)                              │
 │                                                             │
 │  视频平台:                                                  │
 │  ├── douyin.py (抖音)                                       │
@@ -136,11 +138,23 @@ DownloadKit 是一个多平台资源下载工具，采用前后端分离架构�
 
 #### 音乐平台
 - `base.py`: 抽象基类定义
+- `matching.py`: **共享匹配原语**（2026-10-24 新增）。四个下载源共用的
+  标题归一化、版本标记识别、歌手校验，以及「分级候选」判定
+  （TIER_EXACT / TIER_TITLE / TIER_ARTIST / TIER_LOOSE）。
+  各源在自己的模块里实现"怎么取候选"，判定规则统一放这里，
+  避免四份 `_find_xxx_strict` 各自漂移。
 - `netease.py`: 网易云音乐API
 - `qqmusic.py`: QQ音乐API
-- `itzo.py`: itzo.cn下载源
+- `kuwo.py` / `kuwo_platform.py`: 酷我下载源 / 搜索层适配
+- `kugou.py`: 酷狗下载源
+- `soda.py` / `soda_platform.py`: 汽水下载源 / 搜索层适配
+  （汽水的直链是分段试听，分享页带 `previewStart/previewEnd` 与整曲
+  `duration`，两者都要透传给下载层做试听判定）
 - `gequbao.py`: 歌曲宝下载源
-- `migu.py`: 咪咕音乐
+
+> 2026-10-19 起 `itzo.py`（域名下线）与 `migu.py`（接口返回 HTML）
+> 已从下载链移除；2026-10-24 实测咪咕搜索接口虽恢复 200，但
+> `songData` 为空（10 种 channel 全试），暂不接回。
 
 #### 视频平台
 - `douyin.py`: 抖音解析（1180行）

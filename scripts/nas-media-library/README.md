@@ -4,7 +4,7 @@
 
 当前状态：
 
-- 本机已有 SSH 公钥：`C:\Users\l2606\.ssh\id_rsa.pub`
+- 本机已有 SSH 公钥：`C:\Users\AQ\.ssh\id_rsa.pub`
 - NAS 尚未接受该公钥，`ssh -o BatchMode=yes wuyang@192.168.5.15 "hostname"` 仍失败
 - 因此远程执行前，需要先把公钥加入 NAS 用户 `wuyang` 的 `~/.ssh/authorized_keys`
 
@@ -33,7 +33,7 @@ ssh -o BatchMode=yes wuyang@192.168.5.15 "hostname"
 免密成功后，在本机运行：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Users\l2606\Documents\资源下载\scripts\nas-media-library\deploy-assets.ps1"
+powershell -ExecutionPolicy Bypass -File "C:\Users\AQ\Documents\资源下载\scripts\nas-media-library\deploy-assets.ps1"
 ```
 
 脚本会把 `nas/` 和 `assets/` 上传到：
