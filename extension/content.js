@@ -336,6 +336,27 @@
       { passive: true }
     );
 
+    // 鼠标离开作品卡片：告诉 background「划走了」，取消停留入列计时（防误触）。
+    // 不清 lastPreview ——「最近预览」区还要继续显示最后看过的作品。
+    document.addEventListener(
+      "mouseout",
+      (e) => {
+        const el = e.target;
+        if (!el || !el.closest) return;
+        const from = parseWorkFromElement(el);
+        const to = e.relatedTarget && e.relatedTarget.closest
+          ? parseWorkFromElement(e.relatedTarget) : null;
+        // 真正离开卡片区域（从卡片移到非卡片，而非卡片内子元素间移动）
+        if (from && from.awemeId && !(to && to.awemeId === from.awemeId)) {
+          chrome.runtime.sendMessage(
+            { type: "pageState", page: identifyPage(), preview: null, reason: "hoverleave" },
+            () => { chrome.runtime.lastError; }
+          );
+        }
+      },
+      { passive: true }
+    );
+
     // 作品页/弹层：停留即视为预览（syncAutoPreview 统一处理，含 SPA 切页）
     syncAutoPreview();
     // 弹层晚渲染：等容器出现后补一次 kind/标题校正（定时器也会持续补，这里是首帧提前量）
