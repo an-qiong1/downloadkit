@@ -33,6 +33,19 @@ _NXINXZ_API = "http://music.nxinxz.com/kw.php?id={song_id}&level=lossless&type=j
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
+# 搜索结果条数。
+#
+# 2026-10-24 实测结论：**分页对酷我没有价值**。
+# 搜「晴天 周杰伦」翻 4 页共 80 条，TIER_EXACT（原唱）命中数恒为 **0**；
+# 「稻香/周杰伦」「默/那英」「浮夸/陈奕迅」「海阔天空/Beyond」「小幸运/田馥甄」
+# 全部 80 条 0 命中。酷我 r.s 接口对这些流行歌曲**根本不返回原唱条目**，
+# 只返回伴奏/DJ/Live/串烧/翻唱。前 10 条已经包含了全部可能的形态，
+# 再翻页只是浪费时间（实测每页要 1-2 秒，4 页就是 4-8 秒）。
+#
+# 另外实测 rn=30 / rn=100 会返回 **0 条**（r.s 对 rn 有上限，>20 直接空），
+# rn=50 虽有 50 条但同样 0 原唱。所以固定用 20。
+_SEARCH_PAGE_SIZE = 20
+
 
 def _encrypt_kuwo_query(query: str) -> str:
     """酷我官方接口的简单旋转加密。"""
@@ -91,8 +104,58 @@ def _parse_search_result(resp_text: str) -> list[dict] | None:
     return items
 
 
-def _find_song_id(items: list[dict], title: str, artist: str) -> str | None:
-    """在搜索结果中匹配歌曲，返回 DC_TARGETID。"""
+# 匹配原语已迁到 platforms/matching.py（2026-10-24）。
+# 这里保留薄别名，避免外部调用方（含既有单测）大面积改动。
+from .matching import (  # noqa: F401
+    TIER_ARTIST,
+    TIER_EXACT,
+    TIER_LOOSE,
+    TIER_TITLE,
+    artist_ok as _artist_ok,
+    artist_tokens as _artist_tokens,
+    clean_text as _clean_text,
+    has_deriv_marker as _has_deriv_marker,
+    normalize_title as _normalize_title,
+    pick_best,
+)
+
+
+def _item_candidates(items: list[dict]) -> list[tuple[dict, str, str]]:
+    """把酷我搜索结果转成 (item, 标题, 歌手) 三元组。"""
+    out = []
+    for item in items:
+        name = _clean_text(item.get("SONGNAME") or item.get("NAME") or "")
+        artist = _clean_text(item.get("ARTIST") or item.get("AARTIST") or "")
+        out.append((item, name, artist))
+    return out
+
+
+def _item_song_id(item: dict) -> str | None:
+    """取酷我搜索结果的歌曲 ID（各版本字段名不一）。"""
+    return item.get("DC_TARGETID") or item.get("MUSICID") or item.get("SONGID")
+
+
+def _find_song_id_strict(items: list[dict], title: str, artist: str) -> str | None:
+    """强校验匹配：标题完全相等 + 不带多余版本标记 + 歌手对得上。
+
+    任一条件不满则返回 None，让上层把这一级当失败去试下一个源，
+    而不是糊一个翻唱/DJ/Live 版本落盘。
+    """
+    best = pick_best(title, artist, _item_candidates(items),
+                     allow_tiers=(TIER_EXACT,))
+    return _item_song_id(best.item) if best else None
+
+
+def _find_song_id(items: list[dict], title: str, artist: str,
+                  strict: bool = False) -> str | None:
+    """在搜索结果中匹配歌曲，返回 DC_TARGETID。
+
+    strict=False（默认，保留历史行为与既有单测）：标题包含即命中，
+      歌手不符也算，最后还兜底取第一条 —— 这正是 2026-10-17 那批
+      翻唱/DJ版混进曲库的根因。下载链已改为传 strict=True。
+    """
+    if strict:
+        return _find_song_id_strict(items, title, artist)
     clean_title = title.strip().lower()
     clean_artist = artist.split("/")[0].strip().lower()
 
@@ -267,19 +330,11 @@ def _clean_text(s: str) -> str:
     实测原始值形如 `稻香&nbsp;(完整版|DJ&nbsp;Ray版)`、`周杰伦\\u0026林俊杰`、
     `Don&apos;t`。不清的话搜索卡片上会原样显示这些编码，且会影响
     归一化匹配（`&nbsp;` 让标题看起来多了个空格）。
+
+    实现已迁到 platforms/matching.py（2026-10-24），这里保留别名。
     """
-    if not s:
-        return ""
-    t = str(s)
-    # 字面量 \u0026 这类转义。酷我有时是单层 `\u0026`，有时是双层
-    # `\\u0026`（字符串里真的有两个反斜杠），所以两种都换、且反斜杠
-    # 版本要先替换，否则单层规则会把双层的吃掉一半留下孤立反斜杠。
-    t = t.replace("\\\\u0026", "&").replace("\\u0026", "&")
-    t = html.unescape(t)          # &nbsp; &apos; &amp; ...
-    t = t.replace("\u00a0", " ")  # nbsp 解码后可能是 U+00A0
-    # 剩下的孤立反斜杠（转义残留）去掉，避免 "周杰伦\&林俊杰" 这种
-    t = t.replace("\\", "")
-    return " ".join(t.split())
+    from .matching import clean_text
+    return clean_text(s)
 
 
 async def search_and_get_url(title: str, artist: str) -> str | None:
@@ -287,12 +342,12 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
     keyword = f"{title} {artist}"
 
     async with httpx.AsyncClient(timeout=12, follow_redirects=True, trust_env=False) as c:
-        # Step 1: 搜索
+        # Step 1: 搜索（单页 20 条 —— 实测翻页对酷我无收益，见 _SEARCH_PAGE_SIZE）
         try:
             r = await c.get(
                 _SEARCH_URL,
                 params={
-                    "pn": "0", "rn": "10", "all": keyword,
+                    "pn": "0", "rn": str(_SEARCH_PAGE_SIZE), "all": keyword,
                     "client": "kt", "ft": "music", "rformat": "json",
                     "encoding": "utf8",
                 },
@@ -301,17 +356,42 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
             if r.status_code != 200:
                 logger.warning(f"[kuwo] 搜索返回 {r.status_code}")
                 return None
-            items = _parse_search_result(r.text)
+            items = _parse_search_result(r.text) or []
         except Exception as e:
             logger.warning(f"[kuwo] 搜索失败: {type(e).__name__}: {e}")
             return None
 
-        song_id = _find_song_id(items, title, artist)
+        # 分级择优：完全匹配 > 标题匹配（歌手写错）> 宽松匹配。
+        #
+        # 2026-10-24 实测：酷我搜索**不返回原唱**（80 条里 0 命中），
+        # 同一首歌的结果里全是伴奏/DJ/Live/串烧版。它们的标题都带
+        # 版本标记（伴奏 / DJ 阿若版 / 现场 / 片段），normalize_title
+        # 会把括号里的版本尾巴剥掉，于是「晴天 (KTV版伴奏)」归一化成
+        # 「晴天」—— 标题判据看不出区别，必须靠**版本标记**区分。
+        #
+        # 所以这里只接受「标题相等 + 无版本标记」的结果（TIER_EXACT），
+        # 以及「标题相等 + 歌手对得上」的（TIER_ARTIST，用于原唱本身
+        # 被标了「完整版」的情况）。TIER_TITLE（歌手不符）**不收** ——
+        # 实测它会把「晴天」/「金布袋」这种别的歌手的歌当成命中。
+        best = pick_best(title, artist, _item_candidates(items),
+                         allow_tiers=(TIER_EXACT, TIER_ARTIST))
+        if best is None:
+            logger.warning(
+                f"[kuwo] 未找到原唱条目: {keyword}"
+                f"（解析出 {len(items)} 条，酷我搜索不返回该曲原唱）"
+            )
+            return None
+        if best.tier != TIER_EXACT:
+            logger.warning(
+                f"[kuwo] 降级命中（{best.tier_name}，{best.note}）: "
+                f"{best.title!r} / {best.artist!r}"
+            )
+        song_id = _item_song_id(best.item)
         if not song_id:
-            logger.warning(f"[kuwo] 未找到匹配歌曲: {keyword}（解析出 {len(items or [])} 条）")
+            logger.warning(f"[kuwo] 匹配项无歌曲 ID: {keyword}")
             return None
 
-        logger.info(f"[kuwo] 找到歌曲 DC_TARGETID={song_id}")
+        logger.info(f"[kuwo] 找到歌曲 DC_TARGETID={song_id}（{best.tier_name}）")
 
         # Step 2: 依次尝试各下载源（antiserver 实测可用，放第一位）
         for try_fn in [_try_antiserver_dl, _try_official_dl,

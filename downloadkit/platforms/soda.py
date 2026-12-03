@@ -11,6 +11,8 @@ import re
 
 import httpx
 
+from .matching import TIER_ARTIST, TIER_EXACT, pick_best
+
 logger = logging.getLogger(__name__)
 
 _SEARCH_URL = "https://api.qishui.com/luna/search/track"
@@ -82,8 +84,31 @@ async def _extract_playlist_id(url: str) -> str | None:
     return None
 
 
-def _find_track_id(items: list[dict], title: str, artist: str) -> str | None:
-    """在搜索结果中匹配歌曲，返回 track ID。"""
+def _find_track_id(items: list[dict], title: str, artist: str,
+                   strict: bool = False) -> str | None:
+    """在搜索结果中匹配歌曲，返回 track ID。
+
+    strict=True：分级择优 —— 完全匹配 > 标题匹配（歌手写错）> 歌手匹配，
+    不满返回 None。校验原语在 platforms/matching.py（2026-10-24 迁出）。
+    strict=False（默认，保留历史行为）：标题包含即命中，最后兜底取第一条。
+    """
+    if strict:
+        cands = []
+        for item in items:
+            entity = item.get("entity") or {}
+            track = entity.get("track") or {}
+            name = (track.get("name") or "").strip()
+            artists = track.get("artists") or []
+            artist_str = "/".join(
+                a.get("name", "") for a in artists if isinstance(a, dict))
+            cands.append((item, name, artist_str))
+        best = pick_best(title, artist, cands,
+                         allow_tiers=(TIER_EXACT, TIER_ARTIST))
+        if best is None:
+            return None
+        track = (best.item.get("entity") or {}).get("track") or {}
+        return str(track.get("id") or "") or None
+
     clean_title = title.strip().lower()
     clean_artist = artist.split("/")[0].strip().lower()
 
@@ -109,14 +134,24 @@ def _find_track_id(items: list[dict], title: str, artist: str) -> str | None:
     return None
 
 
-def _extract_audition_url(html: str, track_id: str) -> str | None:
-    """从分享页 HTML 中提取 audition_url。
+def _extract_audio_info(html: str, track_id: str) -> dict | None:
+    """从分享页 HTML 中提取音频信息。
+
+    返回 {url, duration, preview_start, preview_end, artist, title}，
+    拿不到 url 时返回 None。
 
     解析优先级：标准库 json →（可选）json_repair 兜底。
     为什么先用标准库：json_repair 从来没写进 pyproject 依赖，venv 与打包 exe 里
     都没有它；而 `_ROUTER_DATA = {...};` 实测就是一段合法 JSON（Next.js SSR 注入）。
     以前直接 import json_repair 会抛 ModuleNotFoundError，又被外层
     `except Exception` 静默吞掉，表现成「打包版汽水永远拿不到下载链接」。
+
+    **preview_start/preview_end 是汽水给的权威试听区间**（2026-10-24 实测）：
+        因为爱情  duration=202.052  preview=[145.344, 202.039] → 直链实测 56.7s
+        钢琴版    duration=238.098  preview=[132.672, 192.673] → 直链实测 60.0s
+        晴天      duration= 75.840  preview=[  0.000,  75.840] → 直链实测 75.8s
+    直链给的是**区间内的那一段**，不是整首。下载层必须知道整曲时长，
+    否则试听片段会伪装成"下载成功的完整歌曲"落盘。
     """
     m = re.search(r"_ROUTER_DATA\s*=\s*({.*?});", html, re.S)
     if not m:
@@ -137,15 +172,42 @@ def _extract_audition_url(html: str, track_id: str) -> str | None:
         .get("audioWithLyricsOption") or {}
     )
     url = audio_opt.get("url") or ""
-    if url:
-        url = url.replace("\\u002F", "/").replace("%7C", "|").replace("%3D", "=")
-        if url.startswith("http"):
-            return url
-    return None
+    if not url:
+        return None
+    url = url.replace("\\u002F", "/").replace("%7C", "|").replace("%3D", "=")
+    if not url.startswith("http"):
+        return None
+
+    def _num(key) -> float | None:
+        v = audio_opt.get(key)
+        if v is None:
+            return None
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "url": url,
+        # duration 是整曲时长（秒）
+        "duration": _num("duration"),
+        # 试听区间（秒）；None 表示未知
+        "preview_start": _num("previewStart"),
+        "preview_end": _num("previewEnd"),
+        "artist": audio_opt.get("artistName") or "",
+        "title": audio_opt.get("trackName") or "",
+        "track_id": track_id,
+    }
 
 
-async def _get_audition_url(track_id: str) -> str | None:
-    """通过分享页获取单首歌的下载 URL。"""
+def _extract_audition_url(html: str, track_id: str) -> str | None:
+    """从分享页 HTML 中提取 audition_url（保留旧接口，内部走 _extract_audio_info）。"""
+    info = _extract_audio_info(html, track_id)
+    return info["url"] if info else None
+
+
+async def _get_audio_info(track_id: str) -> dict | None:
+    """通过分享页获取单首歌的音频信息（含整曲时长与试听区间）。"""
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True, trust_env=False) as c:
             r = await c.get(
@@ -154,14 +216,35 @@ async def _get_audition_url(track_id: str) -> str | None:
             )
             if r.status_code != 200:
                 return None
-            return _extract_audition_url(r.text, track_id)
+            return _extract_audio_info(r.text, track_id)
     except Exception as e:
         logger.warning(f"[soda] 分享页请求失败: {type(e).__name__}: {e}")
         return None
 
 
+async def _get_audition_url(track_id: str) -> str | None:
+    """通过分享页获取单首歌的下载 URL。"""
+    info = await _get_audio_info(track_id)
+    return info["url"] if info else None
+
+
 async def search_and_get_url(title: str, artist: str) -> str | None:
-    """搜索汽水音乐并返回最佳匹配下载 URL。取不到时返回 None。"""
+    """搜索汽水音乐并返回最佳匹配下载 URL。取不到时返回 None。
+
+    保留旧接口（只回 URL）。需要整曲时长 / 试听区间做精确判定的调用方
+    用 search_and_get_info()。
+    """
+    info = await search_and_get_info(title, artist)
+    return info["url"] if info else None
+
+
+async def search_and_get_info(title: str, artist: str) -> dict | None:
+    """搜索汽水音乐并返回完整音频信息。
+
+    返回 {url, duration, preview_start, preview_end, artist, title, track_id}。
+    duration 是**整曲**时长（秒），preview_* 是试听区间 —— 下载层靠这两个
+    判断下到的到底是整首还是几秒试听。
+    """
     keyword = f"{title} {artist}"
 
     async with httpx.AsyncClient(timeout=12, follow_redirects=True, trust_env=False) as c:
@@ -180,17 +263,17 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
             logger.info(f"[soda] 搜索失败: {e}")
             return None
 
-        track_id = _find_track_id(items, title, artist)
+        track_id = _find_track_id(items, title, artist, strict=True)
         if not track_id:
             logger.info(f"[soda] 未找到匹配歌曲: {keyword}")
             return None
 
         logger.info(f"[soda] 找到歌曲 track_id={track_id}")
 
-        # Step 2: 分享页拿 audition_url
-        url = await _get_audition_url(track_id)
-        if url:
-            return url
+        # Step 2: 分享页拿音频信息（直链 + 整曲时长 + 试听区间）
+        info = await _get_audio_info(track_id)
+        if info:
+            return info
 
         logger.info(f"[soda] 无法获取下载链接，跳过")
         return None

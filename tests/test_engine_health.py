@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DOWNLOADER = (ROOT / "downloadkit" / "downloader.py").read_text(encoding="utf-8")
 PLATFORMS_INIT = (ROOT / "downloadkit" / "platforms" / "__init__.py").read_text(encoding="utf-8")
 QQMUSIC = (ROOT / "downloadkit" / "platforms" / "qqmusic.py").read_text(encoding="utf-8")
+MATCHING = (ROOT / "downloadkit" / "platforms" / "matching.py").read_text(encoding="utf-8")
 KUWO = (ROOT / "downloadkit" / "platforms" / "kuwo.py").read_text(encoding="utf-8")
 
 
@@ -49,9 +50,19 @@ def test_migu_removed_from_chain():
 
 
 def test_remaining_sources_are_all_wired():
-    """保留的四个第三方源都要在链里真实调用"""
-    for name in ("gequbao", "kuwo", "kugou", "soda"):
+    """保留的四个第三方源都要在链里真实调用
+
+    2026-10-24：soda 的调用形态变了 —— 汽水需要整曲时长与试听区间做
+    试听判定（直链是分段试听），所以走的是 search_and_get_info /
+    _get_audio_info，而不是简单的 search_and_get_url。断言相应放宽。
+    """
+    for name in ("gequbao", "kuwo", "kugou"):
         assert f'{name}_search(' in DOWNLOADER, f"{name} 没接进下载链"
+    assert "soda_search_info(" in DOWNLOADER or "soda_get_info_by_id(" in DOWNLOADER, \
+        "soda 没接进下载链"
+    # 汽水的直链是分段试听，下载链必须拿到整曲时长做判定基准
+    assert "preview_start" in DOWNLOADER or "preview_end" in DOWNLOADER, \
+        "汽水的试听区间信号没被下载链用上"
 
 
 def test_ytdlp_is_last_resort():
@@ -117,10 +128,14 @@ def test_qqmusic_respects_num_per_page_floor():
 # ---------------- 酷我文本清洗 ----------------
 
 def test_kuwo_cleans_html_entities():
-    """酷我返回 &nbsp; / &apos; / \\u0026，不清会显示成乱码且影响归一化"""
-    assert "html.unescape" in KUWO
+    """酷我返回 &nbsp; / &apos; / \\u0026，不清会显示成乱码且影响归一化
+
+    2026-10-24：清洗实现在 platforms/matching.py（匹配原语统一到一处），
+    kuwo 通过别名调用。断言改到实际实现所在的文件上。
+    """
     assert "_clean_text" in KUWO
-    body = KUWO.split("def _clean_text")[1].split("\ndef ")[0]
+    assert "html.unescape" in MATCHING
+    body = MATCHING.split("def clean_text")[1].split("\ndef ")[0]
     assert "u0026" in body, "没处理 \\u0026 转义"
     assert "\\u00a0" in body, "没处理 nbsp 解码后的 U+00A0"
 

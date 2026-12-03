@@ -17,7 +17,9 @@ from .platforms.gequbao import search_and_get_url as gequbao_search
 from .platforms.kuwo import search_and_get_url as kuwo_search
 from .platforms.kugou import search_and_get_url as kugou_search
 from .platforms.soda import search_and_get_url as soda_search
-from .utils import sanitize_filename, get_download_dir, get_download_subdir, resolve_ffmpeg, CREATE_NO_WINDOW
+from .platforms.soda import search_and_get_info as soda_search_info
+from .platforms.soda import _get_audio_info as soda_get_info_by_id
+from .utils import sanitize_filename, get_download_dir, get_download_subdir, resolve_ffmpeg, resolve_ffprobe, CREATE_NO_WINDOW
 from .download_queue import download_queue
 from .exceptions import PauseException, CancelException
 from .utils import check_download_status
@@ -36,6 +38,21 @@ _partial_source: dict[str, str] = {}
 # 60-100 秒；这个闸门把它压到 90 秒内，让大批量歌单不至于被个别
 # 死链拖住整体进度。正常歌（第一个源就命中）通常 2-10 秒，远够用。
 DOWNLOAD_TOTAL_BUDGET_SEC = 90
+
+# 单源超时上限（秒）—— 2026-10-24 新增。
+#
+# 整首 90s 预算是所有源**共享**的，而各源的耗时波动极大：
+# 歌曲宝实测 2.2s ~ 27.3s（偶尔整站不回包），酷狗/酷我/汽水都要多次
+# 网络往返。一级卡住就能把 90s 吃光 —— 后面的源一个都轮不到，整首歌
+# 直接判失败（实测「晴天」就是这样挂的：gequbao 卡住 → 90s 超预算）。
+#
+# 给每级单独封顶后，卡住的级只损失自己那一份预算，链路继续往下走。
+# 6 个源 × 25s = 150s > 90s，所以源级上限必须明显小于整首预算，
+# 否则封顶没有意义。取 25s：够覆盖正常情况（实测绝大多数 < 10s），
+# 又能在两级之内让出预算给后面的源。
+_SOURCE_TIMEOUT_THIRD_PARTY = 25
+# 平台自身直链（Step 1）很快，给更小的上限
+_SOURCE_TIMEOUT_PLATFORM = 12
 
 
 async def download_song(song: SongInfo, progress=None, task_id: str = None, output_dir: str | None = None) -> Path | None:
@@ -102,21 +119,139 @@ async def download_song(song: SongInfo, progress=None, task_id: str = None, outp
 # P0-2 试听片段拦截的字节阈值：128kbps ≈ 16 KB/秒，5 秒试听 ≈ 80 KB，
 # 完整歌（≥30 秒）≥ 480 KB。取 300 KB 留余量：低于它的几乎必然是
 # 试听/预览片段（2026-10-17 T3 实测：3 首 5-6 秒试听均 ≈ 83 KB，
-# 完整歌曲平均 3.3 MB）。只升不降的场景不做精确解码（不依赖 ffprobe，
-# 音乐链里它只用于转码、可能不在 PATH）。
+# 完整歌曲平均 3.3 MB）。
 _PREVIEW_MAX_BYTES = 300 * 1024
 # 歌单解析出了真实时长时用的比例判据：实际字节 < 期望的 20% 判试听
 # （128k 假设下期望字节 = duration × 16KB；30% 容差已足够宽容低码率源）
 _PREVIEW_RATIO = 0.20
 
+# ── 精确时长判据（2026-10-24 新增）──────────────────────────────
+# 字节启发式对汽水完全失效：实测汽水的 30/60 秒试听分别是 487 KB /
+# 972 KB，转成 mp3 后更涨到 1.5 MB —— 全都高于 300 KB 兜底线，
+# 而整曲时长（238s / 202s）远大于它们，比例判据也抓不住。
+# 结果：60 秒试听伪装成"下载成功的完整歌曲"落盘。
+#
+# 真正的判据是**解码出真实时长**：ffprobe 实测
+#   钢琴版  试听 60.0s / 整曲 238.1s
+#   因为爱情 试听 56.7s / 整曲 202.1s
+#   晴天    完整 75.8s / 整曲  75.8s
+# 试听片段的时长严格小于整曲时长的这个比例。
+_PREVIEW_DURATION_RATIO = 0.75
+# ffprobe 探测超时（秒）。探不动就退回字节启发式，不能卡住下载。
+_FFPROBE_TIMEOUT = 10
+
+
+async def _probe_duration(path: Path) -> float:
+    """用 ffprobe 解码出音频真实时长（秒）。失败返回 0.0。
+
+    只取 format=duration（容器层元数据），不解码音频帧 —— 快得多，
+    对 mp3/m4a 都适用。ffprobe 不存在（精简安装）时返回 0.0。
+    """
+    ffprobe = resolve_ffprobe()
+    if not ffprobe:
+        return 0.0
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            ffprobe, "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=nw=1:nk=1", str(path),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            creationflags=CREATE_NO_WINDOW)
+        stdout, _ = await asyncio.wait_for(proc.communicate(),
+                                           timeout=_FFPROBE_TIMEOUT)
+    except asyncio.TimeoutError:
+        logger.warning(f"[Preview] ffprobe 探测超时（{_FFPROBE_TIMEOUT}s），"
+                       f"退回字节判据: {path.name}")
+        return 0.0
+    except Exception as e:
+        logger.debug(f"[Preview] ffprobe 探测失败: {type(e).__name__}: {e}")
+        return 0.0
+    try:
+        return float((stdout or b"").decode(errors="replace").strip())
+    except (TypeError, ValueError):
+        return 0.0
+
+
+async def probe_audio_bitrate(path: Path) -> int:
+    """用 ffprobe 测音频**真实**码率（kbps）。
+
+    2026-10-24：需求「MP3 320k + 真实码率标注」。第三方源声称的码率不可信，
+    直链转码后必须实测。读 `stream[0].bit_rate`（解码层字节，非容器估算）。
+    失败返回 0（表示无法确定），调用方据此记日志/降级，绝不谎报。
+    """
+    ffprobe = resolve_ffprobe()
+    if not ffprobe:
+        return 0
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            ffprobe, "-v", "error", "-select_streams", "a:0",
+            "-show_entries", "stream=bit_rate", "-of", "default=nw=1:nk=1",
+            str(path),
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            creationflags=CREATE_NO_WINDOW)
+        stdout, _ = await asyncio.wait_for(proc.communicate(),
+                                           timeout=_FFPROBE_TIMEOUT)
+    except asyncio.TimeoutError:
+        logger.debug(f"[DL] 码率探测超时（{_FFPROBE_TIMEOUT}s）: {path.name}")
+        return 0
+    except Exception as e:
+        logger.debug(f"[DL] 码率探测失败: {type(e).__name__}: {path.name}")
+        return 0
+    try:
+        raw = (stdout or b"").decode(errors="replace").strip()
+        if not raw:
+            return 0
+        return int(float(raw) / 1000)
+    except (TypeError, ValueError):
+        return 0
+
+
+async def _looks_like_preview_async(path: Path, duration_sec: int = 0) -> bool:
+    """判定产物是否为试听片段（异步版：可用 ffprobe 精确解码时长）。
+
+    三层判据，从强到弱：
+      1. **精确时长**：ffprobe 解出真实时长，与歌单给的整曲时长（duration_sec）
+         比，短于 _PREVIEW_DURATION_RATIO 即判试听。这一层能抓住汽水的
+         30/60 秒试听（字节启发式抓不住），也不会误杀短歌。
+      2. **比例字节**：duration_sec 已知时，体积 < 期望值的 20% 判试听。
+      3. **绝对字节**：无任何时长信息时，体积 < 300 KB 判试听。
+
+    时长信息缺失（duration_sec=0）时只用第 3 层 —— 宁可漏判也不误杀
+    正常的短音频。
+    """
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return False
+    if size == 0:
+        return True  # 空壳当然不是完整歌
+
+    # 第 1 层：ffprobe 精确时长
+    if duration_sec > 0:
+        actual = await _probe_duration(path)
+        if actual > 0:
+            if actual < duration_sec * _PREVIEW_DURATION_RATIO:
+                logger.info(
+                    f"[Preview] 解码时长 {actual:.1f}s < 整曲 {duration_sec}s "
+                    f"的 {_PREVIEW_DURATION_RATIO:.0%}，判试听: {path.name}"
+                )
+                return True
+            # 时长够了 —— 完整歌，不误杀
+            return False
+
+    # 第 2 层：比例字节
+    if duration_sec > 0:
+        expected = duration_sec * 16_000  # 128kbps ≈ 16 KB/s
+        return size < expected * _PREVIEW_RATIO
+
+    # 第 3 层：绝对字节兜底
+    return size < _PREVIEW_MAX_BYTES
+
 
 def _looks_like_preview(path: Path, duration_sec: int = 0) -> bool:
-    """判定产物是否为试听片段（版权曲源侧给的就是几秒预览）。
+    """同步版试听判定（仅字节启发式）。
 
-    两层判据，命中其一即判试听：
-      1. 绝对体积 < 300 KB（无时长信息时的兜底）；
-      2. 歌单带了时长（duration_sec > 0）时，体积 < 期望值的 20%。
-    时长未知（0）只用判据 1，避免把正常短音频误杀成失败。
+    保留给不需要精确解码的调用方与既有单测；下载主路径走
+    _looks_like_preview_async。
     """
     try:
         size = path.stat().st_size
@@ -168,34 +303,97 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
     """
     result: Path | None = None
 
-    async def _try(label: str, coro_factory) -> None:
-        """跑一个源；取消/暂停必须原样透出，其余异常记日志后跳过。"""
+    async def _try(label: str, coro_factory, expect_duration: int = 0,
+                   source_timeout: int = 0) -> None:
+        """跑一个源；取消/暂停必须原样透出，其余异常记日志后跳过。
+
+        expect_duration：该源承诺的**整曲**时长（秒）。汽水这类源只给
+        试听片段的直链，必须有整曲时长做基准才能识别出"下到的不是整首"。
+        优先级：源自报 > 歌单/搜索给的 song.duration。
+
+        source_timeout：这一级的**独立**超时上限（秒）。
+        2026-10-24 实测：歌曲宝响应波动极大（2.2s ~ 27.3s），偶尔整站
+        不回包，一级卡住就够吃掉整首的 90s 预算 —— 后面的源一个都轮不到，
+        整首歌直接判失败。给每级单独封顶后，卡住的级只损失自己那一份
+        预算，链路继续往下走。
+        """
         nonlocal result
         if result:
             return
         logger.info(f"[{label}] Searching...")
         try:
-            u = await coro_factory()
-            if u and await _stream_download(u, filepath, task_id, song.duration):
+            if source_timeout:
+                u = await asyncio.wait_for(coro_factory(), timeout=source_timeout)
+            else:
+                u = await coro_factory()
+            if not u:
+                return
+            # 试听判据用的时长基准：源自报优先，其次用 song.duration
+            baseline = expect_duration or song.duration
+            if u and await _stream_download(u, filepath, task_id, baseline):
                 result = filepath
+        except asyncio.TimeoutError:
+            logger.warning(
+                f"[{label}] 超过 {source_timeout}s 源级预算，跳过该源")
         except (PauseException, CancelException):
             raise
         except Exception as e:
             logger.error(f"[{label}] Error: {e}")
 
-    # Step 1: 平台自身直链（网易云 / QQ音乐 / 酷我）
+    # Step 1: 平台自身直链（网易云 / QQ音乐 / 酷我 / 汽水）
     # ── 2026-10-20 审查 P1-13 修正 ─────────────────────────────────────
     # 早先 Step 1 直接在裸 try 外调用 _get_download_url —— QQ 音乐的
     # get_song_url 没有内部 try/except，resp.json() 抛异常时整条链路直接
     # 废掉，后面 5 个后备源一个都不试。现在统一走 _try 包装，异常记日志
     # 后跳到下一源。
-    await _try("platform", lambda: _get_download_url(song))
+    await _try("platform", lambda: _get_download_url(song),
+               source_timeout=_SOURCE_TIMEOUT_PLATFORM)
 
-    # Step 2~5: 第三方源
-    await _try("gequbao", lambda: gequbao_search(song.title, song.artist))
-    await _try("kuwo", lambda: kuwo_search(song.title, song.artist))
-    await _try("kugou", lambda: kugou_search(song.title, song.artist))
-    await _try("soda", lambda: soda_search(song.title, song.artist))
+    # Step 2~4: 第三方源（只给 URL 的源）
+    await _try("gequbao", lambda: gequbao_search(song.title, song.artist),
+               source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+    await _try("kuwo", lambda: kuwo_search(song.title, song.artist),
+               source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+    await _try("kugou", lambda: kugou_search(song.title, song.artist),
+               source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+
+    # Step 5: soda —— 这一级自带整曲时长与试听区间，必须单独处理。
+    # 汽水的直链是**分段试听**（实测 30/60 秒），不给基准的话片段会
+    # 伪装成完整歌曲落盘（2026-10-24 实测：60 秒试听转 mp3 后 1.5 MB，
+    # 远超 300 KB 兜底线，字节启发式完全抓不住）。
+    #
+    # ── 2026-10-24：汽水歌曲若带 track_id（歌单解析出来的都带），
+    # 直接用 track_id 取直链，**完全绕开搜索**。
+    # 原因：汽水搜索根本不返回原唱（实测 80 条 0 原唱），搜索匹配这条路
+    # 对汽水注定选到翻唱；而 track_id 是精确的。
+    if not result:
+        logger.info("[soda] Searching...")
+        try:
+            info = None
+            if song.platform == "soda" and song.song_id:
+                # 有 track_id：走精确路径
+                info = await asyncio.wait_for(
+                    soda_get_info_by_id(song.song_id),
+                    timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+            if not info:
+                info = await asyncio.wait_for(
+                    soda_search_info(song.title, song.artist),
+                    timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+            if info:
+                dur = int(info.get("duration") or 0)
+                if dur:
+                    logger.info(f"[soda] 整曲时长 {dur}s，试听区间 "
+                                f"[{info.get('preview_start')}, {info.get('preview_end')}]")
+                if await _stream_download(info["url"], filepath, task_id,
+                                          dur or song.duration):
+                    result = filepath
+        except asyncio.TimeoutError:
+            logger.warning(f"[soda] 超过 {_SOURCE_TIMEOUT_THIRD_PARTY}s 源级预算，"
+                           f"跳过该源")
+        except (PauseException, CancelException):
+            raise
+        except Exception as e:
+            logger.error(f"[soda] Error: {e}")
 
     # Step 6: yt-dlp 兜底
     if not result:
@@ -257,7 +455,7 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
                 if downloaded_bytes > 0 and resp.status_code == 416:
                     # 服务器返回 416 表示请求范围无效，通常意味着文件已完整下载
                     # 但需要检查是否为试听片段（P1-14 修复）
-                    if _looks_like_preview(filepath, duration):
+                    if await _looks_like_preview_async(filepath, duration_sec):
                         logger.warning(f"[Preview] 文件已下载但疑似试听片段: {filepath.name}")
                         _drop_empty_artifact(filepath)
                         return False
@@ -322,14 +520,26 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
             filepath.unlink(missing_ok=True)
             _partial_source.pop(str(filepath), None)
             return False
+        # 2026-10-24：实测并记录真实码率。第三方源声称的码率不可信，
+        # 转码/落盘后必须实测。注意：CBR 320 转码不会把 128k 源"变胖"成
+        # 真 320k —— 这里报的是 ffprobe 解出来的实际 bit_rate。
+        actual_kbps = await probe_audio_bitrate(filepath)
+        if actual_kbps:
+            logger.info(f"[DL] 真实码率 {actual_kbps}kbps: {filepath.name}")
+        else:
+            logger.warning(f"[DL] 无法探测真实码率（无 ffprobe 或探测失败）: {filepath.name}")
         # P0-2：试听片段拦截。版权曲的源给的就是几秒预览（T3 实测 3 首
-        # 5-6s / ≈83KB，判据见 _looks_like_preview），魔数是合法 MP3、
+        # 5-6s / ≈83KB，判据见 _looks_like_preview_async），魔数是合法 MP3、
         # 下载也"成功"，落盘却是一首假歌。判为试听则删除并返回 False，
         # 让下载链把这一级当失败、继续试下一级源。
-        if _looks_like_preview(filepath, duration_sec):
+        #
+        # 2026-10-24：改用 ffprobe 精确时长判据。字节启发式对汽水的
+        # 30/60 秒试听完全失效（972 KB / 转码后 1.5 MB，都在 300 KB
+        # 兜底线之上），60 秒试听会伪装成完整歌曲落盘。
+        if await _looks_like_preview_async(filepath, duration_sec):
             logger.warning(
                 f"[DL] 疑似试听片段（{filepath.stat().st_size} B"
-                + (f"，期望≈{duration_sec}s" if duration_sec else "")
+                + (f"，整曲≈{duration_sec}s" if duration_sec else "")
                 + "），丢弃并让位下一级源: "
                 + filepath.name
             )
@@ -369,15 +579,19 @@ async def _ensure_mp3(path: Path) -> bool:
     return await _transcode_to_mp3(path)
 
 
-async def _transcode_to_mp3(path: Path) -> bool:
+async def _transcode_to_mp3(path: Path, bitrate: int = 320) -> bool:
     ffmpeg = resolve_ffmpeg()
     if not ffmpeg:
         logger.warning("[DL] 未找到 ffmpeg，无法把非 MP3 音频转成 MP3")
         return False
     tmp = path.with_name(path.name + ".tmp.mp3")
-    # 剥掉原容器元数据，标签交给 tagger 统一写
+    # 剥掉原容器元数据，标签交给 tagger 统一写。
+    # 2026-10-24：从 `-q:a 0`（VBR"最好"）改为 CBR `-b:a {bitrate}k`。
+    # 原因：需求「MP3 320k 优先，不够降级」。用 CBR 320 转码，源质量足够
+    # 时产物就是真 320k；源是 128k 时转出来仍是 128k（不会凭空长胖），
+    # 真实码率由调用方用 ffprobe 测出并标注，不在文件名/标签里撒谎。
     cmd = [ffmpeg, "-y", "-i", str(path), "-vn", "-map_metadata", "-1",
-           "-codec:a", "libmp3lame", "-q:a", "0", str(tmp)]
+           "-codec:a", "libmp3lame", "-b:a", f"{bitrate}k", str(tmp)]
     proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -456,7 +670,7 @@ async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:
         actual, state = _artifact_state(filepath, song, return_path=True)
         if actual and state != before and actual.stat().st_size > 0:
             # P1-4 修复：yt-dlp 产物也要检查试听片段和 MP3 格式
-            if _looks_like_preview(actual, song.duration):
+            if await _looks_like_preview_async(actual, song.duration):
                 logger.warning(f"[Preview] yt-dlp 产物疑似试听片段: {actual.name}")
                 _drop_empty_artifact(actual)
                 continue  # 尝试下一个源

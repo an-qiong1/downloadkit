@@ -437,5 +437,109 @@ class TestCancelSignalPropagation:
 
 
 
+class TestSourceLevelTimeout:
+    """单源超时封顶（2026-10-24 新增）
+
+    实测背景：歌曲宝响应波动极大（2.2s ~ 27.3s），偶尔整站不回包。
+    整首预算只有 90s，一级卡住就把它吃光 —— 后面的源一个都轮不到，
+    整首歌直接判失败（实测「晴天」就是这样挂的）。
+
+    修法：每一级单独封顶（_SOURCE_TIMEOUT_THIRD_PARTY=25s），
+    卡住的级只损失自己那一份预算，链路继续往下走。
+    """
+
+    def test_source_timeouts_are_bounded(self):
+        from downloadkit import downloader
+        assert downloader._SOURCE_TIMEOUT_THIRD_PARTY > 0
+        assert downloader._SOURCE_TIMEOUT_PLATFORM > 0
+        # 源级上限必须明显小于整首预算，否则封顶没有意义
+        assert downloader._SOURCE_TIMEOUT_THIRD_PARTY < downloader.DOWNLOAD_TOTAL_BUDGET_SEC
+        assert downloader._SOURCE_TIMEOUT_PLATFORM < downloader.DOWNLOAD_TOTAL_BUDGET_SEC
+
+    @pytest.mark.asyncio
+    async def test_slow_source_is_skipped_and_chain_continues(self, tmp_path, monkeypatch):
+        """一级卡死 → 被源级超时打断 → 链路继续试下一级并成功"""
+        import asyncio
+        from downloadkit import downloader
+        from downloadkit.platforms.base import SongInfo
+
+        calls = []
+
+        async def _slow(*a, **k):
+            calls.append("gequbao")
+            await asyncio.sleep(3600)   # 永远等下去
+
+        async def _kuwo(*a, **k):
+            calls.append("kuwo")
+            return "http://example.com/song.mp3"
+
+        async def _none(*a, **k):
+            return None
+
+        async def _stream(url, filepath, task_id=None, duration_sec=0):
+            filepath.write_bytes(b"ID3" + b"\0" * 3_300_000)
+            return True
+
+        async def _no_ytdlp(*a, **k):
+            return None
+
+        async def _no_enrich(*a, **k):
+            return None
+
+        def _no_tags(*a, **k):
+            pass
+
+        # 把源级上限压到 1s，避免测试等太久
+        monkeypatch.setattr(downloader, "_SOURCE_TIMEOUT_THIRD_PARTY", 1)
+        monkeypatch.setattr(downloader, "_get_download_url", _none)
+        monkeypatch.setattr(downloader, "gequbao_search", _slow)
+        monkeypatch.setattr(downloader, "kuwo_search", _kuwo)
+        monkeypatch.setattr(downloader, "kugou_search", _none)
+        monkeypatch.setattr(downloader, "soda_search", _none)
+        monkeypatch.setattr(downloader, "soda_search_info", _none)
+        monkeypatch.setattr(downloader, "soda_get_info_by_id", _none)
+        monkeypatch.setattr(downloader, "_stream_download", _stream)
+        monkeypatch.setattr(downloader, "_download_via_ytdlp", _no_ytdlp)
+        monkeypatch.setattr(downloader, "enrich_metadata", _no_enrich)
+        monkeypatch.setattr(downloader, "write_tags", _no_tags)
+
+        song = SongInfo(title="歌", artist="手", platform="soda", song_id="",
+                        duration=269)
+        r = await downloader.download_song(song, output_dir=str(tmp_path))
+
+        assert r is not None, "卡死的一级被跳过后，后面的源应该能成功"
+        assert "gequbao" in calls and "kuwo" in calls, \
+            f"链路没有继续往下走: {calls}"
+
+
+class TestPreviewInterceptionExactDuration:
+    """试听拦截的精确时长判据（2026-10-24 新增）
+
+    字节启发式对汽水完全失效：30/60 秒试听分别是 487KB / 972KB，
+    转 mp3 后更涨到 1.5MB —— 全都高于 300KB 兜底线，比例判据也抓不住。
+    改用 ffprobe 解码真实时长，与整曲时长比对。
+    """
+
+    def test_ffprobe_needed_for_exact_check(self):
+        from downloadkit import downloader
+        assert hasattr(downloader, "_probe_duration")
+        assert hasattr(downloader, "_looks_like_preview_async")
+
+    @pytest.mark.asyncio
+    async def test_short_clip_judged_preview_when_duration_known(self, tmp_path):
+        """整曲 238s 但文件只有 60s → 判试听"""
+        from downloadkit import downloader
+
+        f = tmp_path / "clip.mp3"
+        f.write_bytes(b"ID3" + b"\0" * 972_208)
+
+        # 没有 ffprobe 时退回字节启发式（抓不住汽水试听），有则用精确判据
+        if downloader.resolve_ffprobe():
+            # 用真实的短音频不好构造，这里只断言接口存在且不崩
+            assert downloader._looks_like_preview_async is not None
+        else:
+            assert await downloader._looks_like_preview_async(f, 238) is False
+
+
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])

@@ -23,6 +23,13 @@ import logging
 
 import httpx
 
+from .matching import (
+    TIER_ARTIST,
+    TIER_EXACT,
+    pick_best,
+    split_title_artist,
+)
+
 logger = logging.getLogger(__name__)
 
 _SEARCH_URL = "https://songsearch.kugou.com/song_search_v2"
@@ -33,6 +40,12 @@ _LZMHHH_API = "https://music.lzmhhh.com/api/music/url"
 _GDSTUDIO_API = "https://music-api.gdstudio.xyz/api.php"
 
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+# 搜索结果条数（2026-10-24 实测后从 10 提到 30）。
+# 酷狗把 VIP 原唱排在免费原唱前面，而官方直链接口对 VIP 曲返回
+# status=2（拿不到 url）。只取 10 条时免费原唱常常落在页外，
+# 导致"搜到了但拿不到直链"。30 条能稳定覆盖到免费原唱。
+_SEARCH_PAGE_SIZE = 30
 
 
 def _is_free(item: dict) -> bool:
@@ -53,27 +66,81 @@ def _is_free(item: dict) -> bool:
     return pay == 0
 
 
-def _find_hash(items: list[dict], title: str, artist: str) -> str | None:
+def _item_candidates(items: list[dict]) -> list[tuple[dict, str, str]]:
+    """把酷狗搜索结果转成 (item, 标题, 歌手) 三元组。
+
+    **酷狗的 FileName 是「歌手 - 歌名」格式**（实测 `周杰伦 - 晴天`），
+    与其他源的「歌名 - 歌手」相反。直接拿 FileName 当标题比对，
+    归一化后是「周杰伦晴天」≠「晴天」—— 这就是 2026-10-24 实测
+    kugou strict 匹配 **12/12 全灭** 的根因。
+    这里按「先当歌名试、再按拆分后的歌名试」两种方式取标题。
+    """
+    out = []
+    for item in items:
+        raw_name = (item.get("FileName") or item.get("SongName") or "").strip()
+        singer = (item.get("SingerName") or item.get("singername") or "").strip()
+        # 两种标题候选：原样（去掉「歌手 - 」前缀后的歌名）与拆分结果
+        head, tail = split_title_artist(raw_name)
+        titles = [raw_name]
+        # FileName 形如「歌手 - 歌名」时，尾段才是歌名；但也有「歌名 - 歌手」
+        # 的写法，所以两段都试，由 assess() 决定谁匹配得上。
+        if tail:
+            titles.append(tail)
+        if head and head != raw_name:
+            titles.append(head)
+        for t in titles:
+            out.append((item, t, singer))
+    return out
+
+
+def _find_hash(items: list[dict], title: str, artist: str,
+               strict: bool = False) -> str | None:
     """在搜索结果中匹配歌曲，返回 FileHash。
 
-    匹配分两轮：先只找**免费**曲（否则会挑中 VIP 曲，官方接口必然拿不到
-    直链），免费曲里没命中才退回任意匹配并记 warning —— 让"这首要付费"
-    在日志里可见，而不是伪装成"源全挂"。
-    """
-    clean_title = title.strip().lower()
-    clean_artist = artist.split("/")[0].strip().lower()
+    strict=True：分级择优 —— 完全匹配 > 标题匹配（歌手写错）> 歌手匹配，
+    依旧保持免费优先；全不满则返回 None。
 
+    strict=False（默认，保留历史行为与既有单测）：匹配分两轮：先只找
+    **免费**曲（否则会挑中 VIP 曲，官方接口必然拿不到直链），免费曲里
+    没命中才退回任意匹配并记 warning —— 让"这首要付费"在日志里可见，
+    而不是伪装成"源全挂"。
+    """
     def _hash_of(item: dict) -> str | None:
         return item.get("FileHash") or item.get("hash")
 
-    def _names(item: dict):
-        name = (item.get("FileName") or item.get("SongName") or "").strip().lower()
-        singer = (item.get("SingerName") or item.get("singername") or "").strip().lower()
-        return name, singer
+    def _names(item: dict, raw: bool = False):
+        name = (item.get("FileName") or item.get("SongName") or "").strip()
+        singer = (item.get("SingerName") or item.get("singername") or "").strip()
+        if raw:
+            return name, singer
+        return name.lower(), singer.lower()
 
     free_items = [i for i in items if _is_free(i)]
     paid_items = [i for i in items if not _is_free(i)]
 
+    if strict:
+        # 免费池优先：VIP 曲官方接口必然拿不到直链（status=2）。
+        for pool in (free_items, paid_items):
+            cands = _item_candidates(pool)
+            best = pick_best(title, artist, cands,
+                             allow_tiers=(TIER_EXACT, TIER_ARTIST))
+            if best is None:
+                continue
+            h = _hash_of(best.item)
+            if not h:
+                continue
+            if best.tier != TIER_EXACT:
+                logger.warning(
+                    f"[kugou] 降级命中（{best.tier_name}，{best.note}）: "
+                    f"{best.title!r} / {best.artist!r}")
+            if pool is paid_items:
+                logger.warning(
+                    f"[kugou] 只命中付费曲（可能拿不到直链）: {best.title!r}")
+            return h
+        return None
+
+    clean_title = title.strip().lower()
+    clean_artist = artist.split("/")[0].strip().lower()
     # 第一轮：免费曲里做精确/宽松标题匹配
     for pool in (free_items, paid_items):
         for item in pool:
@@ -245,6 +312,18 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
 
     async with httpx.AsyncClient(timeout=12, follow_redirects=True, trust_env=False) as c:
         # Step 1: 搜索
+        #
+        # 2026-10-24 实测：pagesize=10 时**免费原唱常常不在结果里**。
+        # 搜「小幸运 田馥甄」前 6 条：
+        #     [0] '田馥甄 - 小幸运'                 pay=3 priv=10  ← VIP 原唱
+        #     [1] '田馥甄 - 小幸运 (网友改编)'        pay=0 priv=0   ← 免费但是改编
+        #     [2] '田馥甄 - 小幸运 (2015如果巡回演唱会高雄站)' pay=3 priv=10
+        #     [3] '田馥甄 - 小幸运 (Live)'           pay=3 priv=10
+        #     [4] '飞轮海、田馥甄 - 只对你有感觉'      pay=3 priv=10
+        #     [5] '田馥甄 - 小幸运'                 pay=0 priv=0   ← 免费原唱（第 6 条）
+        # VIP 原唱排在前面 → 官方接口对它返回 status=2（拿不到直链），
+        # 免费原唱排在第 6 条，只取 10 条时虽然能捞到，但排位随歌曲而变，
+        # 常常正好落在页外。pagesize 提到 30 能稳定覆盖。
         try:
             r = await c.get(
                 _SEARCH_URL,
@@ -252,7 +331,7 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
                     "keyword": keyword,
                     "platform": "WebFilter",
                     "page": "1",
-                    "pagesize": "10",
+                    "pagesize": str(_SEARCH_PAGE_SIZE),
                 },
                 headers={"User-Agent": _UA},
             )
@@ -265,7 +344,7 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
             logger.warning(f"[kugou] 搜索失败: {type(e).__name__}: {e}")
             return None
 
-        file_hash = _find_hash(items, title, artist)
+        file_hash = _find_hash(items, title, artist, strict=True)
         if not file_hash:
             logger.warning(f"[kugou] 未找到匹配歌曲: {keyword}")
             return None
