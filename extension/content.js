@@ -185,41 +185,35 @@
 
   /** 弹层里判断作品类型：视频 vs 图文（尽力而为，服务端下载时会再校正）。
    *  只看弹层容器内部，避免背景首页卡片的 video/img 干扰。
-   *  实测判据（2026-12-03 两轮 DOM 取证）：
-   *   - 视频弹层：容器内首个 video 是当前作品的真实视频流（blob:/http，非音乐）；
-   *     大图（非头像 douyinpic/byteimg，>200px）只有 0~2 张（推荐卡缩略图）。
-   *   - 图文弹层：容器内首个 video 是 BGM 音轨（ies-music/.mp3 src），
-   *     大图数量显著更多（5+ 张，图片轮播）。
+   *  实测判据（2026-12-03 两轮 DOM 取证 + 弹层真下载回归）：
+   *   - 视频弹层：容器内首个 video 是真实视频流（blob:/http 非音乐），
+   *     src 在弹层打开的瞬间就是 blob:，不依赖 readyState。
+   *   - 图文弹层：容器内首个 video 是 BGM 音轨（ies-music/.mp3 src）。
+   *   - 大图（非头像 douyinpic/byteimg >200px）只作无视频时的兜底：
+   *     视频弹层容器也有 2 张推荐卡缩略图，必须 >=2 才敢判 note。
+   *   拿不准时返回 null，由 refreshModalMeta 下轮补判，绝不武断。
    */
   function detectModalKind() {
     const box = document.querySelector('[data-e2e="modal-video-container"]');
-    const scope = box || document;
+    if (!box) return null; // 容器还没渲染，等
 
-    // 容器内第一个 video 的 src（弹层当前作品优先）
-    const first = scope.querySelector("video");
-    const firstSrc = first ? (first.currentSrc || first.src || "") : "";
-    const firstIsBgm = /ies-music|\.mp3|music/i.test(firstSrc);
+    const first = box.querySelector("video");
+    if (first) {
+      const src = first.currentSrc || first.src || "";
+      if (/ies-music|\.mp3|\/music/i.test(src)) return "note"; // BGM 音轨 → 图文
+      if (src) return "video"; // blob:/真实视频流 → 视频
+    }
 
-    // 非头像大面积图片数（图文轮播强信号）
+    // 无 video 或 src 还没挂：图片轮播信号
     let bigImgs = 0;
-    scope.querySelectorAll('img[src*="douyinpic"], img[src*="byteimg"]').forEach((img) => {
+    box.querySelectorAll('img[src*="douyinpic"], img[src*="byteimg"]').forEach((img) => {
       const src = img.getAttribute("src") || "";
       if (/avatar/.test(src)) return;
       const r = img.getBoundingClientRect();
       if (r.width > 200 && r.height > 200) bigImgs++;
     });
-
-    // 图文：首 video 是 BGM 且有多张大图
-    if (firstIsBgm && bigImgs >= 2) return "note";
-    // 有真实视频流优先判视频
-    const vids = [...scope.querySelectorAll("video")].filter((v) => {
-      const src = (v.currentSrc || v.src || "");
-      return src && !/ies-music|\.mp3|music/i.test(src);
-    });
-    if (vids.some((v) => v.readyState >= 2 && (v.duration || 0) > 0)) return "video";
-    // 没视频流但有大图 → 图文
-    if (bigImgs > 0) return "note";
-    return "video";
+    if (bigImgs >= 2) return "note";
+    return null; // 拿不准，下轮 refreshModalMeta 再判
   }
 
   /** 从 DOM 提取当前作品标题（弹层/作品页兜底 document.title 为空时用）。
@@ -275,7 +269,9 @@
       };
     } else {
       const m = parseModalWork();
-      const kind = detectModalKind();
+      // detectModalKind 拿不准时返回 null：先按 video 占位建预览，
+      // refreshModalMeta 拿到确定 kind 后会修正 kind/URL。
+      const kind = detectModalKind() || "video";
       target = {
         awemeId: m.id,
         kind,
@@ -300,20 +296,19 @@
     if (!m || !lastPreview || lastPreview.awemeId !== m.id) return;
     const kind = detectModalKind();
     const title = extractWorkDomTitle();
-    const needUrlFix =
-      lastPreview.kind !== kind &&
-      lastPreview.url !== `https://www.douyin.com/${kind === "note" ? "note" : "video"}/${m.id}`;
-    if (kind === lastPreview.kind && (!title || title === lastPreview.title)) return;
-    const target = {
-      ...lastPreview,
-      kind,
-      title: title || lastPreview.title,
-      ts: Date.now(),
-    };
-    if (needUrlFix) {
-      target.url = `https://www.douyin.com/${kind === "note" ? "note" : "video"}/${m.id}`;
+    const changed = {};
+
+    // 只有拿到确定 kind 才覆盖（null = 拿不准，下轮再试）
+    if (kind && kind !== lastPreview.kind) {
+      changed.kind = kind;
+      const wantUrl = `https://www.douyin.com/${kind === "note" ? "note" : "video"}/${m.id}`;
+      if (lastPreview.url !== wantUrl) changed.url = wantUrl;
     }
-    lastPreview = target;
+    // 标题非空且和当前不同才覆盖
+    if (title && title !== lastPreview.title) changed.title = title;
+    if (Object.keys(changed).length === 0) return;
+
+    lastPreview = { ...lastPreview, ...changed, ts: Date.now() };
     broadcastState("modal-meta");
   }
 
