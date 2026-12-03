@@ -349,6 +349,12 @@ build/                             # 打包、安装、真实环境验收
 - 单作品页：识别为 `work`，停留自动预览的 `awemeId` 与作品 ID 一致；
 - 全部经 SW `getStateForTab` 取得（popup 渲染数据源），四步全绿。
 
+**R2-5b 修复轮实机验证（2026-12-03 第三轮，用户实测报 3 问题后）**：`scripts/probe/fix_verify.py` 实机加载扩展后五项全绿：
+- **修复首页精选卡片 hover 识别**（用户「光标在哪就识别到哪个」失效的根因）：`https://www.douyin.com/` 实际落到 `/jingxuan`，首页作品卡片是 **div + href 属性 + `data-aweme-id`** 形态（非 `<a>`），旧 `parseWorkFromElement` 只认 `closest("a[href]")` 所以永远 null。修复：新增 `[data-aweme-id]` 形态解析 + div href 兜底，标题优先取 `img[alt]`（首页卡片标题完整可读）。实测 hover 首页第一卡 → `preview={awemeId,kind:video,title:完整标题}` ✅；
+- **修复 popup 作者名不显示**（用户「进入主页不能识别创作者名字」根因）：content `getState` 响应漏 `creator` 字段 → background `getStateForTab` 优先取 fresh 把带 creator 的定时广播缓存覆盖掉，popup 永远显示「未知作者」。修复：getState 响应补 `creator={secUid,...extractCreatorInfo()}`，getStateForTab 合并 fresh+缓存。实测昵称「阿延」+ secUid 正确 ✅；
+- **修复下载按钮无反馈**（用户「点击下载没反应」）：原按钮缺状态时静默 return。修复：无预览时提示「还没有预览到作品，请先把鼠标移到某个作品卡片上」，非作者页时提示「未识别到作者主页…」，不静默；popup 增加 `tabStateChanged` 监听，悬停/切页时实时刷新预览区。
+- 回归：作者页卡片 hover ✅、单作品下载（首页 hover 到的作品 URL 直接提交）→ `done` ✅；服务发现 ✅。
+
 ### R2-2 菜单单作品下载
 
 - [x] 点击“下载这个作品”后，通过桥接调用统一下载服务。**已完成（2026-12-03，桥接前的直连过渡版）**：`popup.js` 经 background `submitDownload` 调 `POST /api/agent/download`（`input=作品标准链接`），轮询 `GET /api/agent/tasks/{id}`。
