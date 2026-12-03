@@ -191,6 +191,37 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
+  // ── 待下载清单 ──
+  if (msg.type === "queueAdd") {
+    queueAdd(msg.item)
+      .then((rec) => sendResponse({ ok: true, item: rec }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "queueRemove") {
+    queueRemove(msg.awemeId)
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "queueClear") {
+    queueClear()
+      .then((q) => sendResponse({ ok: true, queue: q }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "queueList") {
+    queueList()
+      .then((items) => sendResponse({ ok: true, items }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "queueDownloadAll") {
+    queueDownloadAll()
+      .then((submitted) => sendResponse({ ok: true, submitted }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
 });
 
 // ── 任务登记与后台轮询（关掉弹窗也能接着下 + 完成系统通知） ────────
@@ -270,6 +301,94 @@ async function retryTask(taskId) {
   return d;
 }
 
+// ── 待下载清单（queue）：预览加入 → 攒批 → 全下 ─────────────────────
+
+const QUEUE_KEY = "dlkQueue";
+
+async function loadQueue() {
+  try {
+    const raw = await chrome.storage.local.get(QUEUE_KEY);
+    return raw[QUEUE_KEY] || {};
+  } catch (_) { return {}; }
+}
+
+async function saveQueue(queue) {
+  try { await chrome.storage.local.set({ [QUEUE_KEY]: queue }); } catch (_) {}
+}
+
+/** 加入清单，按作品 id 去重（同 id 更新为最新预览，不重复加）。 */
+async function queueAdd(item) {
+  if (!item || !item.awemeId) throw new Error("缺少作品 id");
+  const queue = await loadQueue();
+  const rec = {
+    awemeId: item.awemeId,
+    url: item.url || "",
+    kind: item.kind || "",
+    title: item.title || "",
+    authorSecUid: item.authorSecUid || "",
+    addedAt: Date.now(),
+  };
+  queue[item.awemeId] = rec; // 同 id 覆盖，天然去重
+  // 只保留最近 50 个
+  const keys = Object.keys(queue);
+  if (keys.length > 50) {
+    keys.sort((a, b) => (queue[a].addedAt || 0) - (queue[b].addedAt || 0));
+    for (const old of keys.slice(0, keys.length - 50)) delete queue[old];
+  }
+  await saveQueue(queue);
+  return rec;
+}
+
+/** 从清单移除一个作品 */
+async function queueRemove(awemeId) {
+  const queue = await loadQueue();
+  delete queue[awemeId];
+  await saveQueue(queue);
+  return queue;
+}
+
+/** 清空清单 */
+async function queueClear() {
+  await saveQueue({});
+  return {};
+}
+
+/** 清单列表（按加入时间倒序） */
+async function queueList() {
+  const queue = await loadQueue();
+  return Object.values(queue)
+    .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+}
+
+/** 全部下载：对清单里还没在下的逐个提交，返回本次提交的任务 id 列表。
+ *  已提交过（任务表存在相同 input 且非终态）的自动跳过，避免重复下。 */
+async function queueDownloadAll() {
+  const queue = await loadQueue();
+  const tasks = await loadTasks();
+  const items = Object.values(queue).sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
+  const submitted = [];
+  for (const it of items) {
+    if (!it.url) continue;
+    // 查任务表是否已有同 input 的任务在跑/已完成
+    const same = Object.values(tasks).find(
+      (t) => t.input === it.url && ["queued", "running"].includes(t.status));
+    if (same) continue;
+    try {
+      const d = await submitDownload(it.url, { skip_existing: true });
+      await registerTask(d.task_id, {
+        input: it.url,
+        kind: d.kind || it.kind,
+        label: it.title || "下载任务",
+      });
+      submitted.push({ taskId: d.task_id, awemeId: it.awemeId, input: it.url });
+    } catch (e) {
+      // 单个失败不阻塞整批；记到返回里由 popup 展示
+      submitted.push({ awemeId: it.awemeId, input: it.url, error: String(e) });
+    }
+  }
+  return submitted;
+}
+
 function ensurePollAlarm() {
   try {
     chrome.alarms.get("dlk-poll", (a) => {
@@ -333,4 +452,5 @@ ensurePollAlarm();
 globalThis.__dlk = {
   findService, submitDownload, queryTask, cancelTask, getStateForTab,
   registerTask, listTasks, pollTasks,
+  queueAdd, queueRemove, queueClear, queueList, queueDownloadAll,
 };

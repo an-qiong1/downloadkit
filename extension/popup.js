@@ -10,6 +10,8 @@ const taskList = $("taskList");
 
 let currentTaskId = null;   // 正在轮询的任务
 let pollTimer = null;
+let queueItems = [];        // 待下载清单（内存态，随消息同步）
+let lastState = null;       // 最近一次渲染的页面状态
 
 // ── 初始化 ────────────────────────────────────────────────────────
 
@@ -27,6 +29,8 @@ async function init() {
   renderState(resp.state);
   // 最近下载（重开弹窗也能看到进行中/失败任务）
   loadTasksAndRender();
+  // 待下载清单
+  loadQueueAndRender();
 }
 
 async function refreshServiceStatus() {
@@ -45,6 +49,7 @@ async function refreshServiceStatus() {
 // ── 渲染 ──────────────────────────────────────────────────────────
 
 function renderState(state) {
+  lastState = state || null;
   const page = (state && state.page) || null;
   const preview = (state && state.preview) || null;
   const creator = (state && state.creator) || null;
@@ -76,8 +81,21 @@ function renderState(state) {
     $("btnDownload").disabled = false;
     $("workResult").textContent = "";
     $("workProgress").style.display = "none";
+    // 加入按钮：已在清单 → 置灰显示「已在清单」
+    const inQueue = queueItems.some((q) => q.awemeId === preview.awemeId);
+    $("btnAddQueue").textContent = inQueue ? "已在清单 ✓" : "加入待下载";
+    $("btnAddQueue").disabled = inQueue;
   } else {
     secP.style.display = "none";
+  }
+
+  // 待下载清单区域（放在空态判断之前，防止被空态盖掉）
+  const secQ = $("secQueue");
+  if (queueItems.length) {
+    secQ.style.display = "";
+    renderQueueList();
+  } else {
+    secQ.style.display = "none";
   }
 
   // 都空 → 空态
@@ -93,6 +111,58 @@ function showEmpty(text) {
   $("secPreview").style.display = "none";
   $("secNone").style.display = "";
   $("noneText").textContent = text;
+}
+
+// ── 待下载清单区（购物车） ────────────────────────────────────────
+
+async function loadQueueAndRender() {
+  const resp = await chrome.runtime.sendMessage({ type: "queueList" });
+  if (!resp || !resp.ok) return;
+  queueItems = resp.items || [];
+  renderQueueList();
+  renderQueuePreviewState();
+}
+
+function renderQueuePreviewState() {
+  const st = lastState || null;
+  const pv = st && st.preview;
+  if (pv && pv.awemeId) {
+    const inQueue = queueItems.some((q) => q.awemeId === pv.awemeId);
+    const btn = $("btnAddQueue");
+    btn.textContent = inQueue ? "已在清单 ✓" : "加入待下载";
+    btn.disabled = inQueue;
+  }
+}
+
+function renderQueueList() {
+  $("queueCount").textContent = `${queueItems.length} 个作品`;
+  const list = $("queueList");
+  const secQ = $("secQueue");
+  if (!queueItems.length) {
+    secQ.style.display = "none";
+    list.textContent = "";
+    return;
+  }
+  secQ.style.display = "";
+  list.textContent = "";
+  const kindMap = { video: "视频", note: "图文", live_photo: "实况照片" };
+  for (const it of queueItems) {
+    const item = document.createElement("div");
+    item.className = "qitem";
+    const label = it.title || (it.kind === "note" ? "图文作品" : "视频作品") || "作品";
+    item.innerHTML =
+      `<span class="qt" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` +
+      `<span class="qk">${kindMap[it.kind] || "作品"}</span>` +
+      `<button class="qrm" data-id="${escapeHtml(it.awemeId)}">✕</button>`;
+    item.querySelector(".qrm").addEventListener("click", async (ev) => {
+      const btn = ev.currentTarget;
+      const resp = await chrome.runtime.sendMessage({
+        type: "queueRemove", awemeId: btn.dataset.id,
+      });
+      if (resp && resp.ok) await loadQueueAndRender();
+    });
+    list.appendChild(item);
+  }
 }
 
 // ── 最近下载区（任务登记 + 重试） ────────────────────────────────
@@ -302,6 +372,80 @@ $("btnDownload").addEventListener("click", async () => {
     $("btnDownload").disabled = false;
     showResult($("workResult"), `失败：${e.message}`, "err");
   }
+});
+
+// ── 待下载清单事件 ────────────────────────────────────────────────
+
+$("btnAddQueue").addEventListener("click", async () => {
+  const st = await getActiveState();
+  const pv = st && st.preview;
+  if (!pv || !pv.awemeId) {
+    showResult($("workResult"), "还没有预览到作品，请先把鼠标移到某个作品卡片上", "err");
+    return;
+  }
+  try {
+    const resp = await chrome.runtime.sendMessage({
+      type: "queueAdd",
+      item: {
+        awemeId: pv.awemeId,
+        url: pv.url || "",
+        kind: pv.kind || "",
+        title: pv.title || "",
+      },
+    });
+    if (!resp || !resp.ok) throw new Error(resp && resp.error || "加入失败");
+    await loadQueueAndRender();
+    $("workResult").textContent = "已加入待下载清单";
+    $("workResult").className = "result ok";
+  } catch (e) {
+    showResult($("workResult"), `失败：${e.message}`, "err");
+  }
+});
+
+$("btnQueueAll").addEventListener("click", async () => {
+  if (!queueItems.length) return;
+  const btn = $("btnQueueAll");
+  btn.disabled = true;
+  $("queueResult").textContent = "";
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: "queueDownloadAll" });
+    if (!resp || !resp.ok) throw new Error(resp && resp.error || "提交失败");
+    const submitted = resp.submitted || [];
+    const okN = submitted.filter((s) => !s.error).length;
+    const errN = submitted.filter((s) => s.error).length;
+    const msg =
+      okN > 0 ? `已提交 ${okN} 个下载` : "没有新的可下载项";
+    if (errN > 0) {
+      showResult($("queueResult"), `${msg}，${errN} 个失败（服务未启动？）`, "err");
+    } else {
+      showResult($("queueResult"), `${msg}，去「最近下载」看进度`, "ok");
+    }
+    loadTasksAndRender();
+    // 全下后自动轮询刷新任务列表，直到这批任务都到终态
+    if (okN > 0) {
+      const tids = new Set(submitted.filter((s) => !s.error).map((s) => s.taskId));
+      let guard = 0;
+      const timer = setInterval(async () => {
+        guard += 1;
+        if (guard > 100) { clearInterval(timer); return; } // ~4分钟上限
+        const tresp = await chrome.runtime.sendMessage({ type: "getTasks" });
+        const tasks = tresp && tresp.ok ? (tresp.tasks || []) : [];
+        const pending = tasks.filter((t) => tids.has(t.taskId) &&
+          ["queued", "running"].includes(t.status));
+        loadTasksAndRender();
+        if (!pending.length) clearInterval(timer);
+      }, 2500);
+    }
+  } catch (e) {
+    showResult($("queueResult"), `失败：${e.message}`, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("btnQueueClear").addEventListener("click", async () => {
+  const resp = await chrome.runtime.sendMessage({ type: "queueClear" });
+  if (resp && resp.ok) await loadQueueAndRender();
 });
 
 init();

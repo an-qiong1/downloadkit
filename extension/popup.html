@@ -101,6 +101,29 @@
   }
   .task-item .mini.ok > span { background: var(--ok); }
   .task-item .mini.err > span { background: var(--err); }
+  /* 待下载清单 */
+  .qbar { display: flex; align-items: center; gap: 8px; }
+  .qbar .qcount { font-size: 11px; color: var(--muted); flex: 1; }
+  .qbar button { flex: 0 0 auto; padding: 6px 12px; font-size: 12px; }
+  .qlist { margin-top: 8px; max-height: 180px; overflow-y: auto; }
+  .qitem {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 8px; border-radius: 6px;
+  }
+  .qitem:hover { background: #f3f4f6; }
+  .qitem .qt {
+    flex: 1; font-size: 12px; font-weight: 500;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .qitem .qk {
+    flex: 0 0 auto; font-size: 10px; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+  }
+  .qitem .qrm {
+    flex: 0 0 auto; border: none; background: transparent;
+    color: var(--err); font-size: 12px; padding: 2px 4px; cursor: pointer;
+  }
+  .qitem .qrm:hover { text-decoration: underline; }
   footer { padding: 8px 14px; font-size: 11px; color: var(--muted); }
   .link { color: var(--accent); cursor: pointer; }
 </style>
@@ -126,16 +149,28 @@
 </section>
 
 <section id="secPreview" style="display:none;">
-  <div class="sec-title">最近预览</div>
+  <div class="sec-title">当前预览</div>
   <div class="item">
     <div class="t" id="previewTitle">…</div>
     <div class="s" id="previewMeta"></div>
     <div class="row">
+      <button id="btnAddQueue" class="ghost">加入待下载</button>
       <button id="btnDownload">下载这个作品</button>
     </div>
     <div class="progress" id="workProgress" style="display:none;"></div>
     <div class="result" id="workResult"></div>
   </div>
+</section>
+
+<section id="secQueue" style="display:none;">
+  <div class="sec-title">待下载清单</div>
+  <div class="qbar">
+    <span class="qcount" id="queueCount">0 个作品</span>
+    <button id="btnQueueClear" class="ghost">清空</button>
+    <button id="btnQueueAll">全部下载</button>
+  </div>
+  <div class="qlist" id="queueList"></div>
+  <div class="result" id="queueResult"></div>
 </section>
 
 <section id="secNone">
