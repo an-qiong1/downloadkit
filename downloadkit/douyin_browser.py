@@ -1319,6 +1319,7 @@ class DouyinBrowser:
 
             # 切换每个 slide，收集图片和视频
             all_img_urls: list[str] = []
+            all_slide_data: list[dict] = []
             motion_pairs: list[dict] = []
             seen_imgs: set[str] = set()
             seen_vids: set[str] = set()
@@ -1353,7 +1354,20 @@ class DouyinBrowser:
                         el.scrollIntoView({block: 'center', inline: 'center'});
                     }
                 }""", i)
-                await page.wait_for_timeout(800)
+                # MOTIONFIX20261128 点击激活当前 slide，触发抖音挂 currentSrc。
+                # 实况 slide 必须先切过去并点击一下，video 元素才会被赋予真
+                # 视频流地址；headless 下只 slideTo/scrollIntoView 不够。
+                await page.evaluate(r"""(idx) => {
+                    const slides = document.querySelectorAll(
+                        '.dySwiperSlide:not(.swiper-slide-clone), .swiper-slide:not(.swiper-slide-clone)'
+                    );
+                    const el = slides[idx];
+                    if (!el) return;
+                    try { el.click(); } catch (e) {}
+                    const v = el.querySelector('video');
+                    if (v) { try { v.load(); } catch (e) {} }
+                }""", i)
+                await page.wait_for_timeout(500)
 
                 slide_data = await page.evaluate(r"""(idx) => {
                     const slides = document.querySelectorAll(
@@ -1376,19 +1390,22 @@ class DouyinBrowser:
                         }
                     }
 
-                    // 取视频（实况照片的 video 元素）
+                    // MOTIONFIX20261128 取视频（实况照片的 video 元素）
+                    // 抖音只给「已激活过」的 slide 挂 currentSrc，headless 下
+                    // 未激活的 slide 拿不到视频流 —— 这是之前实况全漏的根因。
+                    // 这里同时读 src / currentSrc / source.src，并优先认
+                    // 含 /video/tos/ 的真视频地址（排除封面占位/音频）。
                     let bestVid = null;
                     for (const v of slide.querySelectorAll('video')) {
-                        const src = v.src || v.currentSrc || '';
+                        const src = v.currentSrc || v.src || '';
                         if (src && !src.includes('.mp3') && !src.includes('about:blank')) {
                             bestVid = src;
-                            break;
+                            if (src.includes('/video/tos/')) break;
                         }
                     }
-                    // 也检查 source 子元素
                     if (!bestVid) {
                         for (const v of slide.querySelectorAll('video source')) {
-                            const src = v.src || '';
+                            const src = v.getAttribute('src') || v.src || '';
                             if (src && !src.includes('.mp3')) { bestVid = src; break; }
                         }
                     }
@@ -1396,6 +1413,7 @@ class DouyinBrowser:
                     return { img: bestImg, vid: bestVid };
                 }""", i)
 
+                all_slide_data.append(slide_data)
                 if not slide_data:
                     continue
                 img_url = slide_data.get("img") or ""
@@ -1408,6 +1426,63 @@ class DouyinBrowser:
                 if vid_url and vid_url not in seen_vids and img_url:
                     seen_vids.add(vid_url)
                     motion_pairs.append({"img": img_url, "video": vid_url})
+
+            # MOTIONFIX20261128 对每个有图无视频的 slide 再做 2 轮「切过去+
+            # 点击+等 currentSrc」重试，实况视频流签名 5~15s 过期，多轮重试
+            # 才能把 headless 下没激活到的实况补齐。
+            missing = [i for i, sd in enumerate(all_slide_data)
+                       if sd and sd.get('img') and not sd.get('vid')]
+            for retry in range(2):
+                if not missing:
+                    break
+                logger.info(f"[ResolveNote][MOTIONFIX] 第 {retry+1} 轮补齐，缺视频 slide 数={len(missing)}")
+                still_missing = []
+                for i in missing:
+                    await page.evaluate(r"""(idx) => {
+                        const swiperEl = document.querySelector('.swiper, [class*="swiper-container"]');
+                        if (swiperEl && swiperEl.swiper) {
+                            const all = Array.from(swiperEl.swiper.slides);
+                            const real = all.filter(s => !s.classList.contains('swiper-slide-clone'));
+                            const target = real[idx];
+                            if (target) {
+                                const abs = all.indexOf(target);
+                                swiperEl.swiper.slideTo(abs >= 0 ? abs : idx);
+                            }
+                        }
+                        const slides = document.querySelectorAll(
+                            '.dySwiperSlide:not(.swiper-slide-clone), .swiper-slide:not(.swiper-slide-clone)'
+                        );
+                        const el = slides[idx];
+                        if (el) {
+                            try { el.click(); } catch (e) {}
+                            const v = el.querySelector('video');
+                            if (v) { try { v.load(); } catch (e) {} }
+                        }
+                    }""", i)
+                    await page.wait_for_timeout(900)
+                    sd = await page.evaluate(r"""(idx) => {
+                        const slides = document.querySelectorAll(
+                            '.dySwiperSlide:not(.swiper-slide-clone), .swiper-slide:not(.swiper-slide-clone)'
+                        );
+                        const slide = slides[idx];
+                        if (!slide) return null;
+                        let vid = null;
+                        for (const v of slide.querySelectorAll('video')) {
+                            const src = v.currentSrc || v.src || '';
+                            if (src && src.includes('/video/tos/')) { vid = src; break; }
+                        }
+                        return { vid };
+                    }""", i)
+                    if sd and sd.get('vid'):
+                        img_url = all_slide_data[i].get('img')
+                        if img_url and sd['vid'] not in seen_vids:
+                            seen_vids.add(sd['vid'])
+                            motion_pairs.append({"img": img_url, "video": sd['vid']})
+                            all_slide_data[i]['vid'] = sd['vid']
+                    else:
+                        still_missing.append(i)
+                missing = still_missing
+            logger.info(f"[ResolveNote][MOTIONFIX] 最终 {len(all_img_urls)} 图, {len(motion_pairs)} 对实况")
 
             result = {
                 "aweme_id": aweme_id,

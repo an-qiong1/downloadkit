@@ -2595,7 +2595,29 @@ async def download_content(
                 except Exception as e:
                     logger.info(f"[Download] [{pair_label}] 合并失败: {e}，保留原始文件")
                     downloaded.extend([img_path, vid_path])
-        
+
+            # MOTIONFIX20261128_IMAGES 实况作品除 motion 配对外，把全部
+            # 静态图（含实况封面帧）也下到 images 目录——否则混合作品里
+            # 的普通图会被整批漏掉。
+            images_dir = _resolve_out_dir('images', output_dir)
+            base_all = build_download_base(content)
+            for idx, img in enumerate(content.images):
+                from .utils import check_download_status
+                check_download_status(task_id)
+                filepath = images_dir / f"{base_all}_{idx+1}.{img.file_ext}"
+                if rename_strategy != "overwrite":
+                    existing = _existing_target([
+                        filepath,
+                        images_dir / f"douyin_{content.item_id}_{idx+1}.{img.file_ext}",
+                    ])
+                    if existing:
+                        downloaded.append(existing)
+                        continue
+                logger.info(f"[Download][MOTIONFIX] 静态图 {idx+1}/{len(content.images)}: {filepath.name}")
+                await download_file(client, img.url, filepath, task_id, rename_strategy=rename_strategy)
+                filepath = _align_ext(filepath)
+                downloaded.append(filepath)
+
         else:
             # 普通图文下载
             images_dir = _resolve_out_dir('images', output_dir)

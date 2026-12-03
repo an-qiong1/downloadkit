@@ -165,8 +165,15 @@ def test_four_naming_sites_use_builder():
                    'filepath = video_dir / f"douyin_',
                    'img_path = animated_dir / f"douyin_'):
         assert marker not in src, f"残留旧命名拼接: {marker}"
-    assert src.count("douyin_{content.item_id}") == 5, \
-        "应只剩 5 处：build_download_base 回落 1 处 + 4 处去重候选（视频/图文/实况/浏览器视频）"
+    # 2026-12-03：由 5 改为 6。11-28 新增 MOTIONFIX20261128_IMAGES 分支 ——
+    # 实况作品除 motion 配对外，还要把全部静态图下到 images 目录，
+    # 于是多出一个 _existing_target 去重候选（douyin.py 的 MOTIONFIX 段
+    # 与普通图文段各一处）。6 处构成：
+    #   build_download_base 回落 1 + 浏览器视频 1 + 旧接口视频 1 +
+    #   实况 motion 1 + MOTIONFIX 静态图 1 + 普通图文 1
+    # 仍全是「新命名兜底旧文件」的合法候选，不是残留的旧命名拼接。
+    assert src.count("douyin_{content.item_id}") == 6, \
+        "应只剩 6 处：build_download_base 回落 1 处 + 5 处去重候选（视频/图文/实况/浏览器视频/MOTIONFIX 静态图）"
 
 
 def test_browser_meta_extracts_publish_time():
