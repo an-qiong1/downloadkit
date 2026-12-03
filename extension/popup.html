@@ -119,6 +119,14 @@
     flex: 0 0 auto; font-size: 10px; color: var(--muted);
     border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
   }
+  /* 清单项下载状态：未下载/下载中/已下过 */
+  .qitem .qs {
+    flex: 0 0 auto; font-size: 10px; padding: 1px 5px; border-radius: 4px;
+    color: var(--muted); border: 1px solid var(--line);
+  }
+  .qitem .qs.running { color: #b45309; border-color: #fcd34d; background: #fffbeb; }
+  .qitem .qs.done { color: var(--ok); border-color: var(--ok); }
+  .qitem .qs.failed { color: var(--err); border-color: var(--err); }
   .qitem .qrm {
     flex: 0 0 auto; border: none; background: transparent;
     color: var(--err); font-size: 12px; padding: 2px 4px; cursor: pointer;

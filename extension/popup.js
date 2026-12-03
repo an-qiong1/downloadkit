@@ -12,6 +12,7 @@ let currentTaskId = null;   // 正在轮询的任务
 let pollTimer = null;
 let queueItems = [];        // 待下载清单（内存态，随消息同步）
 let lastState = null;       // 最近一次渲染的页面状态
+let taskRows = [];          // 最近下载任务（用来给清单项标下载状态）
 
 // ── 初始化 ────────────────────────────────────────────────────────
 
@@ -27,10 +28,15 @@ async function init() {
     return;
   }
   renderState(resp.state);
-  // 最近下载（重开弹窗也能看到进行中/失败任务）
-  loadTasksAndRender();
-  // 待下载清单
+  // 先读最近下载任务表（清单项状态要靠它判断），再渲染清单
+  await loadTaskRows();
   loadQueueAndRender();
+}
+
+/** 只拉取任务表到 taskRows，不渲染任务区（供清单状态判断用）。 */
+async function loadTaskRows() {
+  const resp = await chrome.runtime.sendMessage({ type: "getTasks" });
+  if (resp && resp.ok) taskRows = resp.tasks || [];
 }
 
 async function refreshServiceStatus() {
@@ -146,12 +152,16 @@ function renderQueueList() {
   secQ.style.display = "";
   list.textContent = "";
   const kindMap = { video: "视频", note: "图文", live_photo: "实况照片" };
+  let pending = 0;
   for (const it of queueItems) {
     const item = document.createElement("div");
     item.className = "qitem";
     const label = it.title || (it.kind === "note" ? "图文作品" : "视频作品") || "作品";
+    const st = queueItemStatus(it);
+    if (st.key === "none" || st.key === "failed") pending += 1;
     item.innerHTML =
       `<span class="qt" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` +
+      `<span class="qs ${st.key}">${escapeHtml(st.label)}</span>` +
       `<span class="qk">${kindMap[it.kind] || "作品"}</span>` +
       `<button class="qrm" data-id="${escapeHtml(it.awemeId)}">✕</button>`;
     item.querySelector(".qrm").addEventListener("click", async (ev) => {
@@ -162,6 +172,15 @@ function renderQueueList() {
       if (resp && resp.ok) await loadQueueAndRender();
     });
     list.appendChild(item);
+  }
+  // 全部下载按钮：显示还有几个待下，全下过则禁用
+  const allBtn = $("btnQueueAll");
+  if (pending > 0) {
+    allBtn.textContent = `全部下载 (${pending})`;
+    allBtn.disabled = false;
+  } else {
+    allBtn.textContent = "都下过了";
+    allBtn.disabled = true;
   }
 }
 
@@ -215,7 +234,28 @@ function escapeHtml(s) {
 
 async function loadTasksAndRender() {
   const resp = await chrome.runtime.sendMessage({ type: "getTasks" });
-  if (resp && resp.ok) renderTaskList(resp.tasks || []);
+  if (resp && resp.ok) {
+    taskRows = resp.tasks || [];
+    renderTaskList(taskRows);
+    // 任务表变了，清单项状态也要跟着刷新
+    if (queueItems.length) renderQueueList();
+  }
+}
+
+/** 按 URL 在任务表里查某项的最新状态：done/running/failed/未下载 */
+function queueItemStatus(it) {
+  const matches = taskRows.filter((t) => t.input === it.url);
+  if (!matches.length) return { key: "none", label: "未下载" };
+  // 任一在跑 → 下载中；否则取最新一条的终态
+  if (matches.some((t) => ["queued", "running"].includes(t.status))) {
+    return { key: "running", label: "下载中" };
+  }
+  const latest = matches.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+  if (latest.status === "done") return { key: "done", label: "已下过 ✓" };
+  if (["failed", "cancelled", "error"].includes(latest.status)) {
+    return { key: "failed", label: "下载失败" };
+  }
+  return { key: "none", label: "未下载" };
 }
 
 // ── 任务提交与轮询 ────────────────────────────────────────────────
