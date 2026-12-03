@@ -42,6 +42,7 @@ FIRST_SCREEN = [
     "setting-autostart",         # 开机自动启动
     "dy-login-btn",              # 抖音扫码登录
     "bili-login-btn",            # B站扫码登录（与抖音同一块，并排两行）
+    "ne-login-btn",              # 网易云扫码登录（同一并排块内）
 ]
 
 
@@ -95,11 +96,11 @@ def test_first_screen_only_has_the_five_essentials():
 
 
 def test_both_logins_share_one_first_screen_block():
-    """抖音与 B站 登录必须并排放在首屏同一块里
+    """抖音 / B站 / 网易云 登录必须并排放在首屏同一块里
 
-    两个都是「扫一次长期有效」的同一类操作，分开放（一个首屏、
-    一个在高级折叠里）会让用户以为 B站 是次要功能、甚至找不到。
-    这里钉住：两者都在 .login-inline 里，且这一块在高级折叠之外。
+    三个都是「登录一次、期效内长期有效」的同一类操作，分开放（一个首屏、
+    一个在高级折叠里）会让用户以为别的平台是次要功能、甚至找不到。
+    这里钉住：三者都在 .login-inline 里，且这一块在高级折叠之外。
     """
     dl = [b for b in _group_blocks() if _title(b) == "下载"][0]
     adv_start = dl.index('class="adv"')
@@ -108,11 +109,12 @@ def test_both_logins_share_one_first_screen_block():
     assert 'class="login-inline"' in before, "平台登录块不在首屏"
     block = before.split('class="login-inline"')[1]
 
-    for _id in ("dy-login-btn", "bili-login-btn"):
+    for _id in ("dy-login-btn", "bili-login-btn", "ne-login-btn"):
         assert f'id="{_id}"' in block, f"#{_id} 不在平台登录块里"
 
-    # 两行都用同一个行容器，标签列宽才会对齐
-    assert block.count('class="login-row"') == 2, "平台登录应是抖音 / B站 两行"
+    # 三行都用同一个行容器，标签列宽才会对齐（网易云 2026-10-24 加入）
+    assert block.count('class="login-row"') == 3, \
+        "平台登录应是抖音 / B站 / 网易云 三行"
 
     # 高级折叠里不能再有 B站登录的副本（id 重复会让浏览器只认第一个）
     after = dl[adv_start:]
@@ -177,6 +179,8 @@ def test_nothing_got_dropped_when_collapsing():
         "setting-proxy-bilibili", "setting-proxy-xiaohongshu",
         "bili-login-btn", "bili-logout-btn", "bili-login-refresh",
         "bili-login-status", "bili-login-box",
+        "ne-login-btn", "ne-logout-btn", "ne-login-refresh",
+        "ne-login-status", "ne-login-box",
         "dy-logout-btn", "dy-login-refresh", "dy-login-status",
         "dir-advanced", "settings-save", "settings-reset",
         "settings-export", "settings-import", "settings-import-file",
