@@ -1,0 +1,21 @@
+{
+  "sw": true,
+  "cardDom": {
+    "links": [],
+    "sampleHtml": "",
+    "pageType": "/jingxuan"
+  },
+  "cardHover": "err: Locator.hover: Timeout 8000ms exceeded.\nCall log:\n  - waiting for locator(\"a[href*='/video/'], a[href*='/note/']\").first",
+  "states": [
+    {
+      "tabId": 568737047,
+      "page": {
+        "type": "other",
+        "url": "https://www.douyin.com/jingxuan"
+      },
+      "creator": null,
+      "preview": null
+    }
+  ],
+  "titleCandidates": {}
+}

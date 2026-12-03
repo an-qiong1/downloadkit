@@ -1,0 +1,58 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "sw",
+      "ok": true,
+      "ext_id": "feekffemklgdkebpdaejeiiobfiliijl"
+    },
+    {
+      "step": "findService",
+      "ok": true,
+      "service": {
+        "url": "http://127.0.0.1:8765",
+        "port": 8765
+      }
+    },
+    {
+      "step": "homeHover",
+      "ok": true,
+      "preview": {
+        "awemeId": "7712737964660477224",
+        "kind": "video",
+        "url": "https://www.douyin.com/video/7712737964660477224",
+        "title": "奶龙落子无悔🛸想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选ap",
+        "authorSecUid": "",
+        "fromPage": "other",
+        "ts": 1796283705954
+      },
+      "url": "https://www.douyin.com/jingxuan"
+    },
+    {
+      "step": "authorDetect",
+      "ok": true,
+      "nickname": "阿延",
+      "secUid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k"
+    },
+    {
+      "step": "authorCardHover",
+      "ok": true,
+      "preview": {
+        "awemeId": "7709345102305678666",
+        "kind": "note",
+        "url": "https://www.douyin.com/note/7709345102305678666",
+        "title": "阿延：#聊聊我的拍照习惯 O.o？",
+        "authorSecUid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k",
+        "fromPage": "creator",
+        "ts": 1796283716146
+      }
+    },
+    {
+      "step": "workDownload",
+      "ok": true,
+      "status": "done",
+      "summary": "",
+      "errors": []
+    }
+  ]
+}

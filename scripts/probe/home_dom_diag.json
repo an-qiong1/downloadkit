@@ -1,0 +1,133 @@
+{
+  "url": "https://www.douyin.com/jingxuan",
+  "path": "/jingxuan",
+  "allLinksSample": [
+    "//www.douyin.com/jingxuan",
+    "https://www.douyin.com/jingxuan?from_nav=1",
+    "https://www.douyin.com/?recommend=1&from_nav=1",
+    "https://www.douyin.com/aisearch?from_nav=1",
+    "https://www.douyin.com/follow?from_nav=1",
+    "https://www.douyin.com/friend?from_nav=1",
+    "https://www.douyin.com/user/self?from_nav=1",
+    "https://live.douyin.com/?from_nav=1",
+    "https://www.douyin.com/vs?from_nav=1",
+    "https://www.douyin.com/series?from_nav=1",
+    "https://www.douyin.com/microgame?from_nav=1",
+    "https://beian.miit.gov.cn/",
+    "https://beian.mps.gov.cn/",
+    "https://zzlz.gsxt.gov.cn/businessCheck/verifKey.do",
+    "https://p-pc-weboff.byteimg.com/tos-cn-i-9r5gewecjs/d1cb34abe8ebb5600b51bac36ce3247f.jpg",
+    "https://www.piyao.org.cn/yybgt/index.htm",
+    "https://www.12377.cn/",
+    "https://www.oceanengine.com/resource/douyin",
+    "https://www.douyin.com/agreements/?id=6773906068725565448",
+    "https://www.douyin.com/agreements/?id=6773901168964798477",
+    "https://www.douyin.com/recovery_account/",
+    "https://www.douyin.com/aboutus/",
+    "https://www.douyin.com/aboutus/",
+    "https://www.douyin.com/friend_links",
+    "https://www.douyin.com/htmlmap/hotauthor_0_1"
+  ],
+  "workLikeHrefs": [
+    {
+      "href": "https://www.douyin.com/agreements/?id=6773906068725565448",
+      "text": "用户服务协议"
+    },
+    {
+      "href": "https://www.douyin.com/agreements/?id=6773901168964798477",
+      "text": "隐私政策"
+    },
+    {
+      "href": "https://www.douyin.com/download/pc/obj/douyin-pc-web/douyin-pc-client/7044145585",
+      "text": "客户端"
+    }
+  ],
+  "e2eTags": [
+    "douyin-navigation",
+    "nav-compliance-summary",
+    "nav-compliance-icp-link",
+    "searchbar-input",
+    "searchbar-button",
+    "something-button",
+    "notice-entry",
+    "im-entry",
+    "user-info-living",
+    "alink-item"
+  ],
+  "videoCount": {
+    "videos": 1,
+    "imgAlts": [
+      "icon",
+      "icon",
+      "奶龙落子无悔🛸想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘",
+      "欢迎收看初三生但不上学的vlog🤓☝️ hello闺蜜们好久不见！有没有想我🫪宝宝们最近一定要注",
+      "复活二圆，威龙单三绝密航天，思路打法教学 四头五甲单枪半改m14，十一杀清图航天得吃1200w！ #",
+      "《偏执星星》01-03 ：1-2看过的宝子可以拉到7:13s#原创动漫#原创动画#二次元#ai动漫",
+      "在洗浴中心吃一整天自助餐 150元在洗浴中心不洗浴而是吃他们一整天的自助，能吃回本吗。#自助餐 #自",
+      "李信对线蚩姹大逆风全局教学！辅助你是来招笑的吗？ #李信教学 #九黎国服李信"
+    ]
+  },
+  "cardCandidates": [
+    {
+      "tag": "DIV",
+      "cls": "discover-tab-container qjOtIUTj semi-tabs semi-tabs-top",
+      "imgs": 42,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "bnAnKmj1 jingxuanFeedList",
+      "imgs": 42,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+      "imgs": 1,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "Y9bbSP12 Yhcama3d waterfall-videoCardContainer jingxuanVideo",
+      "imgs": 1,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "qZOOK9od THR_9AUt videoImage",
+      "imgs": 1,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+      "imgs": 1,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "Y9bbSP12 Yhcama3d waterfall-videoCardContainer jingxuanVideo",
+      "imgs": 1,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "qZOOK9od THR_9AUt videoImage",
+      "imgs": 1,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+      "imgs": 1,
+      "vid": false
+    },
+    {
+      "tag": "DIV",
+      "cls": "Y9bbSP12 Yhcama3d waterfall-videoCardContainer jingxuanVideo",
+      "imgs": 1,
+      "vid": false
+    }
+  ],
+  "bigCardSample": "<div class=\"ny627FHf jingxuan-scroll-element\"><div class=\"vg6ZqNFG\"><div class=\"OeaWUf2h discover-video-card-item wsHpfZHO\" id=\"7712737964660477224\" data-aweme-id=\"7712737964660477224\"><div class=\"Y9bbSP12 Yhcama3d waterfall-videoCardContainer jingxuanVideoCard jxBorderRadiusOptimize isSmallCard\" target=\"_blank\" rel=\"noopener noreferrer\" href=\"//www.douyin.com/video/7712737964660477224\"><div class=\"ZH8C4ExR\"><div class=\"qZOOK9od THR_9AUt videoImage\" style=\"padding-top: 75%;\"><div class=\"MVEmDJ0t _OcYfB8a\"><div class=\"iWV3dpj1 lqHJZHlC rlA406kt E9YjJ4ry\"><img src=\"https://p9-pc-sign.douyinpic.com/image-cut-tos/234ed7fe291a2ed4b9248872b0c37952~tplv-dy-vqe2-sr-opt1:640:480:q80.webp?from=1189464143&amp;lk3s=46e5c84f&amp;x-expires=1797145200&amp;x-signature=pNXgQ3CN73yD9KFWZwchCnzzUv8%3D\" alt=\"奶龙落子无悔🛸想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙\" class=\"XTdkxrLI discover-video-card-img\" fetchpriority=\"high\" decoding=\"async\"></div><div class=\"IptnJcJT\"><div class=\"C8cWVlQK\"></div><div class=\"Cp7YkbVA\"><div class=\"r7B85O2f\"><div class=\"IXJUWcq0\"><svg width=\"14\" height=\"14\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" class=\"uhonq6h2\" viewBox=\"0 0 14 14\"><path d=\"M1.283 7a2.917 2.917 0 0 1 3.792-2.783.583.583 0 1 0 .35-1.113 4.083 4.083 0 1 0 0 7.793.583.583 0 0 0-.35-1.114A2.917 2.917 0 0 1 1.283 7z\" fill=\"#fff\"></path><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M9.8 2.917a4.083 4.083 0 1 0 0 8.166 4.083 4.083 0 0 0 0-8.166zM6.883 7a2"
+}

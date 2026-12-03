@@ -1,0 +1,40 @@
+{
+  "sw": true,
+  "states": [
+    {
+      "tabId": 1610837880,
+      "page": null,
+      "creator": null,
+      "preview": null,
+      "ts": null
+    },
+    {
+      "tabId": 1610837882,
+      "page": {
+        "type": "creator",
+        "secUid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k"
+      },
+      "creator": null,
+      "preview": {
+        "awemeId": "7709345102305678666",
+        "kind": "note",
+        "url": "https://www.douyin.com/note/7709345102305678666",
+        "title": "",
+        "authorSecUid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k",
+        "fromPage": "creator",
+        "ts": 1796283134905
+      },
+      "ts": 1796283136944
+    }
+  ],
+  "dispatch": "img hovered",
+  "afterDispatchPreview": {
+    "awemeId": "7709345102305678666",
+    "kind": "note",
+    "url": "https://www.douyin.com/note/7709345102305678666",
+    "title": "",
+    "authorSecUid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k",
+    "fromPage": "creator",
+    "ts": 1796283134905
+  }
+}
