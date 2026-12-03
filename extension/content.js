@@ -314,6 +314,35 @@
 
   /** 用事件委托监听卡片悬停：性能好、SPA 新卡片也能命中。 */
   function setupPreviewTracking() {
+    // 悬停停留判定：记录候选卡片的「屏幕矩形 + 鼠标物理坐标」，只靠坐标判断停留。
+    // 不用 mouseout/elementFromPoint —— 抖音卡片浮层/动画会让 DOM 命中抖动，
+    // 误判「划走」反复取消计时，导致停着也加不上（用户实测偶发漏加）。
+    let hoverCandidate = null;          // { work, since, rect }
+    let mousePos = { x: -1, y: -1 };
+
+    document.addEventListener("mousemove", (e) => {
+      mousePos.x = e.clientX;
+      mousePos.y = e.clientY;
+    }, { passive: true });
+
+    // 取作品卡片的可视矩形（向上找带 href/data-aweme-id 的卡片容器）
+    function cardRectOf(el) {
+      let node = el;
+      while (node && node !== document.body) {
+        if (node.getAttribute && (node.getAttribute("data-aweme-id") ||
+            /\/video\/|\/note\//.test(node.getAttribute("href") || ""))) {
+          const r = node.getBoundingClientRect();
+          if (r.width > 40 && r.height > 40) {
+            return { x: r.x, y: r.y, w: r.width, h: r.height };
+          }
+        }
+        node = node.parentElement;
+      }
+      return null;
+    }
+    const inRect = (p, r) => r && p.x >= r.x - 4 && p.x <= r.x + r.w + 4 &&
+                             p.y >= r.y - 4 && p.y <= r.y + r.h + 4;
+
     document.addEventListener(
       "mouseover",
       (e) => {
@@ -321,41 +350,38 @@
         const el = e.target;
         if (!el || !el.closest) return;
         const work = parseWorkFromElement(el);
-        if (work && work.awemeId) {
-          const now = Date.now();
-          // 同一作品：限频（首次立即广播，之后 800ms 内不再重复）
-          if (lastBroadcast.awemeId === work.awemeId &&
-              now - lastBroadcast.ts < DEBOUNCE_MS) return;
-          lastBroadcast = { awemeId: work.awemeId, ts: now };
-          if (work.awemeId !== (lastPreview && lastPreview.awemeId)) {
-            lastPreview = { ...work, ts: now };
-            broadcastState("preview");
-          }
+        if (!work || !work.awemeId) return;
+        const rect = cardRectOf(el);
+        if (!rect) return;
+        const now = Date.now();
+        // 同一作品：限频（首次立即广播，之后 800ms 内不再重复）
+        if (lastBroadcast.awemeId === work.awemeId &&
+            now - lastBroadcast.ts < DEBOUNCE_MS) return;
+        lastBroadcast = { awemeId: work.awemeId, ts: now };
+        if (work.awemeId !== (lastPreview && lastPreview.awemeId)) {
+          lastPreview = { ...work, ts: now };
+          hoverCandidate = { work: { ...work, ts: now }, since: now, rect };
+          broadcastState("preview"); // 只更新「最近预览」显示，不入列
+        } else if (hoverCandidate && hoverCandidate.work.awemeId === work.awemeId) {
+          // 同一卡片内微动，刷新矩形（应对浮层展开导致尺寸变化），但不动计时起点
+          hoverCandidate.rect = rect;
         }
       },
       { passive: true }
     );
 
-    // 鼠标离开作品卡片：告诉 background「划走了」，取消停留入列计时（防误触）。
-    // 不清 lastPreview ——「最近预览」区还要继续显示最后看过的作品。
-    document.addEventListener(
-      "mouseout",
-      (e) => {
-        const el = e.target;
-        if (!el || !el.closest) return;
-        const from = parseWorkFromElement(el);
-        const to = e.relatedTarget && e.relatedTarget.closest
-          ? parseWorkFromElement(e.relatedTarget) : null;
-        // 真正离开卡片区域（从卡片移到非卡片，而非卡片内子元素间移动）
-        if (from && from.awemeId && !(to && to.awemeId === from.awemeId)) {
-          chrome.runtime.sendMessage(
-            { type: "pageState", page: identifyPage(), preview: null, reason: "hoverleave" },
-            () => { chrome.runtime.lastError; }
-          );
-        }
-      },
-      { passive: true }
-    );
+    // 停留检查：每 500ms 看一次——鼠标物理坐标仍在候选矩形内且够 3 秒 → 确认入列。
+    setInterval(() => {
+      if (!hoverCandidate) return;
+      if (Date.now() - hoverCandidate.since < 3000) return;
+      if (inRect(mousePos, hoverCandidate.rect)) {
+        lastPreview = { ...hoverCandidate.work, ts: Date.now() };
+        broadcastState("hoverdwell"); // background 收到直接入列
+        hoverCandidate = null;
+      } else {
+        hoverCandidate = null; // 鼠标已离开卡片区域
+      }
+    }, 500);
 
     // 作品页/弹层：停留即视为预览（syncAutoPreview 统一处理，含 SPA 切页）
     syncAutoPreview();

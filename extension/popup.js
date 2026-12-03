@@ -465,7 +465,12 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === "tabStateChanged") {
     const tab = msg.state || null;
     if (tab && tab.page) renderState(tab);
-    // 预览到新作品会在 background 自动入列 → 刷新清单让它立刻出现
+    // 停够 3 秒确认入列（hoverdwell）→ 立刻刷新清单
+    if (tab && tab.reason === "hoverdwell") {
+      loadQueueAndRender();
+      return;
+    }
+    // 预览到新作品也在 background 自动入列（单作品页/弹层）→ 刷新清单
     if (tab && tab.preview && tab.preview.awemeId) {
       const pid = tab.preview.awemeId;
       if (pid !== lastPreviewId) {

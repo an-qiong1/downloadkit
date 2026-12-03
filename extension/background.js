@@ -41,26 +41,19 @@ const tabStates = new Map(); // tabId -> {page, creator, preview, ts}
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!sender.tab || sender.tab.id === undefined) return;
   if (msg && msg.type === "pageState") {
-    // 「划走」信号：只取消停留计时，不动 tabStates（保留最近预览显示）
-    if (msg.reason === "hoverleave") {
-      const prev = dwellTimers.get(sender.tab.id);
-      if (prev) { clearTimeout(prev.timer); dwellTimers.delete(sender.tab.id); }
-      return;
-    }
     tabStates.set(sender.tab.id, msg);
     // 只保留最近 50 个标签页状态，防止无限膨胀
     if (tabStates.size > 50) {
       const oldest = tabStates.keys().next().value;
       tabStates.delete(oldest);
     }
-    // 悬停预览到的作品：停住够 3 秒才自动入列（防快速划过误触）。
-    // 单作品页/弹层打开即明确要看（reason=auto/init），直接入列不等。
+    // 入列判定：
+    //   hoverdwell = content 主动确认鼠标停够 3 秒 → 入列（防误触，唯一悬停入口）
+    //   auto/init/modal-meta = 单作品页/弹层打开，明确要看 → 直接入列
+    //   preview/tick = 仅更新最近预览显示，不单独入列（避免划过/残留反复入列）
     if (msg.preview && msg.preview.awemeId) {
-      if (msg.reason === "preview") {
-        scheduleQueueAdd(sender.tab.id, msg.preview); // 悬停：停够 3 秒才入列
-      } else if (msg.reason !== "tick") {
-        // auto/init/modal-meta：单作品页/弹层打开，明确要看，直接入列。
-        // tick（每 2s）不承担入列，否则划走后残留预览会被 tick 反复入列。
+      if (msg.reason === "hoverdwell" ||
+          ["auto", "init", "modal-meta"].includes(msg.reason)) {
         queueAutoAdd(msg.preview).catch(() => {});
       }
     }
@@ -354,31 +347,6 @@ async function queueAdd(item) {
   }
   await saveQueue(queue);
   return rec;
-}
-
-// 悬停停留确认：只有停住够 DWELL_MS 才入列，快速划过不算（防误触）。
-// content 每 2s 的 tick 广播不重置计时；只有「刚切换到新作品」的 preview 广播才 (重)计时。
-const DWELL_MS = 3000;
-const dwellTimers = new Map(); // tabId -> {timer, awemeId}
-
-function scheduleQueueAdd(tabId, preview) {
-  // 只在「鼠标刚停到某作品」时调用；tick 广播不走这里，
-  // 否则 2s 一次的 tick 会不断重置计时、永远到不了点。
-  const prev = dwellTimers.get(tabId);
-  if (prev) {
-    clearTimeout(prev.timer);
-    dwellTimers.delete(tabId);
-  }
-  const timer = setTimeout(() => {
-    dwellTimers.delete(tabId);
-    // 到点了还要确认：当前该标签页预览仍是这个作品（没划走）
-    const st = tabStates.get(tabId);
-    const cur = st && st.preview;
-    if (cur && cur.awemeId === preview.awemeId) {
-      queueAutoAdd(preview).catch(() => {});
-    }
-  }, DWELL_MS);
-  dwellTimers.set(tabId, { timer, awemeId: preview.awemeId });
 }
 
 /** 预览自动入列：同 id 已存在则跳过（不改 addedAt，避免每次上报反复重排） */
