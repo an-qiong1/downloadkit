@@ -74,6 +74,8 @@ async def main() -> int:
         print(f"    URL 规则错误: {len(bad)} 个")
 
         dump = result.to_dict()
+        # 同时落一份带辅助字段的完整清单（容量预检要用 duration_ms）
+        dump["_persist"] = [w.to_persist_dict() for w in result.works]
         dump["_diag"] = {
             "pages": result.pages,
             "kinds": kinds,
