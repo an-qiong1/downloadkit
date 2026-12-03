@@ -1,0 +1,19 @@
+[1] 采集真实作者…
+    status=complete complete=True 作品=24 页=2
+
+[2] 第一次 plan_batch（索引空）…
+    待下载=23 跳过已下=0 认领旧文件=1
+    容量预检: ok=True 预计 0.06 GB 剩余 100.00 GB
+
+[3] 执行（假下载，只验证编排）…
+    实际下载 23 个
+    共 24 个：成功 23、跳过 1、失败 0，输出目录 C:\Users\AQ\AppData\Local\Temp\dlk_e2e
+    对账: PASS
+    状态分布: done=23 skipped=1 failed=0 total=24
+
+[4] 第二次 plan_batch（索引已有记录）…
+    待下载=0 跳过已下=23
+    -> PASS 全部跳过，不会重下
+
+[5] 索引统计
+    {'done': 23, 'total': 23}
