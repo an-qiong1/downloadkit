@@ -30,6 +30,7 @@
 | 最近下载区 / 失败重试 | popup「最近下载」区，failed/cancelled 显示「重试」 | 同上 |
 | 弹层(modal)识别（视频/图文） | `detectModalKind` 首 video src 性质判据：blob/真实流→video，ies-music/.mp3→note；大图仅无视频时兜底（≥2 判 note）；拿不准返 null 由定时器补判 | `verify_coverage.py` 5/5 绿 + `modal_download_probe.py` 真下载 ✅ |
 | 预览入待下载清单（购物车） | background `dlkQueue`（awemeId 去重、上限 50）+ queueAdd/Remove/Clear/List/DownloadAll；popup「加入待下载」按钮 + 清单区（移除/清空/全部下载），提交后自动轮询到终态 | `scripts/probe/queue_flow_probe.py` 全链路绿（去重/跨 kind/3 任务全 done/产物核对）✅ |
+| 清单项下载状态标注 | 每项按 URL 对照任务表显示 未下载/下载中/已下过 ✓/下载失败 四态彩色徽标；「全部下载 (N)」按待下数显示，全下过则禁用 | `scripts/probe/queue_status_probe.py` 四态/按钮计数/全下禁用全绿 ✅ |
 
 **git 提交线**（自 `0e9b535c` 起）：
 - `a62f4827` fix(extension)：首页卡片 hover 识别 + 作者名 + 按钮反馈
@@ -43,7 +44,10 @@
 - `3c78bd9a` fix(extension)：弹层(modal)识别判据（R2-7b 终版：首 video src 性质为主）
 - `f51bb5ae` probe：弹层真下载 + 产物核验（modal_download_probe.py）
 - `153489f0` docs：PLAN R2-7b
-- **（本窗口，未提交，工作树有）** R2-8 预览入待下载清单：background 清单存储+5 消息路由 + popup 购物车 UI。已 `queue_flow_probe.py` 全链路验证绿（去重/跨 kind/全下/产物核对 ✅）。待三笔提交：code（extension 三文件）+ probe（queue_flow_probe.py/.json）+ docs（PLAN/HANDOFF）
+- `70244544` feat(extension)：预览入待下载清单（购物车攒批下载）
+- `0e30b901` probe：待下载清单全链路验证（去重/跨kind/全下/产物核对）
+- `f3a9edd1` docs：PLAN R2-8 章节+进度条、HANDOFF 交接更新
+- **（本轮优化，未提交，工作树有）** R2-9 清单项下载状态标注：popup.html/.js 加四态徽标 + 全部下载(N) 计数/全下过禁用。`queue_status_probe.py/.json` 验证全绿。待三笔提交：code（popup.html/popup.js）+ probe（queue_status_probe.py/.json）+ docs（PLAN/HANDOFF）
 
 ---
 
