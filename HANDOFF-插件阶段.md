@@ -29,7 +29,7 @@
 | 任务登记 + 后台轮询 + 系统通知 | `storage` 持久化最近 20 条 + `alarms` 0.5min 轮询 + 终态 `notifications` 横幅 | `scripts/probe/verify_v2.py` 4/4 绿 |
 | 最近下载区 / 失败重试 | popup「最近下载」区，failed/cancelled 显示「重试」 | 同上 |
 | 弹层(modal)识别（视频/图文） | `detectModalKind` 首 video src 性质判据：blob/真实流→video，ies-music/.mp3→note；大图仅无视频时兜底（≥2 判 note）；拿不准返 null 由定时器补判 | `verify_coverage.py` 5/5 绿 + `modal_download_probe.py` 真下载 ✅ |
-| 预览入待下载清单（购物车） | background `dlkQueue`（awemeId 去重、上限 50）+ queueAdd/Remove/Clear/List/DownloadAll；popup「加入待下载」按钮 + 清单区（移除/清空/全部下载），提交后自动轮询到终态 | `scripts/probe/queue_flow_probe.py` 全链路绿（去重/跨 kind/3 任务全 done/产物核对）✅ |
+| 预览清单（悬停自动攒，购物车） | background `dlkQueue`（awemeId 去重、上限 50）+ queueAutoAdd/Add/Remove/Clear/List/DownloadAll；**悬停预览即自动入列**（pageState 上报时触发、popup 没开也攒），清单区（移除/清空/全部下载），提交后自动轮询到终态 | `scripts/probe/queue_flow_probe.py` 全链路绿 + `queue_auto_probe.py` 悬停三卡自动攒 3 条 ✅ |
 | 清单项下载状态标注 | 每项按 URL 对照任务表显示 未下载/下载中/已下过 ✓/下载失败 四态彩色徽标；「全部下载 (N)」按待下数显示，全下过则禁用 | `scripts/probe/queue_status_probe.py` 四态/按钮计数/全下禁用全绿 ✅ |
 
 **git 提交线**（自 `0e9b535c` 起）：
@@ -47,7 +47,10 @@
 - `70244544` feat(extension)：预览入待下载清单（购物车攒批下载）
 - `0e30b901` probe：待下载清单全链路验证（去重/跨kind/全下/产物核对）
 - `f3a9edd1` docs：PLAN R2-8 章节+进度条、HANDOFF 交接更新
-- **（本轮优化，未提交，工作树有）** R2-9 清单项下载状态标注：popup.html/.js 加四态徽标 + 全部下载(N) 计数/全下过禁用。`queue_status_probe.py/.json` 验证全绿。待三笔提交：code（popup.html/popup.js）+ probe（queue_status_probe.py/.json）+ docs（PLAN/HANDOFF）
+- `25c05b29` feat(extension)：清单项标注下载状态+全部下载按待下数显示
+- `491103c2` probe：清单项下载状态显示验证
+- `1c745b44` docs：PLAN R2-9 状态标注章节+进度条、HANDOFF 更新
+- **（本轮优化，未提交，工作树有）** R2-10 预览自动入列：交互从「手动点加入」改为「悬停即攒」。background 加 `queueAutoAdd`（pageState 上报时触发、去重防重排），popup 实时刷新清单、手动按钮改只读提示。`queue_auto_probe.py/.json` 真机悬停三卡自动攒 3 条验证全绿。待三笔提交：code（background.js/popup.html/popup.js）+ probe（queue_auto_probe.py/.json）+ docs（PLAN/HANDOFF）
 
 ---
 
