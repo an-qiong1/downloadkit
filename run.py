@@ -200,6 +200,45 @@ def check_port(port: int) -> bool:
     return result == 0
 
 
+# ---------- 服务状态文件（R4-2） ----------
+
+def _service_state_path() -> Path:
+    """状态文件统一放 ~/.downloadkit/service.json（与 agent 注册表同级）。"""
+    d = Path.home() / ".downloadkit"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "service.json"
+
+
+def _write_service_state(port: int) -> None:
+    """启动成功后把实际端口、PID、启动时间、健康检查 URL 落盘。
+
+    插件 / DSH 脚本 / 托盘统一读这里，不再各自扫端口（R4-2 要求）。
+    用临时文件 + os.replace 原子替换，避免读到写一半的文件。
+    """
+    state = {
+        "pid": os.getpid(),
+        "port": port,
+        "host": HOST,
+        "url": f"http://{HOST}:{port}",
+        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "version": __version__ if "__version__" in globals() else "",
+        "health_check": f"http://{HOST}:{port}/health",
+    }
+    p = _service_state_path()
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False),
+                   encoding="utf-8", newline="")
+    os.replace(tmp, p)
+
+
+def _remove_service_state() -> None:
+    """退出时删除状态文件，防止插件读到僵尸端口。"""
+    try:
+        _service_state_path().unlink(missing_ok=True)
+    except FileNotFoundError:
+        pass
+
+
 def find_available_port(start_port: int = 8765, max_port: int = 8800) -> int:
     for port in range(start_port, max_port + 1):
         if not check_port(port):
@@ -611,6 +650,14 @@ def main():
         log(f"Using port {PORT}")
 
     URL = f"http://{HOST}:{PORT}"
+
+    # 2.5 服务状态落盘（R4-2）：插件/DSH 脚本/托盘都从这里读实际端口与 PID，
+    # 不再各自扫端口。退出时删除（见 main() 收尾）。
+    try:
+        _write_service_state(PORT)
+        log(f"service.json written (port={PORT}, pid={os.getpid()})")
+    except Exception:
+        log(f"service.json write failed: {traceback.format_exc()}")
     log(f"Target URL: {URL}")
 
     # 3. Set up import path so `import server` works in onefile mode
@@ -776,7 +823,14 @@ def main():
             pass
         _tray_state["icon"] = None
 
-    # 9. After window closes, give uvicorn up to 3s to shut down cleanly
+    # 9. 服务状态文件清理：端口/PID 已失效，删掉避免插件读到僵尸端口
+    try:
+        _remove_service_state()
+        log("service.json removed")
+    except Exception:
+        log(f"service.json remove failed: {traceback.format_exc()}")
+
+    # 10. After window closes, give uvicorn up to 3s to shut down cleanly
     server_obj.should_exit = True
     server_thread.join(timeout=3)
     log("=== downloadkit exiting ===")
