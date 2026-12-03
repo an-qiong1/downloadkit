@@ -1,0 +1,10 @@
+N1 note page url: https://www.douyin.com/note/7546940404206849343
+N1 swState.preview: {"awemeId": "7546940404206849343", "kind": "note", "url": "https://www.douyin.com/note/7546940404206849343", "title": "", "authorSecUid": "", "fromPage": "work", "ts": 1796288108359}
+N2 url: https://www.douyin.com/jingxuan?modal_id=7546940404206849343
+N2 mode: modal
+N2 videoCount/ready: 3 / [4, 4, 0]
+N2 imgCount: 55
+N2 e2eTags: ["douyin-navigation", "nav-compliance-summary", "nav-compliance-icp-link", "searchbar-input", "searchbar-button", "something-button", "notice-entry", "im-entry", "user-info-living", "recommend-guide-mask", "modal-video-container", "slideList", "feed-item", "feed-active-video", "video-player-auto-play", "video-switch-prev-arrow", "video-switch-next-arrow", "video-avatar", "live-avatar", "feed-follow-icon", "video-player-digg", "feed-comment-icon", "video-player-collect", "video-player-share", "video-play-more", "video-info", "feed-video-nickname", "video-desc", "feed-video", "alink-item"]
+N2 titleCands: [{"text": "say： “海~”展开", "cls": "title cursorPointer"}, {"text": "第70集：富豪的玩具：10亿美元游艇从1美元的游艇一路体验到10亿美元的游艇#野兽先生 #mrbeast #游艇 #豪华游艇展开", "cls": "title cursorPointer"}, {"text": "合集 · 野兽先生视频中文版更新至第88集", "cls": "under-title-tag ofaQHt3A d4U78Bp2"}]
+N2 modalRootCls: xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle modalPlayer lowPopup xg
+N2 swState.preview: null

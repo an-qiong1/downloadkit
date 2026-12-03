@@ -1,0 +1,78 @@
+{
+  "videoModal": {
+    "url": "https://www.douyin.com/jingxuan?modal_id=7712737964660477224",
+    "hasModalContainer": true,
+    "videos": [
+      {
+        "src": "blob:https://www.douyin.com/88da96b0-6bda-4b34-bd1d-3f62b969f959",
+        "ready": 4,
+        "duration": 65.76,
+        "poster": ""
+      },
+      {
+        "src": "blob:https://www.douyin.com/823dbeee-2ed1-4844-872e-a06226cb9572",
+        "ready": 4,
+        "duration": 453.8,
+        "poster": ""
+      }
+    ],
+    "imgsCover": 10,
+    "imgsByte": 0,
+    "imgsCoverGlobal": 28,
+    "titleCands": [
+      {
+        "text": "奶龙落子无悔🛸想赢也不怕输@暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙展开",
+        "cls": "title cursorPointer"
+      },
+      {
+        "text": "第116集：奶龙搞怪大作战2  第五十集#奶龙  #奶龙和小七  #奶龙搞怪大作战  #下饭视频  #下饭剧展开",
+        "cls": "title cursorPointer"
+      },
+      {
+        "text": "合集：奶龙与小七更新至第118集",
+        "cls": "under-title-tag ofaQHt3A d4U78Bp2"
+      }
+    ],
+    "imgSlides": 14,
+    "paginationDots": 0,
+    "previewImg": "https://p3-pc.douyinpic.com/aweme/100x100/aweme-avatar/mosaic-legacy_2ed54000337d7f18b860a.jpeg?from=327834062"
+  },
+  "noteModal": {
+    "url": "https://www.douyin.com/jingxuan?modal_id=7546940404206849343",
+    "hasModalContainer": true,
+    "videos": [
+      {
+        "src": "https://sf11-cdn-tos.douyinstatic.com/obj/ies-music/7539147870247930643.mp3?is_ssr=1",
+        "ready": 4,
+        "duration": 85.080813,
+        "poster": ""
+      },
+      {
+        "src": "blob:https://www.douyin.com/06ae7076-6e14-4b02-87a5-1f6753be4a84",
+        "ready": 4,
+        "duration": 793.381,
+        "poster": ""
+      }
+    ],
+    "imgsCover": 10,
+    "imgsByte": 3,
+    "imgsCoverGlobal": 28,
+    "titleCands": [
+      {
+        "text": "say： “海~”展开",
+        "cls": "title cursorPointer"
+      },
+      {
+        "text": "1美元的酒店房间 和100万美元的酒店房间！差距到底有多大？#MrBeast#野兽先生#野兽国语配音#超能挑战赛#老外真会玩展开",
+        "cls": "title cursorPointer"
+      },
+      {
+        "text": "相关搜索：100万美金等于多少人民币",
+        "cls": "under-title-tag ofaQHt3A d4U78Bp2"
+      }
+    ],
+    "imgSlides": 15,
+    "paginationDots": 0,
+    "previewImg": "https://p3-pc.douyinpic.com/aweme/100x100/aweme-avatar/tos-cn-avt-0015_b4ecf39db4420690c61218faa38a1231.jpeg?from=327834"
+  }
+}

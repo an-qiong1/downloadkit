@@ -1,0 +1,116 @@
+{
+  "sw": true,
+  "clickTarget": {
+    "x": 355.6000061035156,
+    "y": 249.52500915527344,
+    "id": "7712737964660477224"
+  },
+  "dom": {
+    "url": "https://www.douyin.com/jingxuan?modal_id=7712737964660477224",
+    "mode": "modal",
+    "e2eTags": [
+      "douyin-navigation",
+      "nav-compliance-summary",
+      "nav-compliance-icp-link",
+      "searchbar-input",
+      "searchbar-button",
+      "something-button",
+      "notice-entry",
+      "im-entry",
+      "user-info-living",
+      "recommend-guide-mask",
+      "modal-video-container",
+      "slideList",
+      "feed-item",
+      "feed-active-video",
+      "danmaku-container",
+      "video-player-auto-play",
+      "video-switch-prev-arrow",
+      "video-switch-next-arrow",
+      "video-avatar",
+      "live-avatar",
+      "feed-follow-icon",
+      "video-player-digg",
+      "feed-comment-icon",
+      "video-player-collect",
+      "video-player-share",
+      "video-play-more",
+      "video-info",
+      "feed-video-nickname",
+      "video-desc",
+      "feed-video",
+      "alink-item"
+    ],
+    "videoCount": 3,
+    "videos": [
+      {
+        "src": "blob:https://www.douyin.com/e160e4e4-edd6-499a-a46d-7c49af6df7c6",
+        "ready": 4,
+        "w": 1280,
+        "h": 673,
+        "visible": true
+      },
+      {
+        "src": "blob:https://www.douyin.com/f68fd8df-8a49-4759-afeb-fa4a4915c198",
+        "ready": 4,
+        "w": 1280,
+        "h": 673,
+        "visible": true
+      },
+      {
+        "src": "",
+        "ready": 0,
+        "w": 1280,
+        "h": 0,
+        "visible": true
+      }
+    ],
+    "titleCands": [
+      {
+        "tag": "DIV",
+        "cls": "title cursorPointer",
+        "text": "奶龙落子无悔🛸想赢也不怕输@暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙展开"
+      },
+      {
+        "tag": "DIV",
+        "cls": "under-title-tag ofaQHt3A d4U78Bp2",
+        "text": "相关搜索：奶龙动画更新"
+      },
+      {
+        "tag": "DIV",
+        "cls": "title cursorPointer",
+        "text": "第63集：海王到底算不算 DC 巅峰？拿到三叉戟，就能统治整片海洋？#海王 #科幻 #影视解说 #我的观影报告 #宅家dou剧场展开"
+      },
+      {
+        "tag": "DIV",
+        "cls": "under-title-tag ofaQHt3A d4U78Bp2",
+        "text": "合集 · 科幻动作电影更新至第73集"
+      }
+    ],
+    "modalRoot": {
+      "tag": "XG-VIDEO-CONTAINER",
+      "cls": "xg-video-container xgplayer-sr",
+      "id": "",
+      "html": "<xg-video-container class=\"xg-video-container xgplayer-sr\" data-index=\"-1\"><div class=\"object-fit-container\"><canvas id=\"sr_canvas1\" class=\"object-fit-content\" width=\"1024\" height=\"576\" style=\"width: auto; height: 100%;\"></canvas></div><video class=\"\" autoplay=\"\" playsinline=\"true\" x5-playsinline=\"true\" webkit-playsinline=\"true\" mediatype=\"video\" data-index=\"-1\" crossorigin=\"anonymous\" disablepictureinpicture=\"true\" data-xgplayerid=\"101228dc-98b6-4dd5-aa7c-d77ba6b9c8b0\" src=\"blob:https://www.douyin.com/e160e4e4-edd6-499a-a46d-7c49af6df7c6\"></video>\n    \n    <xg-prompt class=\"xgplayer-prompt controls-follow\" data-index=\"0\">\n    <span class=\"xgplayer-prompt-detail\"></span>\n    </xg-prompt><xg-error class=\"xgplayer-error\" data-index=\"0\">\n      <div class=\"xgplayer-errornote\">\n       <span class=\"xgplayer-error-text\"></span>\n       <span class=\"xgplayer-error-tips\"><em class=\"xgplayer-error-refresh\"></em></span>\n      </div>\n    </xg-error><xg-enter class=\"xgplayer-enter\" data-index=\"0\"><div class=\"xg-douyin-loading-v2\"></div></xg-enter><xg-loading class=\"xgplayer-loading\" data-index=\"0\">\n      <xg-loading-inner><div class=\"rRS24iwQ HideInLynxClassName\"><div class=\"dwhiqow7\"></div></div></xg-loading-inner>\n    </xg-loading><xg-start class=\"xgplayer-start hide\" data-index=\"0\" data-state=\"pause\">\n    <xg-start-inner><span role=\"img\" class=\"semi-icon semi-icon-default xg-icon-play\"><svg viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\"><path d=\"M23.5 15.134C24.1667 15.5189 24.1667 16.4811 23.5 16.866L12.25 23.3612C11.5833 23.7461 10.75 23.265 10.75 22.4952L10.75 9.50481C10.75 8.73501 11.5833 8.25388 12.25 8.63878L23.5 15.134Z\" fill=\"currentColor\"></path></svg></span><span role=\"img\" class=\"semi-icon semi-icon-default xg-icon-pause\"><svg viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\"><path d=\"M10 8C9.44772 8 9 8.44772 9 9V23C9 23.5523 9.44772 24 10 24H13C13.5523 24 14 23.5523 14 23V9C14 8.44772 13.5523 8 13 8H10Z\" fill=\"currentColor\"></path><path d=\"M19 8C18.4477 8 18 8.44772 18 9V23C18 23.5523 18.4477 24 19 24H22C22.5523 24 23 23.5523 23 23V9C23 8.44772 22.5523 8 22 8H19Z\" fill=\"currentColor\"></path></svg></span></xg-start-inner>\n    </xg-start><xg-replay class=\"xgplayer-replay\" data-index=\"0\" style=\"display: none;\">\n      <svg class=\"xgplayer-replay-svg\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 78 78\" width=\"78\" height=\"78\"><path fill"
+    }
+  },
+  "swState": {
+    "type": "pageState",
+    "page": {
+      "type": "other",
+      "url": "https://www.douyin.com/jingxuan?modal_id=7712737964660477224"
+    },
+    "creator": null,
+    "preview": {
+      "awemeId": "7712737964660477224",
+      "kind": "video",
+      "url": "https://www.douyin.com/video/7712737964660477224",
+      "title": "奶龙落子无悔🛸想赢也不怕输@暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙",
+      "authorSecUid": "",
+      "fromPage": "other",
+      "ts": 1796296247946
+    },
+    "reason": "tick",
+    "ts": 1796296252723
+  }
+}

@@ -1,0 +1,760 @@
+[
+  {
+    "name": "search",
+    "url": "https://www.douyin.com/search/%E7%BE%8E%E9%BE%99",
+    "path": "/search/%E7%BE%8E%E9%BE%99",
+    "title": "发现更多精彩视频 - 抖音搜索",
+    "bodyText": "开启读屏标签 读屏标签已关闭 精选 推荐 AI抖音 关注 朋友 我的 直播 放映厅 短剧 小游戏 下载抖音精选 2026 © 抖音 京ICP备16016397号-3 京公网安备11010802050006号 电子营业执照 信息网络传播视听节目许可证 0126733 广播电视节目制作经营许可证 （京）字第11313号 增值电信业务经营许可证 京B2-20170846 网络文化经营许可证 京网文〔2025〕0181-061号 互联网宗教信息服务许可证 京（2025）0000017 药品医疗器械网络信息服务备案 （京）网药械信息备字（2023）第00570号 互联网新闻信息服务许可证 11220230001 （京）人服证字〔2026〕第0600005023号 网络谣言曝光台 网上有害信息举报 违法和不良信息举报 400-140-2108 feedback@douyin.com 算法推荐专项举报 ",
+    "workLikeHrefs": [],
+    "iframeCount": 4,
+    "awemeIdCount": 0,
+    "awemeIdSample": [],
+    "e2eTags": [
+      "douyin-navigation",
+      "nav-compliance-summary",
+      "nav-compliance-icp-link",
+      "searchbar-input",
+      "searchbar-button",
+      "something-button",
+      "notice-entry",
+      "im-entry",
+      "scroll-list"
+    ],
+    "cardCandidates": [
+      {
+        "tag": "DIV",
+        "cls": "",
+        "imgs": 7,
+        "vid": true,
+        "id": "root",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "xGTCJJ0G header-ui search-horizontal-new-layout",
+        "imgs": 7,
+        "vid": true,
+        "id": "search-body-container",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "aEzDlumt WYg8vULz iaECO57F",
+        "imgs": 7,
+        "vid": false,
+        "id": "douyin-navigation",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "YN9VhGo7 m1sFFV1w",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "juSoeZQJ lG3F75Kf",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "jscIDlNp D5yV0dSm anFLc8TW",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": "douyin-navigation"
+      },
+      {
+        "tag": "DIV",
+        "cls": "MlLk82IS anFLc8TW",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "BiTcKW5v yCaeGCR6",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "_ZDTLDMR",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "LLNv2_bc",
+        "imgs": 1,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      }
+    ],
+    "imgAlts": [
+      "icon",
+      "icon"
+    ],
+    "ancestorChain": [
+      {
+        "tag": "A",
+        "cls": "hY8lWHgA ALink-a",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": "https://beian.mps.gov.cn/"
+      },
+      {
+        "tag": "DIV",
+        "cls": "LLNv2_bc",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "_ZDTLDMR",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "BiTcKW5v yCaeGCR6",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "FOOTER",
+        "cls": "M28H125n",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "MlLk82IS anFLc8TW",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      }
+    ]
+  },
+  {
+    "name": "follow",
+    "url": "https://www.douyin.com/follow",
+    "path": "/follow",
+    "title": "抖音-记录美好生活",
+    "bodyText": "开启读屏标签 读屏标签已关闭 精选 推荐 AI抖音 关注 朋友 我的 直播 放映厅 短剧 小游戏 下载抖音精选 2026 © 抖音 京ICP备16016397号-3 京公网安备11010802050006号 电子营业执照 信息网络传播视听节目许可证 0126733 广播电视节目制作经营许可证 （京）字第11313号 增值电信业务经营许可证 京B2-20170846 网络文化经营许可证 京网文〔2025〕0181-061号 互联网宗教信息服务许可证 京（2025）0000017 药品医疗器械网络信息服务备案 （京）网药械信息备字（2023）第00570号 互联网新闻信息服务许可证 11220230001 （京）人服证字〔2026〕第0600005023号 网络谣言曝光台 网上有害信息举报 违法和不良信息举报 400-140-2108 feedback@douyin.com 算法推荐专项举报 ",
+    "workLikeHrefs": [],
+    "iframeCount": 3,
+    "awemeIdCount": 0,
+    "awemeIdSample": [],
+    "e2eTags": [
+      "douyin-navigation",
+      "nav-compliance-summary",
+      "nav-compliance-icp-link",
+      "searchbar-input",
+      "searchbar-button",
+      "something-button",
+      "notice-entry",
+      "im-entry"
+    ],
+    "cardCandidates": [
+      {
+        "tag": "DIV",
+        "cls": "",
+        "imgs": 7,
+        "vid": false,
+        "id": "root",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "windows-os header-ui LebMor1Z",
+        "imgs": 7,
+        "vid": false,
+        "id": "dark",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "rOzrkmJZ iIM5THgi G_zSMS6O",
+        "imgs": 7,
+        "vid": false,
+        "id": "douyin-navigation",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "AVblXapA",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "jgOh5s24 ZTNSJUJS",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "yP5MkONE llbV_Rqp VaW6TeYk",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": "douyin-navigation"
+      },
+      {
+        "tag": "DIV",
+        "cls": "PkTZC_CY VaW6TeYk",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "HW_CFekm XRRgbSD4",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "o3EIrSuh",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "Vdu9fhYD",
+        "imgs": 1,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      }
+    ],
+    "imgAlts": [
+      "icon",
+      "icon"
+    ],
+    "ancestorChain": [
+      {
+        "tag": "A",
+        "cls": "RZuwF26I ALink-a",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": "https://beian.mps.gov.cn/"
+      },
+      {
+        "tag": "DIV",
+        "cls": "Vdu9fhYD",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "o3EIrSuh",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "HW_CFekm XRRgbSD4",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "FOOTER",
+        "cls": "UuHqT6od",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "PkTZC_CY VaW6TeYk",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      }
+    ]
+  },
+  {
+    "name": "live",
+    "url": "https://www.douyin.com/live",
+    "path": "/live",
+    "title": "Live的抖音直播间 - 抖音直播",
+    "bodyText": "开启读屏标签 读屏标签已关闭 Live 直播已结束 聊天功能不可用",
+    "workLikeHrefs": [],
+    "iframeCount": 0,
+    "awemeIdCount": 0,
+    "awemeIdSample": [],
+    "e2eTags": [
+      "douyin-navigation",
+      "nav-compliance-summary",
+      "nav-compliance-icp-link",
+      "searchbar-input",
+      "searchbar-button",
+      "something-button",
+      "notice-entry",
+      "im-entry",
+      "living-container",
+      "fullscreen-back",
+      "rooom-info-bar-anchor",
+      "live-avatar",
+      "live-room-nickname",
+      "danmaku-setting-icon",
+      "quality",
+      "quality-selector"
+    ],
+    "cardCandidates": [
+      {
+        "tag": "DIV",
+        "cls": "",
+        "imgs": 2,
+        "vid": true,
+        "id": "root",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "",
+        "imgs": 2,
+        "vid": true,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "app-container cTdJoYf_ SZSwS5si",
+        "imgs": 2,
+        "vid": true,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "live-detail-portal-anchor-wrapper a6P0WpM3",
+        "imgs": 2,
+        "vid": true,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "FdJSX4rQ ZGLGtRzz",
+        "imgs": 2,
+        "vid": true,
+        "id": "_douyin_live_scroll_container_",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "cyXTLW0Z",
+        "imgs": 2,
+        "vid": true,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "WP6PlHZ1 __playerIsFull __fullScreenOrTheaterOn pzKXdjhL __roomInfoBar",
+        "imgs": 2,
+        "vid": true,
+        "id": "",
+        "dataAweme": "",
+        "e2e": "living-container"
+      },
+      {
+        "tag": "DIV",
+        "cls": "Iv8zTVVY NhVV6pjQ",
+        "imgs": 2,
+        "vid": true,
+        "id": "ContainerBackgroundLayout",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "UMKXHilB",
+        "imgs": 2,
+        "vid": true,
+        "id": "LeftBackgroundLayout",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "UNX8rgUD",
+        "imgs": 1,
+        "vid": false,
+        "id": "HeaderLayout",
+        "dataAweme": "",
+        "e2e": ""
+      }
+    ],
+    "imgAlts": [],
+    "ancestorChain": [
+      {
+        "tag": "SPAN",
+        "cls": "semi-avatar semi-avatar-circle semi-avatar-medium semi-avatar-grey ZgM",
+        "id": "",
+        "aweme": "",
+        "e2e": "live-avatar",
+        "href": ""
+      },
+      {
+        "tag": "A",
+        "cls": "hY8lWHgA ZmO9FzSO ALink-a",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": "//www.douyin.com/user/MS4wLjABAAAA1_-L4h_aEvgM0Vl65kyxgdsnbov46F2fvgUC0rN5U_U"
+      },
+      {
+        "tag": "DIV",
+        "cls": "CsUBJdAJ v1wQQUfA",
+        "id": "",
+        "aweme": "",
+        "e2e": "rooom-info-bar-anchor",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "AZr5KmrG __leftContainer yu4z0zVP",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "F4gIvJUc",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "ceWDfUN1 G1lApzkD __isFullPlayer yaQc1P1Q TZDthWUu qMGxBKyK",
+        "id": "room_info_bar",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      }
+    ]
+  },
+  {
+    "name": "video_page",
+    "url": "https://www.douyin.com/video/7712737964660477224",
+    "path": "/video/7712737964660477224",
+    "title": "奶龙落子无悔🛸想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选ap",
+    "bodyText": "开启读屏标签 读屏标签已关闭 精选 推荐 AI抖音 关注 朋友 我的 直播 放映厅 短剧 小游戏 下载抖音精选 2026 © 抖音 京ICP备16016397号-3 京公网安备11010802050006号 电子营业执照 信息网络传播视听节目许可证 0126733 广播电视节目制作经营许可证 （京）字第11313号 增值电信业务经营许可证 京B2-20170846 网络文化经营许可证 京网文〔2025〕0181-061号 互联网宗教信息服务许可证 京（2025）0000017 药品医疗器械网络信息服务备案 （京）网药械信息备字（2023）第00570号 互联网新闻信息服务许可证 11220230001 （京）人服证字〔2026〕第0600005023号 网络谣言曝光台 网上有害信息举报 违法和不良信息举报 400-140-2108 feedback@douyin.com 算法推荐专项举报 ",
+    "workLikeHrefs": [
+      {
+        "href": "https://www.douyin.com/video/7712737964660477224",
+        "tag": "LINK",
+        "text": ""
+      },
+      {
+        "href": "https://m.douyin.com/share/video/7712737964660477224",
+        "tag": "LINK",
+        "text": ""
+      },
+      {
+        "href": "//www.douyin.com/video/7707860356898524457",
+        "tag": "A",
+        "text": "07:34播放中"
+      },
+      {
+        "href": "//www.douyin.com/video/7707860356898524457",
+        "tag": "A",
+        "text": "奶龙搞怪大作战2  第五十集 #奶龙  #奶龙和"
+      },
+      {
+        "href": "//www.douyin.com/video/7706045937239608591",
+        "tag": "A",
+        "text": "02:46播放中"
+      },
+      {
+        "href": "//www.douyin.com/video/7706045937239608591",
+        "tag": "A",
+        "text": "剑斗罗 VS 菊斗罗，单挑差距真的太大了 #斗罗"
+      },
+      {
+        "href": "//www.douyin.com/video/7698335612817919273",
+        "tag": "A",
+        "text": "10:03播放中"
+      },
+      {
+        "href": "//www.douyin.com/video/7698335612817919273",
+        "tag": "A",
+        "text": "熊出没之冬日乐翻天第五集 谁会拒绝在吃饭时看一集"
+      },
+      {
+        "href": "//www.douyin.com/video/7686709611701692837",
+        "tag": "A",
+        "text": "09:56播放中"
+      },
+      {
+        "href": "//www.douyin.com/video/7686709611701692837",
+        "tag": "A",
+        "text": "下饭的来了  请搬好小板凳 开饭#熊出没 #打开"
+      },
+      {
+        "href": "//www.douyin.com/video/7687202280890970481",
+        "tag": "A",
+        "text": "02:18播放中"
+      },
+      {
+        "href": "//www.douyin.com/video/7687202280890970481",
+        "tag": "A",
+        "text": "大家期待的豆包与千问奶蛙大战来了！ 豆包与千问a"
+      }
+    ],
+    "iframeCount": 3,
+    "awemeIdCount": 0,
+    "awemeIdSample": [],
+    "e2eTags": [
+      "douyin-navigation",
+      "nav-compliance-summary",
+      "nav-compliance-icp-link",
+      "searchbar-input",
+      "searchbar-button",
+      "something-button",
+      "notice-entry",
+      "im-entry",
+      "video-detail",
+      "player-container",
+      "danmaku-container",
+      "xgplayer-page-full-screen",
+      "video-player-auto-play",
+      "video-switch-prev-arrow",
+      "video-switch-next-arrow",
+      "video-player-digg",
+      "feed-comment-icon",
+      "video-player-collect",
+      "video-player-share",
+      "video-play-more",
+      "detail-video-info",
+      "video-share-icon-container",
+      "video-share-container",
+      "detail-video-publish-time",
+      "related-video"
+    ],
+    "cardCandidates": [
+      {
+        "tag": "DIV",
+        "cls": "",
+        "imgs": 47,
+        "vid": true,
+        "id": "root",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "windows-os header-ui LebMor1Z",
+        "imgs": 47,
+        "vid": true,
+        "id": "dark",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "rOzrkmJZ iIM5THgi G_zSMS6O",
+        "imgs": 7,
+        "vid": false,
+        "id": "douyin-navigation",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "AVblXapA",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "jgOh5s24 ZTNSJUJS",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "yP5MkONE llbV_Rqp VaW6TeYk",
+        "imgs": 7,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": "douyin-navigation"
+      },
+      {
+        "tag": "DIV",
+        "cls": "PkTZC_CY VaW6TeYk",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "HW_CFekm XRRgbSD4",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "o3EIrSuh",
+        "imgs": 2,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "Vdu9fhYD",
+        "imgs": 1,
+        "vid": false,
+        "id": "",
+        "dataAweme": "",
+        "e2e": ""
+      }
+    ],
+    "imgAlts": [
+      "icon",
+      "icon",
+      "🛸",
+      "奶龙",
+      "奶龙搞怪大作战2  第五十集 #奶龙  #奶龙和小七  #奶龙搞怪大作战  #下饭视频  #下饭剧",
+      "剑斗罗 VS 菊斗罗，单挑差距真的太大了 #斗罗大陆 #抖音精选App次元季  #抖音精选App征稿中",
+      "熊出没之冬日乐翻天第五集 谁会拒绝在吃饭时看一集熊出没呢 #熊出没  #我在抖音看动画  #打开熊出没的n种方式  #下",
+      "下饭的来了  请搬好小板凳 开饭#熊出没 #打开熊出没的n种方式 #童年动画 #下饭剧 #动画片"
+    ],
+    "ancestorChain": [
+      {
+        "tag": "A",
+        "cls": "RZuwF26I ALink-a",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": "https://beian.mps.gov.cn/"
+      },
+      {
+        "tag": "DIV",
+        "cls": "Vdu9fhYD",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "o3EIrSuh",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "HW_CFekm XRRgbSD4",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "FOOTER",
+        "cls": "UuHqT6od",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      },
+      {
+        "tag": "DIV",
+        "cls": "PkTZC_CY VaW6TeYk",
+        "id": "",
+        "aweme": "",
+        "e2e": "",
+        "href": ""
+      }
+    ]
+  }
+]

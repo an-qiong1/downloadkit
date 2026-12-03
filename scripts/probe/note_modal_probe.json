@@ -1,0 +1,107 @@
+{
+  "noteId": "7546940404206849343",
+  "sw": true,
+  "n1_notePage": {
+    "url": "https://www.douyin.com/note/7546940404206849343",
+    "swState": {
+      "type": "pageState",
+      "page": {
+        "type": "work",
+        "id": "7546940404206849343",
+        "urlPath": "/note/7546940404206849343"
+      },
+      "creator": null,
+      "preview": {
+        "awemeId": "7546940404206849343",
+        "kind": "note",
+        "url": "https://www.douyin.com/note/7546940404206849343",
+        "title": "",
+        "authorSecUid": "",
+        "fromPage": "work",
+        "ts": 1796296201854
+      },
+      "reason": "tick",
+      "ts": 1796296210680
+    }
+  },
+  "n2_modalDirect": {
+    "dom": {
+      "url": "https://www.douyin.com/jingxuan?modal_id=7546940404206849343",
+      "mode": "modal",
+      "videoCount": 3,
+      "videoReady": [
+        4,
+        4,
+        0
+      ],
+      "imgCount": 36,
+      "e2eTags": [
+        "douyin-navigation",
+        "nav-compliance-summary",
+        "nav-compliance-icp-link",
+        "searchbar-input",
+        "searchbar-button",
+        "something-button",
+        "notice-entry",
+        "im-entry",
+        "user-info-living",
+        "recommend-guide-mask",
+        "modal-video-container",
+        "slideList",
+        "feed-item",
+        "feed-active-video",
+        "video-player-auto-play",
+        "video-switch-prev-arrow",
+        "video-switch-next-arrow",
+        "video-avatar",
+        "live-avatar",
+        "feed-follow-icon",
+        "video-player-digg",
+        "feed-comment-icon",
+        "video-player-collect",
+        "video-player-share",
+        "video-play-more",
+        "video-info",
+        "feed-video-nickname",
+        "video-desc",
+        "feed-video",
+        "alink-item"
+      ],
+      "titleCands": [
+        {
+          "text": "say： “海~”展开",
+          "cls": "title cursorPointer"
+        },
+        {
+          "text": "1美元的酒店房间 和100万美元的酒店房间！差距到底有多大？#MrBeast#野兽先生#野兽国语配音#超能挑战赛#老外真会玩展开",
+          "cls": "title cursorPointer"
+        },
+        {
+          "text": "相关搜索：100万美金等于多少人民币",
+          "cls": "under-title-tag ofaQHt3A d4U78Bp2"
+        }
+      ],
+      "modalRootCls": "xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle modalPlayer lowPopup xg",
+      "modalHtmlSample": "<div class=\"xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle modalPlayer lowPopup xgplayer xgplayer-pc xgplayer-playing xgplayer-inactive\" style=\"height: 100%; width: 100%;\" data-xgplayerid=\"d6090618-3547-42d9-acf0-18cb3f48ef9c\"><xg-controls class=\"xgplayer-controls controls_permanent xgplayer-controls-initshow\" unselectable=\"on\" data-index=\"0\">\n    <xg-inner-controls class=\"xg-inner-controls xg-pos\">\n      <xg-left-grid class=\"xg-left-grid\">\n      <xg-icon class=\"xgplayer-play\" data-index=\"0\" data-state=\"play\">\n    <div class=\"xgplayer-icon\">\n    <span role=\"img\" class=\"semi-icon semi-icon-default xg-icon-play\"><svg viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\" style=\"font-size:32px\"><path d=\"M23.5 15.134C24.1667 15.5189 24.1667 16.4811 23.5 16.866L12.25 23.3612C11.5833 23.7461 10.75 23.265 10.75 22.4952L10.75 9.50481C10.75 8.73501 11.5833 8.25388 12.25 8.63878L23.5 15.134Z\" fill=\"currentColor\"></path></svg></span><span role=\"img\" class=\"semi-icon semi-icon-default xg-icon-pause\"><svg viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\" style=\"font-size:"
+    },
+    "swState": {
+      "type": "pageState",
+      "page": {
+        "type": "other",
+        "url": "https://www.douyin.com/jingxuan?modal_id=7546940404206849343"
+      },
+      "creator": null,
+      "preview": {
+        "awemeId": "7546940404206849343",
+        "kind": "note",
+        "url": "https://www.douyin.com/note/7546940404206849343",
+        "title": "say： “海~”",
+        "authorSecUid": "",
+        "fromPage": "modal",
+        "ts": 1796296217037
+      },
+      "reason": "tick",
+      "ts": 1796296220828
+    }
+  }
+}

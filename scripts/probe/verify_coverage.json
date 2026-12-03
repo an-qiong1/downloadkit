@@ -1,0 +1,43 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "recCards",
+      "ok": true,
+      "count": 10,
+      "sample": [
+        ".com/video/7705263294944218406",
+        ".com/video/7707860356898524457",
+        ".com/video/7707508237452463370"
+      ]
+    },
+    {
+      "step": "videoRecHoverA",
+      "ok": true,
+      "expect": "7705263294944218406",
+      "got": "7705263294944218406",
+      "title": "汪汪队立大功：狗狗身陷险境危在旦夕，能否逆天翻盘等来奇迹救援 #汪汪队立大功  #动漫推荐   #轻漫计划  #搞笑视频  #3到6岁儿童益智早教动画"
+    },
+    {
+      "step": "previewSwitchB",
+      "ok": true,
+      "expect": "7707860356898524457",
+      "got": "7707860356898524457",
+      "title": "奶龙搞怪大作战2  第五十集 #奶龙  #奶龙和小七  #奶龙搞怪大作战  #下饭视频  #下饭剧"
+    },
+    {
+      "step": "downloadB",
+      "ok": true,
+      "status": "done",
+      "summary": "",
+      "errors": [],
+      "url": "https://www.douyin.com/video/7707860356898524457"
+    },
+    {
+      "step": "homeHoverRegress",
+      "ok": true,
+      "expect": "7712737964660477224",
+      "got": "7712737964660477224"
+    }
+  ]
+}
