@@ -1,0 +1,144 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "recCards",
+      "ok": true,
+      "count": 10,
+      "sample": [
+        ".com/video/7690200882625006867",
+        ".com/video/7711325886792758707",
+        ".com/video/7707860356898524457"
+      ]
+    },
+    {
+      "step": "hoverCardA",
+      "ok": true,
+      "expect": "7690200882625006867",
+      "got": "7690200882625006867",
+      "kind": "video",
+      "title": "咕嘎末日生存：一口气看完雪糕末日 #咕咕嘎嘎 #末日 #雪糕",
+      "url": "https://www.douyin.com/video/7690200882625006867"
+    },
+    {
+      "step": "queueAddA",
+      "ok": true,
+      "id": "7690200882625006867"
+    },
+    {
+      "step": "hoverCardB",
+      "ok": true,
+      "expect": "7711325886792758707",
+      "got": "7711325886792758707",
+      "kind": "video",
+      "title": "蛋仔派对：逆袭对战大合集！#蛋仔派对 #蛋仔高玩小课堂#蛋仔",
+      "url": "https://www.douyin.com/video/7711325886792758707"
+    },
+    {
+      "step": "queueAddB",
+      "ok": true,
+      "id": "7711325886792758707"
+    },
+    {
+      "step": "dupDedup",
+      "ok": true,
+      "count": 2,
+      "ids": [
+        "7690200882625006867",
+        "7711325886792758707"
+      ]
+    },
+    {
+      "step": "queueAddNote",
+      "ok": true,
+      "ids": [
+        "7546940404206849343",
+        "7690200882625006867",
+        "7711325886792758707"
+      ],
+      "id_note": "7546940404206849343"
+    },
+    {
+      "step": "queueFields",
+      "ok": true,
+      "items": [
+        {
+          "awemeId": "7546940404206849343",
+          "kind": "note",
+          "title": "say： 海~",
+          "url": "https://www.douyin.com/note/7546940404206849343"
+        },
+        {
+          "awemeId": "7690200882625006867",
+          "kind": "video",
+          "title": "dup A",
+          "url": "https://www.douyin.com/video/7690200882625006867"
+        },
+        {
+          "awemeId": "7711325886792758707",
+          "kind": "video",
+          "title": "蛋仔派对：逆袭对战大合集！#蛋仔派对 #蛋仔高玩小课堂#蛋仔",
+          "url": "https://www.douyin.com/video/7711325886792758707"
+        }
+      ]
+    },
+    {
+      "step": "downloadAll",
+      "ok": true,
+      "submitted": 3,
+      "errors": [],
+      "taskIds": [
+        "agent_douyin_work_1796310611543",
+        "agent_douyin_work_1796310611566",
+        "agent_douyin_work_1796310611598"
+      ],
+      "awemeIds": [
+        "7711325886792758707",
+        "7690200882625006867",
+        "7546940404206849343"
+      ]
+    },
+    {
+      "step": "task_7711325886792758707",
+      "ok": true,
+      "status": "done",
+      "summary": "",
+      "errors": [],
+      "prod": [
+        {
+          "path": "袭对战大合集！#蛋仔派对 #蛋仔高玩小课堂#蛋仔奇思妙想计划#蛋仔AI世界#蛋仔派对世界书 2026-11-24.mp4",
+          "exists": true,
+          "bytes": 55860652
+        }
+      ]
+    },
+    {
+      "step": "task_7690200882625006867",
+      "ok": true,
+      "status": "done",
+      "summary": "",
+      "errors": [],
+      "prod": [
+        {
+          "path": "：一口气看完雪糕末日 #咕咕嘎嘎 #末日 #雪糕 ##抖音精选App次元季#updream 2026-09-28.mp4",
+          "exists": true,
+          "bytes": 194211035
+        }
+      ]
+    },
+    {
+      "step": "task_7546940404206849343",
+      "ok": true,
+      "status": "done",
+      "summary": "",
+      "errors": [],
+      "prod": [
+        {
+          "path": "Downloads\\DownloadKit\\images\\🐡 say： “海~”👋🏻 2025-09-06_1.webp",
+          "exists": true,
+          "bytes": 229022
+        }
+      ]
+    }
+  ]
+}
