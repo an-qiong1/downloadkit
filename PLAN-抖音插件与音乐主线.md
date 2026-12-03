@@ -382,6 +382,15 @@ build/                             # 打包、安装、真实环境验收
 - [x] **悬停防抖**：`content.js` 同一作品 800ms 内不重复广播，快速扫过卡片不刷屏。
 - 说明：服务端任务状态本身持久化（`agent_tasks.json`），扩展登记只是轻量索引，「打开文件夹」需服务端加接口 + 重建 exe，留待后续。
 
+**R2-7 弹层(modal)识别补齐（2026-12-03，上轮限流中断的后续接续）**：
+- [x] **视频弹层 `modal_id` 识别**：首页/推荐页点作品后 URL 变 `/jingxuan?modal_id=<id>`，`parseModalWork()` 从 query 取 id；`syncAutoPreview()` 在 URL 作品键变化时把预览切到当前作品。
+- [x] **图文(note)弹层 kind 判据修复**：两轮 DOM 取证发现图文弹层首个 `<video>` 是 **BGM mp3**（`ies-music` src），被旧判据误判为 video。改为「首 video 是 BGM 且容器内大图≥2 → note；有真实视频流 → video；大图>0 → note」。
+- [x] **弹层标题正确提取**：`extractWorkDomTitle()` 作用域收进 `[data-e2e="modal-video-container"]`，避免取背景推荐卡标题；剥离「展开」后缀。实测取到「say： 海~」。
+- [x] **modal URL 按 kind 修正**：旧代码弹层 URL 一律拼 `/video/<id>`，图文会错下成视频；改为 `kind==note → /note/`。
+- [x] **`refreshModalMeta()` 接线**：定义但从未被调用的死代码 → 接入 2s 定时器 + 首帧 3s 延迟校正，弹层晚渲染时补 kind/标题/URL。
+- 验证：`note_modal_probe.py` N2 kind=note/标题/URL 全对；`modal_dom_diag.py` 视频弹层无回归；`verify_coverage.py` **5/5 绿**（视频页推荐流 hover 识别 / 预览 A→B 切换 / 提交 B 下载防错下 A / 首页 hover 回归）。
+- 未尽：搜索页 `/search/`、关注页 `/follow`（需登录渲染作品区，probe 未覆盖）、直播页卡片结构；实况照片 `kind=live_photo` 的弹层判据未专项取证（当前按 video 处理，服务端会再校正）。
+
 **R2 完成标准**：至少 20 次预览识别零错配；其中 5 个不同作品真实下载零错配。产物真实存在且可播放，并发重复点击和跨入口重复下载不产生第二份。
 
 ---
@@ -634,3 +643,4 @@ build/                             # 打包、安装、真实环境验收
 | 2026-12-03 | R3-3 容量预检实现 | 新增 `downloadkit/capacity_check.py`。参数用本机真实文件校准（初版凭感觉写 350KB/s、400KB/图、3MB/实况，实测全部高估 2–3 倍，已改为 150KB/s、460KB、1.5MB）。真实 24 作品验证估算/实测 **1.49**（合理区间内），兜底项 0。**修掉一个实测出来的设计错误**：固定 2GB 系统余量会把「剩 1GB、需下 60MB」判成不足，改为自适应 `max(200MB, min(2GB, 剩余×10%))`。查不到剩余空间一律拒绝。超额给三档建议。27 例单测（注入磁盘替身），全量 **1566 passed / 6 skipped / 0 failed** |
 | 2026-12-03 | R3-3 批量编排实现 | 新增 `downloadkit/batch_download.py`。**重点解决计划提示的目录变更风险**：`legacy_lookup()` 在入队前把旧扁平目录里已有的文件认领进索引，避免改布局导致整批重下；先验证 `expected_basename()` 与 `douyin.py:build_download_base` **逐字节一致**（8 组边界用例），再测真实盘 51 个文件 **认领 51/51、虚构作品零误命中**。编排顺序：去重→认领→裁剪→上限→容量预检。修掉一处语义混淆（`skip_existing=False` 时 done 该进来、但 downloading/pending 仍须挡住，两处判断原先不一致）。`BatchResult` 含 `reconcile()` 对账、清单支持 JSONL/CSV。32 例单测，全量 **1628 passed / 6 skipped / 0 failed** |
 | 2026-12-03 | R3-3 执行器与真实接线 | 新增 `batch_runner.py`（批次执行）+ `batch_adapter.py`（接真实下载链）。**暂停/取消传播**：批次标志挡后续 + 转发给正在跑的子任务，两者都做才不会「点了暂停还在下」；用 FakeQueue 测住转发确实发生。**统计口径重写**：初版绕，`reconcile` 必然对不平，改为恒等式 `total == done+failed+skipped+cancelled` 并自检。**作者目录安全**：`safe_author_dir()` 实测 12 组恶意输入（`../../etc`、`C:\Windows`、超长、尾部点）全部挡住。**每次按 aweme_id 重新解析**，不复用缓存地址（5–15 秒过期）。端到端实测：采集 24 → 待下 23 + 认领旧文件 1 → 成功 23/跳过 1/失败 0 对账 PASS → 第二次 plan 0 个待下。19+23 例单测，全量 **1670 passed / 6 skipped / 0 failed** |
+| 2026-12-03 | R2-7 弹层(modal)识别修复（上轮中断后续） | 上轮窗口在攻「图文(note)弹层预览为空」时被限流中断，工作树留了 `content.js` 未提交改动 + 新一轮 probe。本轮继续：① 两轮 DOM 取证钉死判据——**图文弹层首 `<video>` 是 BGM mp3**（`ies-music` src，ready=4）且容器内多张大图（5+），视频弹层首 video 是当前作品真实视频流（blob:）且大图≤2；② 修 `detectModalKind`（BGM+大图→note，真实视频流→video）；③ 修 `extractWorkDomTitle`（作用域收进弹层容器，避免取背景卡标题）+ 剥离「展开」后缀；④ 修 modal URL 写死 `/video/` 的 bug（图文错下成视频）；⑤ `refreshModalMeta` 定义但从未接线 → 接入 2s 定时器 + 首帧 3s 延迟校正。验证：note 弹层 kind=note/标题「say： 海~」/URL 指向 `/note/` ✅；视频弹层分段回归绿 ✅；覆盖验证 5/5（视频页 hover 识别/预览切换/下载 B 防错下/首页 hover 回归）✅ |
