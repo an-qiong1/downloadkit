@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "DownloadKit 下载助手",
+  "version": "0.1.0",
+  "description": "在抖音网页上识别最近预览的作品和当前作者主页，一键调本机 DownloadKit 下载（单作品/作者全部作品）。",
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.douyin.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.douyin.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "DownloadKit 下载助手",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

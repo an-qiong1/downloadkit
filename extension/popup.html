@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>DownloadKit 下载助手</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #1f2329;
+    --muted: #8a919f;
+    --line: #e5e7eb;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --err: #dc2626;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 340px; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--bg);
+  }
+  header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  header .logo { width: 22px; height: 22px; border-radius: 6px; }
+  header h1 { font-size: 14px; font-weight: 600; flex: 1; }
+  header .status {
+    font-size: 11px; color: var(--muted);
+    display: flex; align-items: center; gap: 4px;
+  }
+  header .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--err); }
+  header .dot.on { background: var(--ok); }
+  section { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: none; }
+  .sec-title {
+    font-size: 11px; font-weight: 600; color: var(--muted);
+    margin-bottom: 8px; text-transform: uppercase; letter-spacing: .04em;
+  }
+  .item {
+    display: flex; flex-direction: column; gap: 4px;
+    background: #f9fafb;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 10px;
+  }
+  .item .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis;
+             white-space: nowrap; max-width: 100%; }
+  .item .s { font-size: 12px; color: var(--muted); }
+  .row { display: flex; gap: 8px; margin-top: 6px; }
+  button {
+    flex: 1; padding: 8px 10px;
+    border: none; border-radius: var(--radius);
+    font-size: 13px; cursor: pointer;
+    background: var(--accent); color: #fff; font-weight: 500;
+  }
+  button:hover { background: var(--accent-hover); }
+  button.ghost {
+    background: #fff; color: var(--text);
+    border: 1px solid var(--line);
+  }
+  button.ghost:hover { background: #f3f4f6; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .mono { font-family: Consolas, monospace; font-size: 11px; }
+  .empty { color: var(--muted); padding: 6px 0; font-size: 12px; }
+  .progress { margin-top: 8px; font-size: 12px; color: var(--text); }
+  .progress .bar {
+    height: 6px; background: var(--line); border-radius: 3px;
+    margin-top: 4px; overflow: hidden;
+  }
+  .progress .bar > span {
+    display: block; height: 100%; background: var(--accent); width: 0%;
+    transition: width .3s;
+  }
+  .result { margin-top: 8px; font-size: 12px; word-break: break-all; }
+  .result.ok { color: var(--ok); }
+  .result.err { color: var(--err); }
+  footer { padding: 8px 14px; font-size: 11px; color: var(--muted); }
+  .link { color: var(--accent); cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" style="background:linear-gradient(135deg,#2563eb,#7c3aed);"></div>
+  <h1>DownloadKit</h1>
+  <div class="status" id="svcStatus"><span class="dot" id="svcDot"></span><span id="svcText">检测中…</span></div>
+</header>
+
+<section id="secCreators" style="display:none;">
+  <div class="sec-title">当前作者主页</div>
+  <div class="item">
+    <div class="t" id="creatorName">…</div>
+    <div class="s mono" id="creatorUid"></div>
+    <div class="row">
+      <button id="btnBatch">下载全部作品</button>
+    </div>
+    <div class="progress" id="batchProgress" style="display:none;"></div>
+    <div class="result" id="batchResult"></div>
+  </div>
+</section>
+
+<section id="secPreview" style="display:none;">
+  <div class="sec-title">最近预览</div>
+  <div class="item">
+    <div class="t" id="previewTitle">…</div>
+    <div class="s" id="previewMeta"></div>
+    <div class="row">
+      <button id="btnDownload">下载这个作品</button>
+    </div>
+    <div class="progress" id="workProgress" style="display:none;"></div>
+    <div class="result" id="workResult"></div>
+  </div>
+</section>
+
+<section id="secNone">
+  <div class="sec-title">当前页面</div>
+  <div class="empty" id="noneText">当前页面没有可下载的内容。<br/>请打开抖音作者主页或某个作品页。</div>
+</section>
+
+<footer>
+  <span id="footerText">DownloadKit 下载助手 v0.1.0</span>
+</footer>
+
+<script src="popup.js"></script>
+</body>
+</html>
