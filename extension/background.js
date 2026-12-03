@@ -47,6 +47,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const oldest = tabStates.keys().next().value;
       tabStates.delete(oldest);
     }
+    // 主动广播新状态给已打开的 popup（悬停/切页实时刷新）
+    try {
+      chrome.runtime.sendMessage({ type: "tabStateChanged", tabId: sender.tab.id, state: msg })
+        .catch(() => {}); // popup 未打开时忽略
+    } catch (_) { /* ignore */ }
   }
 });
 
@@ -57,7 +62,6 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 /** popup 查询当前标签页状态。 */
 async function getStateForTab(senderTabId) {
-  // 主动问 content 一次，拿到最新（比缓存准）
   const tabId = senderTabId;
   let fresh = null;
   if (tabId !== undefined) {
@@ -70,7 +74,11 @@ async function getStateForTab(senderTabId) {
       }
     } catch (_) { /* content 脚本未注入/页面未加载，用缓存 */ }
   }
-  return fresh || tabStates.get(tabId) || { page: null, preview: null };
+  // 合并 fresh 与缓存：fresh 优先，缺的字段（如 creator）用缓存补
+  const cache = tabStates.get(tabId) || null;
+  if (fresh && cache) return { ...cache, ...fresh };
+  if (fresh) return fresh;
+  return cache || { page: null, creator: null, preview: null };
 }
 
 // ── 任务编排 ──────────────────────────────────────────────────────

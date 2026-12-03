@@ -145,14 +145,27 @@ function formatResult(task) {
 
 // ── 事件绑定 ──────────────────────────────────────────────────────
 
-$("btnBatch").addEventListener("click", async () => {
+/** 读取当前活动标签页状态；失败返回 null。 */
+async function getActiveState() {
   const tab = (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
   const resp = await chrome.runtime.sendMessage({
     type: "getTabState", tabId: tab && tab.id,
   });
-  const st = resp && resp.state;
+  return (resp && resp.state) || null;
+}
+
+function showResult(el, text, cls = "") {
+  el.textContent = text;
+  el.className = "result " + cls;
+}
+
+$("btnBatch").addEventListener("click", async () => {
+  const st = await getActiveState();
   const page = st && st.page;
-  if (!page || page.type !== "creator" || !page.secUid) return;
+  if (!page || page.type !== "creator" || !page.secUid) {
+    showResult($("batchResult"), "未识别到作者主页，请先打开某个作者的抖音主页", "err");
+    return;
+  }
   const input = `https://www.douyin.com/user/${page.secUid}`;
 
   $("btnBatch").disabled = true;
@@ -173,30 +186,26 @@ $("btnBatch").addEventListener("click", async () => {
       (t, err) => {
         $("btnBatch").disabled = false;
         if (err) {
-          $("batchResult").textContent = `失败：${err}`;
-          $("batchResult").classList.add("err");
+          showResult($("batchResult"), `失败：${err}`, "err");
           return;
         }
         const r = formatResult(t);
-        $("batchResult").textContent = r.text;
-        $("batchResult").className = "result " + r.cls;
+        showResult($("batchResult"), r.text, r.cls);
       }
     );
   } catch (e) {
     $("btnBatch").disabled = false;
-    $("batchResult").textContent = `失败：${e.message}`;
-    $("batchResult").classList.add("err");
+    showResult($("batchResult"), `失败：${e.message}`, "err");
   }
 });
 
 $("btnDownload").addEventListener("click", async () => {
-  const tab = (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-  const resp = await chrome.runtime.sendMessage({
-    type: "getTabState", tabId: tab && tab.id,
-  });
-  const st = resp && resp.state;
+  const st = await getActiveState();
   const preview = st && st.preview;
-  if (!preview || !preview.awemeId) return;
+  if (!preview || !preview.awemeId) {
+    showResult($("workResult"), "还没有预览到作品，请先把鼠标移到某个作品卡片上", "err");
+    return;
+  }
 
   $("btnDownload").disabled = true;
   $("workProgress").style.display = "";
@@ -217,20 +226,27 @@ $("btnDownload").addEventListener("click", async () => {
       (t, err) => {
         $("btnDownload").disabled = false;
         if (err) {
-          $("workResult").textContent = `失败：${err}`;
-          $("workResult").classList.add("err");
+          showResult($("workResult"), `失败：${err}`, "err");
           return;
         }
         const r = formatResult(t);
-        $("workResult").textContent = r.text;
-        $("workResult").className = "result " + r.cls;
+        showResult($("workResult"), r.text, r.cls);
       }
     );
   } catch (e) {
     $("btnDownload").disabled = false;
-    $("workResult").textContent = `失败：${e.message}`;
-    $("workResult").classList.add("err");
+    showResult($("workResult"), `失败：${e.message}`, "err");
   }
 });
 
 init();
+
+// ── 实时刷新 ──────────────────────────────────────────────────────
+// popup 打开期间，content 每次悬停/切页上报，background 会广播；
+// 这里收到就重新渲染，让「最近预览」跟着光标实时变化（不用关掉重开）。
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.type === "tabStateChanged") {
+    const tab = msg.state || null;
+    if (tab && tab.page) renderState(tab);
+  }
+});

@@ -69,36 +69,101 @@
   /** 最近一次预览到的作品（内存 + 广播）。 */
   let lastPreview = null;
 
-  /** 尝试从元素或其链接解析作品 ID。
-   *  支持 /video/{id} 和 /note/{id} 两种 href，以及二次跳转短链。
+  /** 尝试从元素或其所在卡片解析作品 ID。
+   *  支持三种卡片形态：
+   *   A. 作者页 / 搜索页：<a href="//www.douyin.com/video/xxx" / note/xxx>
+   *   B. 首页精选（/jingxuan）：<div ... data-aweme-id="xxx" href="//www.douyin.com/video/xxx">
+   *      （div 带 href 属性，不是 <a> 标签，且常有 data-aweme-id 直给 ID）
+   *   C. 其他带 data-aweme-id 的容器（悬停兜底）
    */
   function parseWorkFromElement(el) {
-    // 向上找最近的 <a>（作品卡片整体可点）
+    // 1. 向上找 <a>（作者页卡片形态）
     let anchor = el.closest ? el.closest("a[href]") : null;
-    if (!anchor) return null;
-    const href = anchor.getAttribute("href") || "";
-    const m = href.match(/\/(video|note)\/(\d{15,20})/);
-    if (!m) return null;
-    const kind = m[1] === "note" ? "note" : "video";
-    const id = m[2];
-    // 作者 ID：卡片内可能带，或从当前页拿
-    const page = identifyPage();
-    return {
-      awemeId: id,
-      kind,
-      url: `https://www.douyin.com/${m[1]}/${id}`,
-      title: extractCardTitle(anchor) || "",
-      authorSecUid: page.secUid || "",
-      fromPage: page.type,
-    };
+    if (anchor) {
+      const href = anchor.getAttribute("href") || "";
+      const m = href.match(/\/(video|note)\/(\d{15,20})/);
+      if (m) {
+        const kind = m[1] === "note" ? "note" : "video";
+        const id = m[2];
+        const page = identifyPage();
+        return {
+          awemeId: id,
+          kind,
+          url: `https://www.douyin.com/${m[1]}/${id}`,
+          title: extractCardTitle(anchor) || "",
+          authorSecUid: page.secUid || extractAuthorFromCard(anchor),
+          fromPage: page.type,
+        };
+      }
+    }
+
+    // 2. 首页等 div 卡片：data-aweme-id 直给 or href 属性
+    let card = el.closest ? el.closest("[data-aweme-id]") : null;
+    if (card) {
+      const id = card.getAttribute("data-aweme-id");
+      if (id && /^\d{15,20}$/.test(id)) {
+        const href = card.getAttribute("href") || "";
+        const m = href.match(/\/(video|note)\//);
+        const kind = (m && m[1] === "note") ? "note" : "video";
+        const page = identifyPage();
+        return {
+          awemeId: id,
+          kind,
+          url: `https://www.douyin.com/${kind}/${id}`,
+          title: extractCardTitle(card) || "",
+          authorSecUid: page.secUid || extractAuthorFromCard(card),
+          fromPage: page.type,
+        };
+      }
+    }
+
+    // 3. 兜底：href 属性带作品（div 形态，如精选卡片）
+    let holder = el.closest ? el.closest('[href*="/video/"], [href*="/note/"]') : null;
+    if (holder && holder.tagName !== "A") {
+      const href = holder.getAttribute("href") || "";
+      const m = href.match(/\/(video|note)\/(\d{15,20})/);
+      if (m) {
+        const kind = m[1] === "note" ? "note" : "video";
+        const id = m[2];
+        const page = identifyPage();
+        return {
+          awemeId: id,
+          kind,
+          url: `https://www.douyin.com/${m[1]}/${id}`,
+          title: extractCardTitle(holder) || "",
+          authorSecUid: page.secUid || "",
+          fromPage: page.type,
+        };
+      }
+    }
+    return null;
   }
 
-  /** 尽量从卡片里提取标题（图片卡/视频卡的描述文本）。 */
-  function extractCardTitle(anchor) {
-    // 标题一般在卡片内部带 title 属性的元素，或描述容器
-    const t = anchor.querySelector('[title]');
-    if (t && t.getAttribute("title")) return t.getAttribute("title");
-    // 兜底：页面 title（首屏）
+  /** 从卡片里提取作者 sec_uid（首页卡片无作者页上下文时兜底）。 */
+  function extractAuthorFromCard(card) {
+    const a = card.querySelector ? card.querySelector("a[href*='/user/']") : null;
+    if (!a) return "";
+    const m = (a.getAttribute("href") || "").match(/\/user\/([^/?]+)/);
+    return m ? m[1] : "";
+  }
+
+  /** 尽量从卡片里提取标题。
+   *  首页精选卡片的标题在 img[alt]（完整、可读），
+   *  作者页卡片标题在 [title] 属性或页面 title。
+   */
+  function extractCardTitle(card) {
+    // 1. 卡片内 img alt（首页精选卡片标题最全）
+    const img = card.querySelector ? card.querySelector("img[alt]") : null;
+    if (img) {
+      const alt = img.getAttribute("alt") || "";
+      if (alt.trim() && alt.trim() !== "icon") return alt.trim().slice(0, 80);
+    }
+    // 2. 带 title 属性的元素
+    const t = card.querySelector ? card.querySelector("[title]") : null;
+    if (t && t.getAttribute("title")) return t.getAttribute("title").trim();
+    // 3. 视频元素 title
+    const v = card.querySelector ? card.querySelector("video[title]") : null;
+    if (v && v.getAttribute("title")) return v.getAttribute("title").trim();
     return "";
   }
 
@@ -166,9 +231,15 @@
   broadcastState("init");
 
   // 收到 background 查询时立即回当前状态（popup 打开用）
+  // 注意：必须带上 creator（作者主页区渲染依赖它），否则 popup 会显示"未知作者"
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg && msg.type === "getState") {
-      sendResponse({ page: identifyPage(), preview: lastPreview, ts: Date.now() });
+      const page = identifyPage();
+      let creator = null;
+      if (page.type === "creator" && page.secUid) {
+        creator = { secUid: page.secUid, ...extractCreatorInfo() };
+      }
+      sendResponse({ page, creator, preview: lastPreview, ts: Date.now() });
     }
     return true;
   });
