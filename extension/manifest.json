@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DownloadKit 下载助手",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "在抖音网页上识别最近预览的作品和当前作者主页，一键调本机 DownloadKit 下载（单作品/作者全部作品）。",
   "permissions": [
     "storage",
