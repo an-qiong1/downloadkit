@@ -1,0 +1,60 @@
+[1] 采集真实作者…
+    status=complete complete=True 作品=24 页=2
+    kind 分布: {'live_photo': 6, 'note': 8, 'video': 10}
+[2] 参与验证的图片类作品: 14 个
+[3] 共 14 个：成功 14、跳过 0、失败 0，输出目录 C:\Users\AQ\AppData\Local\Temp\dlk_r4_img_verify\out\animated, C:\Users\AQ\AppData\Local\Temp\dlk_r4_img_verify\out\images
+    对账: PASS
+[4] 产物对账:
+    7709345102305678666 live_photo status=done size=800029 magic=JPEG
+    7709345102305678666 live_photo status=done size=930104 magic=JPEG
+    7709345102305678666 live_photo status=done size=1029938 magic=JPEG
+    7709345102305678666 live_photo status=done size=326784 magic=WEBP
+    7709345102305678666 live_photo status=done size=295102 magic=WEBP
+    7709345102305678666 live_photo status=done size=377980 magic=WEBP
+    7709345102305678666 live_photo status=done size=492860 magic=WEBP
+    7709011854656078513 note       status=done size=157206 magic=WEBP
+    7706153195479422437 live_photo status=done size=469372 magic=JPEG
+    7706153195479422437 live_photo status=done size=108604 magic=WEBP
+    7696452722951170491 note       status=done size=143410 magic=WEBP
+    7696452722951170491 note       status=done size=65656 magic=WEBP
+    7696452722951170491 note       status=done size=63132 magic=WEBP
+    7696452722951170491 note       status=done size=65816 magic=WEBP
+    7696452722951170491 note       status=done size=92128 magic=WEBP
+    7674873568740385209 note       status=done size=710156 magic=WEBP
+    7673864678057070757 note       status=done size=82866 magic=WEBP
+    7653097500639791217 live_photo status=done size=186356 magic=JPEG
+    7653097500639791217 live_photo status=done size=200537 magic=JPEG
+    7653097500639791217 live_photo status=done size=153764 magic=JPEG
+    7653097500639791217 live_photo status=done size=233298 magic=JPEG
+    7653097500639791217 live_photo status=done size=13742 magic=WEBP
+    7653097500639791217 live_photo status=done size=27798 magic=WEBP
+    7653097500639791217 live_photo status=done size=20388 magic=WEBP
+    7653097500639791217 live_photo status=done size=25738 magic=WEBP
+    7653097500639791217 live_photo status=done size=27514 magic=WEBP
+    7653097500639791217 live_photo status=done size=23896 magic=WEBP
+    7629318756988441073 live_photo status=done size=337008 magic=JPEG
+    7629318756988441073 live_photo status=done size=115444 magic=WEBP
+    7624516866979534586 note       status=done size=317436 magic=WEBP
+    7617089751309717413 live_photo status=done size=665363 magic=JPEG
+    7617089751309717413 live_photo status=done size=855622 magic=JPEG
+    7617089751309717413 live_photo status=done size=641908 magic=JPEG
+    7617089751309717413 live_photo status=done size=667230 magic=JPEG
+    7617089751309717413 live_photo status=done size=603183 magic=JPEG
+    7617089751309717413 live_photo status=done size=63450 magic=WEBP
+    7617089751309717413 live_photo status=done size=211238 magic=WEBP
+    7617089751309717413 live_photo status=done size=226908 magic=WEBP
+    7617089751309717413 live_photo status=done size=201242 magic=WEBP
+    7617089751309717413 live_photo status=done size=302486 magic=WEBP
+    7617089751309717413 live_photo status=done size=195378 magic=WEBP
+    7617089751309717413 live_photo status=done size=140908 magic=WEBP
+    7617089751309717413 live_photo status=done size=397322 magic=WEBP
+    7617089751309717413 live_photo status=done size=188402 magic=WEBP
+    7617089751309717413 live_photo status=done size=299256 magic=WEBP
+    7604751311863863481 note       status=done size=184020 magic=WEBP
+    7595572960732621745 note       status=done size=208094 magic=WEBP
+    7595572960732621745 note       status=done size=203076 magic=WEBP
+    7595572960732621745 note       status=done size=216830 magic=WEBP
+    7587803322221628730 live_photo status=done size=399896 magic=JPEG
+    7587803322221628730 live_photo status=done size=131758 magic=WEBP
+    7546940404206849343 note       status=done size=229022 magic=WEBP
+[5] 坏文件数: 0
