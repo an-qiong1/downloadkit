@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     downloadkit one-click build script (portable build)
 .DESCRIPTION

@@ -81,6 +81,17 @@ a = Analysis(
         'clr_loader',
         'pythonnet',
         'bottle',
+        # R4 统一任务接口（/api/agent/*）：路由在 server.py 函数体内延迟
+        # import agent_service，agent_service 又在函数体内延迟 import 批量
+        # 链路各模块（同 playwright 的收集问题，静态分析必漏），
+        # 必须显式收进包，否则新 exe 里 agent 路由 ImportError → 500。
+        'downloadkit.agent_service',
+        'downloadkit.batch_adapter',
+        'downloadkit.batch_runner',
+        'downloadkit.batch_download',
+        'downloadkit.creator_collector',
+        'downloadkit.work_index',
+        'downloadkit.download_queue',
     ] + pw_hiddenimports + dp_hiddenimports + yt_hiddenimports,
     hookspath=[],
     hooksconfig={},

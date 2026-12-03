@@ -1200,6 +1200,114 @@ class DouyinBrowser:
             logger.error(f"下载失败 {aweme_id}: {type(e).__name__}: {e}")
             raise
 
+    async def download_picture(
+        self,
+        url: str,
+        out_dir: Path,
+        filename: Optional[str] = None,
+        task_id: Optional[str] = None,
+        progress_callback=None,
+    ) -> Path:
+        """
+        在浏览器页面上下文中下载一张图片（douyinpic CDN）。
+
+        为什么不用 httpx：douyinpic 图片 CDN 对无浏览器会话的外部客户端
+        做连接层拒绝（实测 ConnectError，errno=None；浏览器页面内
+        fetch 同一 URL 100% HTTP 200）。必须在页面上下文中拉取，
+        与视频下载同理（带登录 cookie / 浏览器指纹）。
+
+        Args:
+            url: 图片直链（douyinpic.com）
+            out_dir: 输出目录
+            filename: 文件名（不含扩展名）
+            task_id: 批量任务 id（暂停/取消检查用）
+            progress_callback: (done: int, total: int)
+
+        Returns:
+            下载完成的 Path（扩展名已按魔数对齐）
+        """
+        import base64
+        import time as _time
+
+        out_dir = Path(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        page = await self._get_page()
+        started = _time.time()
+
+        try:
+            res = await page.evaluate(
+                r"""async (url) => {
+                    try {
+                        const r = await new Promise((ok, no) => {
+                            const x = new XMLHttpRequest();
+                            x.open('GET', url, true);
+                            x.responseType = 'arraybuffer';
+                            x.setRequestHeader('Referer', 'https://www.douyin.com/');
+                            x.onload = () => ok(x);
+                            x.onerror = () => no(new Error('xhr error'));
+                            x.timeout = 60000;
+                            x.send();
+                        });
+                        if (r.status === 403 || r.status === 401) {
+                            return {ok: false, expired: true, status: r.status};
+                        }
+                        const u8 = new Uint8Array(r.response);
+                        if (u8.length === 0) {
+                            return {ok: false, empty: true};
+                        }
+                        let str = '';
+                        for (let i = 0; i < u8.length; i += 0x8000) {
+                            str += String.fromCharCode.apply(
+                                null, u8.subarray(i, i + 0x8000));
+                        }
+                        return {ok: true, b64: btoa(str), len: u8.length,
+                                head: Array.from(u8.slice(0, 4))};
+                    } catch (e) {
+                        return {ok: false, err: String(e)};
+                    }
+                }""",
+                url,
+            )
+
+            if not res.get("ok"):
+                if res.get("expired"):
+                    raise _StreamExpired(
+                        f"图片签名已过期 (HTTP {res.get('status')})"
+                    )
+                if res.get("empty"):
+                    raise RuntimeError("图片请求返回空数据")
+                raise RuntimeError(
+                    f"图片下载失败: {res.get('err', 'unknown')}"
+                )
+
+            data = base64.b64decode(res["b64"])
+            # 魔数识别扩展名：WEBP(RIFF....WEBP) / JPEG(FFD8FF) / PNG(89504E47)
+            head = bytes(res.get("head") or data[:4])
+            if head[:4] == b"RIFF":
+                ext = ".webp"
+            elif head[:3] == b"\xff\xd8\xff":
+                ext = ".jpg"
+            elif head[:4] == b"\x89PNG":
+                ext = ".png"
+            else:
+                ext = ""  # 未知则保留调用方给的扩展名
+
+            target = out_dir / f"{filename or 'image'}{ext}"
+            with open(target, "wb") as f:
+                f.write(data)
+
+            elapsed = _time.time() - started
+            logger.info(
+                f"图片下载完成 {target.name}: {len(data):,} bytes "
+                f"用时 {elapsed:.1f}s"
+            )
+            if progress_callback:
+                progress_callback(len(data), len(data))
+            return target
+        except Exception as e:
+            logger.error(f"图片下载失败 {url[:60]}: {type(e).__name__}: {e}")
+            raise
+
     async def resolve_note(
         self,
         aweme_id: str,

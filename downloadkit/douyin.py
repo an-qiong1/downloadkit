@@ -2232,7 +2232,61 @@ async def _fetch_content_browser(input_text: str) -> Optional[DouyinContent]:
 
             return content
 
-    item = await browser.resolve_stream(aweme_id)
+    # 单作品链接常以 /video/{id} 形态给出，而作品本身可能是图文/实况：
+    # resolve_stream 在视频页抓不到流（"未捕获到视频流"）。
+    # 这时回退按图文/实况解析（resolve_note 内部自带落地页类型纠正：
+    # 若是视频会被重定向回 /video/ 并返回 type_mismatch）。
+    try:
+        item = await browser.resolve_stream(aweme_id)
+    except Exception as _stream_err:
+        logger.warning(
+            f"[Fetch:browser] resolve_stream 失败({_stream_err})，"
+            f"回退按图文/实况解析"
+        )
+        try:
+            note_data = await browser.resolve_note(aweme_id)
+        except Exception as _note_err:
+            raise RuntimeError(
+                f"视频与图文解析均失败: {_stream_err} / {_note_err}"
+            ) from _stream_err
+        if note_data.get("type_mismatch"):
+            # 落地页其实是视频：按视频解析才是本分，附带原始错误
+            raise RuntimeError(
+                f"未捕获到视频流 ({_stream_err})"
+            ) from _stream_err
+
+        content = DouyinContent(
+            item_id=aweme_id,
+            content_type=(ContentType.ANIMATED if note_data["motion_pairs"]
+                          else ContentType.IMAGE),
+            title=note_data["title"] or f"douyin_{aweme_id}",
+            author=note_data["author"] or "",
+            video_url_watermark="",
+            file_ext="jpg",
+            backend="browser",
+            author_sec_uid=note_data.get("author_sec_uid", ""),
+            publish_date=note_data.get("publish_date", ""),
+        )
+        for img_url in note_data.get("images", []):
+            content.images.append(
+                MediaItem(url=img_url, type="image", file_ext="jpg"))
+        for pair in note_data.get("motion_pairs", []):
+            content.motion_photo_pairs.append(MotionPhotoPair(
+                image=MediaItem(url=pair["img"], type="image", file_ext="jpg"),
+                video=MediaItem(url=pair["video"], type="video", file_ext="mp4"),
+            ))
+        logger.info(
+            f"[Fetch:browser] 图文解析成功(兜底) {aweme_id} "
+            f"图片={len(content.images)} 实况对={len(content.motion_photo_pairs)}"
+        )
+        if not content.images and not content.motion_photo_pairs:
+            logger.warning(
+                f"[Fetch:browser] 兜底图文解析 0 图 0 实况，视为失败"
+            )
+            raise RuntimeError(
+                f"未捕获到视频流 ({_stream_err})"
+            ) from _stream_err
+        return content
 
     content = DouyinContent(
         item_id=item.aweme_id,
@@ -2399,6 +2453,61 @@ async def fetch_content(input_text: str) -> DouyinContent:
     return content
 
 
+async def _browser_download_image(
+    browser,
+    img: "object",
+    filepath: Path,
+    task_id: str = None,
+    rename_strategy: str | None = None,
+) -> Path:
+    """浏览器页面内下载一张图片（douyinpic CDN 拒绝 httpx 直连）。
+
+    2026-12-03 实测：httpx 直连 douyinpic 图片 URL 一律 ConnectError
+    （连接层拒绝，errno=None）；同一 URL 在浏览器页面内 fetch 100% 成功。
+    因此浏览器后端解析出的图片（backend=browser）必须走页面内下载。
+
+    Args:
+        browser: DouyinBrowser 实例
+        img: 图片对象（含 .url, .type）
+        filepath: 目标路径（扩展名下载后按魔数对齐）
+        task_id: 批量任务 id（暂停/取消检查）
+        rename_strategy: 用于已存在跳过语义（与 httpx 分支一致）
+
+    Returns:
+        下载完成的 Path（可能已 _align_ext）
+    """
+    from .utils import check_download_status
+    from .download_queue import download_queue
+
+    if img.url is None:
+        raise ValueError("图片没有下载地址")
+
+    # 与 httpx 分支一致的已存在跳过：命中则直接返回现有文件
+    if rename_strategy != "overwrite":
+        existing = _existing_target([filepath])
+        if existing:
+            logger.info(f"[Download] 已存在，跳过: {existing.name}")
+            return existing
+
+    check_download_status(task_id)
+    # 暂停/取消排队期间不发请求
+    while task_id and download_queue.is_paused(task_id):
+        await asyncio.sleep(0.3)
+        if task_id and download_queue.is_cancelled(task_id):
+            from .exceptions import CancelException
+            raise CancelException(f"抖音浏览器图片下载已取消: {task_id}")
+
+    logger.info(f"[Download:browser] 下载图片: {filepath.name}")
+    target = await browser.download_picture(
+        img.url,
+        filepath.parent,
+        filename=filepath.stem,
+        task_id=task_id,
+    )
+    target = _align_ext(target)
+    return target
+
+
 async def download_content(
     content: DouyinContent,
     output_dir: str | Path | None = None,
@@ -2446,11 +2555,10 @@ async def download_content(
 
     # 浏览器后端：流地址带签名，必须由浏览器在页面上下文中下载，
     # 用 httpx 直连只会拿到 351 字节的 HTML 错误页。
-    if _is_browser_backend(content):
-        if content.content_type != ContentType.VIDEO:
-            logger.info("[Download:browser] 浏览器后端暂只支持视频，"
-                        "其他类型回退旧逻辑")
-        else:
+    is_browser = _is_browser_backend(content)
+    if is_browser:
+        # 视频走浏览器下载
+        if content.content_type == ContentType.VIDEO:
             return await _browser_download_pending(
                 content,
                 output_dir,
@@ -2458,6 +2566,12 @@ async def download_content(
                 progress_callback=progress_callback,
                 rename_strategy=rename_strategy,
             )
+        # 图片/实况：douyinpic 图片 CDN 拒绝 httpx 直连
+        # （2026-12-03 实测 ConnectError，errno=None；浏览器页面内
+        #  fetch 100% HTTP 200），必须在页面上下文下载。
+        # 注意：不 return，走到下面各分支时按需走浏览器下载。
+        logger.info("[Download:browser] 图片/实况类型，走浏览器页面内下载")
+        browser = await get_browser()
 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -2539,9 +2653,13 @@ async def download_content(
                     downloaded.append(hit)
                     continue
                 
-                # 下载图片
+                # 下载图片（douyinpic：浏览器后端必须页面内下载）
                 logger.info(f"[Download] [{pair_label}] 下载图片...")
-                await download_file(client, pair.image.url, img_path, task_id, rename_strategy=rename_strategy)
+                if is_browser:
+                    img_path = await _browser_download_image(
+                        browser, pair.image, img_path, task_id, rename_strategy)
+                else:
+                    await download_file(client, pair.image.url, img_path, task_id, rename_strategy=rename_strategy)
                 
                 # 检查是否需要 WebP -> JPEG 转换
                 with open(img_path, 'rb') as f:
@@ -2555,7 +2673,7 @@ async def download_content(
                     except Exception as e:
                         logger.info(f"[Download] [{pair_label}] 转换失败: {e}")
                 
-                # 下载视频
+                # 实况小视频：douyinvod 域名 httpx 直连可通（已实测），保持旧路径
                 logger.info(f"[Download] [{pair_label}] 下载视频...")
                 await download_file(client, pair.video.url, vid_path, task_id, rename_strategy=rename_strategy)
                 
@@ -2614,7 +2732,11 @@ async def download_content(
                         downloaded.append(existing)
                         continue
                 logger.info(f"[Download][MOTIONFIX] 静态图 {idx+1}/{len(content.images)}: {filepath.name}")
-                await download_file(client, img.url, filepath, task_id, rename_strategy=rename_strategy)
+                if is_browser:
+                    filepath = await _browser_download_image(
+                        browser, img, filepath, task_id, rename_strategy)
+                else:
+                    await download_file(client, img.url, filepath, task_id, rename_strategy=rename_strategy)
                 filepath = _align_ext(filepath)
                 downloaded.append(filepath)
 
@@ -2641,7 +2763,11 @@ async def download_content(
                         continue
                 
                 logger.info(f"[Download] 下载 {img.type} {idx+1}/{len(content.images)}: {filepath.name}")
-                await download_file(client, img.url, filepath, task_id, rename_strategy=rename_strategy)
+                if is_browser:
+                    filepath = await _browser_download_image(
+                        browser, img, filepath, task_id, rename_strategy)
+                else:
+                    await download_file(client, img.url, filepath, task_id, rename_strategy=rename_strategy)
                 # file_ext 是解析时写死的，实际可能是 WEBP —— 落盘后按魔数对齐
                 filepath = _align_ext(filepath)
                 downloaded.append(filepath)

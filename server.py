@@ -3191,9 +3191,10 @@ async def api_settings_update(req: SettingsUpdateRequest):
 
 
 # Mount static files after API routes
-static_dir = Path(__file__).parent / "downloadkit" / "static"
-app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
-
+# 注意：StaticFiles(html=True) 挂载在 "/" 是 catch-all，必须放在所有
+# API 路由之后注册（Starlette 按注册顺序匹配；否则会吞掉后注册的路由，
+# GET→404、POST→405，agent 路由就全被挡住）。2026-12-03 修复：
+# 此前写在第 3193 行、早于 agent 路由，导致 /api/agent/* 全部 405。
 @app.on_event("startup")
 async def startup_event():
     """启动时注册队列worker"""
@@ -3314,6 +3315,14 @@ async def api_agent_task_cancel(task_id: str):
         return await agent_service.cancel(task_id)
     except KeyError:
         raise HTTPException(404, "Task not found")
+
+
+# --- 静态文件兜底：必须放在所有 API 路由之后 ---------------------------
+# StaticFiles(html=True) 挂载 "/" 是 catch-all 前缀匹配，注册顺序决定一切：
+# 若放在 API 路由之前，会吞掉之后注册的 POST /api/agent/download 等
+# （GET→404、POST→405），表现为 agent 接口全部不可用。
+static_dir = Path(__file__).parent / "downloadkit" / "static"
+app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
 
 
 def main():
