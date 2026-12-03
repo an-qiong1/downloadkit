@@ -28,6 +28,8 @@
 | 悬停防抖 | 同作品 800ms 不重复广播 | 语法 + 真机 |
 | 任务登记 + 后台轮询 + 系统通知 | `storage` 持久化最近 20 条 + `alarms` 0.5min 轮询 + 终态 `notifications` 横幅 | `scripts/probe/verify_v2.py` 4/4 绿 |
 | 最近下载区 / 失败重试 | popup「最近下载」区，failed/cancelled 显示「重试」 | 同上 |
+| 弹层(modal)识别（视频/图文） | `detectModalKind` 首 video src 性质判据：blob/真实流→video，ies-music/.mp3→note；大图仅无视频时兜底（≥2 判 note）；拿不准返 null 由定时器补判 | `verify_coverage.py` 5/5 绿 + `modal_download_probe.py` 真下载 ✅ |
+| 预览入待下载清单（购物车） | background `dlkQueue`（awemeId 去重、上限 50）+ queueAdd/Remove/Clear/List/DownloadAll；popup「加入待下载」按钮 + 清单区（移除/清空/全部下载），提交后自动轮询到终态 | `scripts/probe/queue_flow_probe.py` 全链路绿（去重/跨 kind/3 任务全 done/产物核对）✅ |
 
 **git 提交线**（自 `0e9b535c` 起）：
 - `a62f4827` fix(extension)：首页卡片 hover 识别 + 作者名 + 按钮反馈
@@ -38,7 +40,10 @@
 - `3d0fce1a` docs：PLAN R2-6
 - `05d0a003` docs：PLAN v1.3 产品决策
 - `176a302c` docs：插件阶段交接文档
-- **（本窗口，未提交，工作树有）** `extension/content.js` 弹层识别修复（R2-7，见下）已实测绿，待的三笔提交：code（content.js）+ probe（modal 取证脚本）+ docs（PLAN/HANDOFF 记录）
+- `3c78bd9a` fix(extension)：弹层(modal)识别判据（R2-7b 终版：首 video src 性质为主）
+- `f51bb5ae` probe：弹层真下载 + 产物核验（modal_download_probe.py）
+- `153489f0` docs：PLAN R2-7b
+- **（本窗口，未提交，工作树有）** R2-8 预览入待下载清单：background 清单存储+5 消息路由 + popup 购物车 UI。已 `queue_flow_probe.py` 全链路验证绿（去重/跨 kind/全下/产物核对 ✅）。待三笔提交：code（extension 三文件）+ probe（queue_flow_probe.py/.json）+ docs（PLAN/HANDOFF）
 
 ---
 
@@ -49,7 +54,7 @@
    - 实况照片 `kind=live_photo` 的弹层判据未专项取证（当前按 video 处理，服务端会再校正）
 2. **实况图/视频差异化**（产品卖点）：确认服务端「实况照片合并下载直接能看」链路，插件侧展示 kind=live_photo 的合并产物
 3. **稳定性打磨**：多作者轮流 hover 不串、快速滚动防抖、识别不到时引导话术更准
-4. **弹层下载链路验证**：R2-7 已把弹层预览识别打通，但「弹层点下载」按钮链路未实测；搜索/关注页需登录（`verify_coverage.py` 明确不覆盖）
+4. ~~弹层下载链路验证~~ **本窗口已完成**：R2-7b 弹层预览识别打通 + `modal_download_probe.py` 弹层真下载闭环（视频/图文各下出一个真产物）+ R2-8 待下载清单购物车攒批；搜索/关注页需登录（`verify_coverage.py` 明确不覆盖）
 5. 已有待办（PLAN 里 todo 未勾的）：R2-3「预览 A 后预览 B 下载不能错下 A」**本轮已实测绿**、R2-2「临时流地址过期后端重新解析」、R3-1 采集不完整提示、R3「服务令牌防线下移」
 
 ---
@@ -83,4 +88,4 @@
 
 ## 六、服务状态
 
-- 下载服务正跑在 `127.0.0.1:8765`（本轮由 `run.py` 后台拉起，listen pid 9912，父进程 43092）。本轮真机下载验证（verify_coverage C3「下载 B 防错下 A」）已用它跑绿。新窗口继续插件开发需要它时直接复用；不用时 `taskkill /F /PID 9912` + 43092（或 `taskkill /IM downloadkit.exe /F` 单斜杠）清理。
+- 下载服务正跑在 `127.0.0.1:8765`（本轮由 `run.py` 后台拉起，listen pid `23656`）。本轮 R2-8 待下载清单全链路验证（`queue_flow_probe.py` 真下 3 作品）已用它跑绿。新窗口继续插件开发需要它时直接复用；不用时 `taskkill /F /PID 23656`（或 `taskkill /IM downloadkit.exe /F` 单斜杠）清理。重新拉起：`.venv/Scripts/python.exe run.py`（端口 8765，顺延 8765~8800）。

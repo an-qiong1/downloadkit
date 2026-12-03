@@ -392,6 +392,14 @@ build/                             # 打包、安装、真实环境验收
 - 验证：`note_modal_probe.py` N2 kind=note/标题/URL 全对；`modal_dom_diag.py` 视频弹层无回归；`modal_kind_probe*` 两轮容器内结构取证；`verify_coverage.py` **5/5 绿**（视频页推荐流 hover 识别 / 预览 A→B 切换 / 提交 B 下载防错下 A / 首页 hover 回归）。
 - 未尽：搜索页 `/search/`、关注页 `/follow`（需登录渲染作品区，probe 未覆盖）、直播页卡片结构；实况照片 `kind=live_photo` 的弹层判据未专项取证（当前按 video 处理，服务端会再校正）。
 
+**R2-8 预览入待下载清单（2026-12-03，用户拍板：交互改为购物车模式）**：
+- [x] **清单存储（background.js）**：新增 `dlkQueue`（`chrome.storage.local` 持久化），按作品 `awemeId` 去重（同 id 重复加入 = 覆盖保留最新预览，不产生重复行），上限 50 条。`__dlk` 新暴露 `queueAdd/queueRemove/queueClear/queueList/queueDownloadAll`（Q 系列消息，popup 走消息路由调用）。
+- [x] **popup 购物车 UI**：预览区新增「加入待下载」按钮（已在清单 → 置灰显示「已在清单 ✓」）；新增「待下载清单」区块 = 作品列表（标题/类型徽标/移除 ✕）+ 顶部「全部下载(N)」+「清空」。清单存内存态 `queueItems` 随消息同步，重开弹窗从 storage 恢复。
+- [x] **全部下载（queueDownloadAll）**：遍历清单，跳过任务表里已在跑/已完成的同 URL 项，逐个 `submitDownload`（`skip_existing:true` 防重复产物），单条失败不阻塞整批；返回本次提交的任务 id 列表给 popup 展示。提交后自动轮询刷新任务列表到这批全部终态。
+- [x] **全链路自动验证（`queue_flow_probe.py`）**：视频页 hover 拿 preview A → 加入；note 页拿 preview B → 加入（跨页）；重复加入 A → 去重（清单仍 2 条）；`queueList` 字段核对；`queueDownloadAll` 提交 → 逐任务到终态 → 产物核对（视频 mp4 / 图文 webp 真实存在且有字节数）。
+- [x] **全链路自动验证（`queue_flow_probe.py`）**：视频页推荐流真实 hover 卡A/卡B → preview 识别 → 分别入列；重复加入 A → 去重生效（清单仍 2 条）；note 作品入列（跨 kind）→ 清单 3 条；`queueList` 字段（awemeId/kind/title/url）全 ✅；`queueDownloadAll` 提交 3 任务 → 全部 done → 产物核对：蛋仔派对 mp4 55.8MB、雪糕末日 mp4 194MB、say 海~ webp 229KB **全部真实落盘** ✅
+- [ ] 未尽：清单项从「最近下载」反向置灰/标已下状态（可选优化）；清单跨弹窗失效前的防误清（当前清空即时生效）。
+
 **R2 完成标准**：至少 20 次预览识别零错配；其中 5 个不同作品真实下载零错配。产物真实存在且可播放，并发重复点击和跨入口重复下载不产生第二份。
 
 ---
@@ -646,3 +654,4 @@ build/                             # 打包、安装、真实环境验收
 | 2026-12-03 | R3-3 执行器与真实接线 | 新增 `batch_runner.py`（批次执行）+ `batch_adapter.py`（接真实下载链）。**暂停/取消传播**：批次标志挡后续 + 转发给正在跑的子任务，两者都做才不会「点了暂停还在下」；用 FakeQueue 测住转发确实发生。**统计口径重写**：初版绕，`reconcile` 必然对不平，改为恒等式 `total == done+failed+skipped+cancelled` 并自检。**作者目录安全**：`safe_author_dir()` 实测 12 组恶意输入（`../../etc`、`C:\Windows`、超长、尾部点）全部挡住。**每次按 aweme_id 重新解析**，不复用缓存地址（5–15 秒过期）。端到端实测：采集 24 → 待下 23 + 认领旧文件 1 → 成功 23/跳过 1/失败 0 对账 PASS → 第二次 plan 0 个待下。19+23 例单测，全量 **1670 passed / 6 skipped / 0 failed** |
 | 2026-12-03 | R2-7 弹层(modal)识别修复（上轮中断后续） | 上轮窗口在攻「图文(note)弹层预览为空」时被限流中断，工作树留了 `content.js` 未提交改动 + 新一轮 probe。本轮继续：① 两轮 DOM 取证钉死判据——**图文弹层首 `<video>` 是 BGM mp3**（`ies-music` src，ready=4）且容器内多张大图（5+），视频弹层首 video 是当前作品真实视频流（blob:）且大图≤2；② 修 `detectModalKind`（BGM+大图→note，真实视频流→video）；③ 修 `extractWorkDomTitle`（作用域收进弹层容器，避免取背景卡标题）+ 剥离「展开」后缀；④ 修 modal URL 写死 `/video/` 的 bug（图文错下成视频）；⑤ `refreshModalMeta` 定义但从未接线 → 接入 2s 定时器 + 首帧 3s 延迟校正。验证：note 弹层 kind=note/标题「say： 海~」/URL 指向 `/note/` ✅；视频弹层分段回归绿 ✅；覆盖验证 5/5（视频页 hover 识别/预览切换/下载 B 防错下/首页 hover 回归）✅ |
 | 2026-12-03 | R2-7b 弹层真下载闭环 + 判据修正（R2-7 收尾） | ① 写 `modal_download_probe.py` 把弹层预览→真下载链路打通：**M1 视频弹层 kind=video 任务 done，产物 `videos/奶龙….mp4` 11.2MB 真实存在**；**M2 图文弹层 kind=note 任务 done，产物 `images/🐡 say： “海~”….webp` 229KB 真实存在**（服务端 `/note/` 走 resolve_note 轮播取图，端到端可用）。② **回归暴露初版判据 bug**：视频弹层首帧 video 未 ready 时被旧「大图>0→note」兜底误判成 note、URL 打错 `/note/`；改为**首 video src 性质为主判据**（blob/真实流→video，ies-music/.mp3→note），大图只在无视频时兜底（≥2 才判 note），**拿不准返回 null** 由 refreshModalMeta 下轮补判。③ 修 probe 挖产物路径（服务端放顶层 `paths` 而非 summary）。修正后 M1/M2 复验全对 + 整体覆盖 5/5 绿；`verify_modal_prod.py` 从服务端拉原始路径核对产物存在性（全角引号文件名用命令行硬编码会丢字，必须走服务端原始 JSON） |
+| 2026-12-03 | R2-8 预览入待下载清单（购物车模式，用户拍板） | 交互从「单预览+单下载」升级为**攒批下载**：background 新增 `dlkQueue`（按 `awemeId` 去重、上限 50）+ `queueAdd/Remove/Clear/List/DownloadAll`；popup 新增「加入待下载」按钮 + 待下载清单区（标题/类型徽标/移除/清空/全部下载），入列后按钮置灰「已在清单 ✓」，全部下载提交后自动轮询任务列表到终态。`queue_flow_probe.py` 全链路验证绿：真实 hover 卡A/卡B 入列、重复加 A 去重（清单仍 2 条）、note 跨 kind 入列（清单 3 条）、`queueDownloadAll` 3 任务全 done、产物核对（蛋仔派对 mp4 55.8MB / 雪糕末日 mp4 194MB / say 海~ webp 229KB 真实落盘）✅ |
