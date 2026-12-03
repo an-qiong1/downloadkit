@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "statusLabels",
+      "ok": true,
+      "rows": [
+        {
+          "cls": "qs done",
+          "label": "已下过 ✓"
+        },
+        {
+          "cls": "qs running",
+          "label": "下载中"
+        },
+        {
+          "cls": "qs failed",
+          "label": "下载失败"
+        },
+        {
+          "cls": "qs none",
+          "label": "未下载"
+        }
+      ],
+      "expect": [
+        [
+          "done",
+          "已下过 ✓"
+        ],
+        [
+          "running",
+          "下载中"
+        ],
+        [
+          "failed",
+          "下载失败"
+        ],
+        [
+          "none",
+          "未下载"
+        ]
+      ]
+    },
+    {
+      "step": "allBtnPending",
+      "ok": true,
+      "text": "全部下载 (2)",
+      "disabled": false
+    },
+    {
+      "step": "allBtnDone",
+      "ok": true,
+      "text": "都下过了",
+      "disabled": true
+    }
+  ]
+}
