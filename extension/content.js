@@ -296,6 +296,27 @@
     // 兜底：全局找第一个（弹层没渲染出来时）
     const g = document.querySelector('[data-e2e="video-desc"]');
     if (g && g.textContent.trim()) return clean(g.textContent);
+    // 播放页（/video/<id>）用的是另一套 DOM，没有 modal-video-container。
+    // 这里补播放页专用的标题来源，否则预览卡只能退化显示「视频作品」。
+    const page = identifyPage();
+    if (page.type === "work") {
+      const sels = [
+        '[data-e2e="video-desc"]',
+        'h1[data-e2e="video-title"]',
+        '.video-info-detail h1',
+        'h1',
+      ];
+      for (const sel of sels) {
+        const el = document.querySelector(sel);
+        if (el && el.textContent.trim()) {
+          const t2 = clean(el.textContent);
+          if (t2) return t2;
+        }
+      }
+      // 最后兜底：页面 title（形如「标题 - 抖音」）
+      const docTitle = (document.title || "").replace(/\s*-\s*抖音\s*$/, "").trim();
+      if (docTitle && docTitle !== "抖音") return docTitle.slice(0, 120);
+    }
     return "";
   }
 

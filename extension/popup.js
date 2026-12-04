@@ -151,6 +151,9 @@ function renderState(state) {
     const meta = `${kindMap[preview.kind] || "作品"} · ${preview.awemeId}`;
     const metaEl = $("previewMeta");
     if (metaEl.textContent !== meta) metaEl.textContent = meta;
+    // 封面：播放页的封面数据一直是有的，但以前这块从来没有 img 去接它，
+    // 所以用户看到「播放页没有预览图」。现在补上（加载失败自动隐藏）。
+    syncPreviewThumb(preview);
     // 「加入待下载」按是否已在列表里切换文案与可用态
     syncPreviewAddBtn();
   } else {
@@ -172,6 +175,26 @@ function renderState(state) {
     && !queueItems.length;
   const wantNone = bothEmpty ? "" : "none";
   if (secN.style.display !== wantNone) secN.style.display = wantNone;
+}
+
+/** 预览卡封面。
+ *  按 **URL 路径** 比较是否同一张图，不按全 URL：抖音图片带签名参数
+ *  （x-signature/x-expires），参数变了但图没变，若按全 URL 比会反复重载 → 闪。
+ *  实测同一作品连续 8 次 tick 的封面全 URL 完全一致（uniqueFull=1），
+ *  这里再按路径兜一层，双保险。 */
+let lastPreviewCoverKey = "";
+function syncPreviewThumb(preview) {
+  const img = $("previewThumb");
+  if (!img) return;
+  const url = (preview && preview.cover) || "";
+  if (!url) { img.hidden = true; lastPreviewCoverKey = ""; return; }
+  let key = url;
+  try { key = new URL(url).pathname || url; } catch (_) { /* 非法 URL 就比全串 */ }
+  if (key === lastPreviewCoverKey) return;   // 同一张图，不碰 DOM
+  lastPreviewCoverKey = key;
+  img.hidden = false;
+  img.addEventListener("error", () => { img.hidden = true; }, { once: true });
+  img.src = url;
 }
 
 /** 预览区「加入待下载」按钮：已在列表里就显示「已加入」并禁用。 */

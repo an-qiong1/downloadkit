@@ -67,6 +67,14 @@
   }
   button.ghost:hover { background: #f3f4f6; }
   button:disabled { opacity: .5; cursor: not-allowed; }
+  /* 预览卡：左封面 + 右文字 */
+  .prow { display: flex; gap: 10px; align-items: flex-start; }
+  .pthumb {
+    flex: 0 0 auto; width: 84px; height: 84px; border-radius: 6px;
+    object-fit: cover; background: #e5e7eb; border: 1px solid var(--line);
+  }
+  .pthumb[hidden] { display: none; }
+  .ptext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .mono { font-family: Consolas, monospace; font-size: 11px; }
   .empty { color: var(--muted); padding: 6px 0; font-size: 12px; }
   .progress { margin-top: 8px; font-size: 12px; color: var(--text); }
@@ -172,8 +180,13 @@
 <section id="secPreview" style="display:none;">
   <div class="sec-title">当前预览</div>
   <div class="item">
-    <div class="t" id="previewTitle">…</div>
-    <div class="s" id="previewMeta"></div>
+    <div class="prow">
+      <img class="pthumb" id="previewThumb" alt="" hidden>
+      <div class="ptext">
+        <div class="t" id="previewTitle">…</div>
+        <div class="s" id="previewMeta"></div>
+      </div>
+    </div>
     <div class="row">
       <button id="btnQueueAdd" class="ghost">加入待下载</button>
       <button id="btnDownload">下载这个作品</button>
@@ -204,7 +217,7 @@
 </section>
 
 <footer>
-  <span id="footerText">DownloadKit 下载助手 v0.4.1</span>
+  <span id="footerText">DownloadKit 下载助手 v0.4.2</span>
 </footer>
 
 <script src="popup.js"></script>

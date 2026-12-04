@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DownloadKit 下载助手",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "在抖音网页上识别最近预览的作品和当前作者主页，一键调本机 DownloadKit 下载（单作品/作者全部作品）。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5+SXxlDag/d7YFL4FgSD6IrhB6tiq1mXGVwPcy+dWLxqwOoofmJc9qN09A/lLxQPK4pG+SvuXIm53rh/EcNJEjj+X7uAMrukn2dQFfG0mUnVlNDpEoSLRXR1y5Zl5gCn2wTWRnk6kXeofz249Y0N/B7whsalstgC2FxxLiJyVfFdF4uuqxCW7kHv//2cv1Xp47QYjkgivNG+cWZCEmAPN7xDQSjtcLWp+F8mJw1t8uVTTCSmBNnMVf4XZ7ftEmArj9FtTqwPU6ELiKlMpfKYN+wC02Y01RF7qFN0Vb8yUZK7uEBveTVbPMen3lyqnnAJJTpsziVukw/2fU+S64OhCQIDAQAB",
   "permissions": [
