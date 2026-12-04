@@ -1,71 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <linearGradient id="dkBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#6B7376"/>
-      <stop offset="0.5" stop-color="#525A5D"/>
-      <stop offset="1" stop-color="#3C4447"/>
-    </linearGradient>
-    <linearGradient id="dkLabel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FBF4E4"/>
-      <stop offset="1" stop-color="#EADFC6"/>
-    </linearGradient>
-    <radialGradient id="dkWell" cx="0.5" cy="0.3" r="0.8">
-      <stop offset="0" stop-color="#2B3235"/>
-      <stop offset="1" stop-color="#171C1E"/>
-    </radialGradient>
-    <filter id="dkShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity="0.35"/>
-    </filter>
-  </defs>
-
-  <!-- 磁带本体（透明画布，靠描边在深浅工具栏都清楚） -->
-  <g filter="url(#dkShadow)">
-    <!-- 顶部凸缘 -->
-    <path d="M 104 122 L 104 100 Q 104 92 112 92 L 400 92 Q 408 92 408 100 L 408 122 Z"
-          fill="#464E51" stroke="#1E2528" stroke-width="6" stroke-linejoin="round"/>
-    <!-- 外壳 -->
-    <rect x="52" y="118" width="408" height="276" rx="28"
-          fill="url(#dkBody)" stroke="#1E2528" stroke-width="7"/>
+  <!-- DownloadKit 图标：透明背景 + 简约黑线条的「向下箭头落入半开托盘」 -->
+  <g fill="none" stroke="#111418" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 向下箭头 -->
+    <path d="M 256 92 L 256 320"/>
+    <path d="M 156 224 L 256 324 L 356 224"/>
+    <!-- 半开托盘（底部容器，上沿开口） -->
+    <path d="M 92 348 L 92 428 Q 92 444 108 444 L 404 444 Q 420 444 420 428 L 420 348"/>
   </g>
-  <!-- 上沿高光（深工具栏里勾出轮廓） -->
-  <path d="M 80 128 L 432 128" stroke="#9AA2A5" stroke-width="4" opacity="0.6" stroke-linecap="round"/>
-
-  <!-- 标签窗：留白 + 极淡书写线 -->
-  <rect x="86" y="144" width="340" height="88" rx="10"
-        fill="url(#dkLabel)" stroke="#232A2D" stroke-width="5"/>
-  <path d="M 110 176 L 384 176" stroke="#9C9078" stroke-width="4" opacity="0.32" stroke-linecap="round"/>
-  <path d="M 110 202 L 318 202" stroke="#9C9078" stroke-width="3" opacity="0.2" stroke-linecap="round"/>
-
-  <!-- 卷轴视窗 -->
-  <rect x="86" y="246" width="340" height="112" rx="16"
-        fill="url(#dkWell)" stroke="#1E2528" stroke-width="5"/>
-
-  <!-- 两卷轴之间绷着的磁带 -->
-  <path d="M 158 260 Q 256 248 354 260" fill="none" stroke="#C9A24B" stroke-width="3" opacity="0.55"/>
-
-  <!-- 左卷轴：满带（同心绕线） -->
-  <circle cx="158" cy="302" r="42" fill="#1B2022" stroke="#C9A24B" stroke-width="4"/>
-  <circle cx="158" cy="302" r="34" fill="none" stroke="#D6B45E" stroke-width="4" opacity="0.85"/>
-  <circle cx="158" cy="302" r="26" fill="none" stroke="#D6B45E" stroke-width="4" opacity="0.65"/>
-  <circle cx="158" cy="302" r="18" fill="none" stroke="#D6B45E" stroke-width="4" opacity="0.45"/>
-  <circle cx="158" cy="302" r="12" fill="#C9A24B"/>
-  <circle cx="158" cy="302" r="4" fill="#1E2528"/>
-
-  <!-- 右卷轴：空卷（小轮毂 + 三齿） -->
-  <circle cx="354" cy="302" r="42" fill="url(#dkWell)" stroke="#C9A24B" stroke-width="4"/>
-  <circle cx="354" cy="302" r="16" fill="#C9A24B"/>
-  <circle cx="354" cy="302" r="5" fill="#1E2528"/>
-  <path d="M 354 286 L 354 291 M 340 310 L 344 307 M 368 310 L 364 307"
-        stroke="#1E2528" stroke-width="3" stroke-linecap="round"/>
-
-  <!-- 底部定位孔与中央卡口 -->
-  <rect x="122" y="368" width="28" height="14" rx="4" fill="#1E2528" opacity="0.8"/>
-  <rect x="362" y="368" width="28" height="14" rx="4" fill="#1E2528" opacity="0.8"/>
-  <path d="M 228 370 L 284 370 L 268 386 L 244 386 Z" fill="#1E2528" opacity="0.8"/>
-
-  <!-- 四角螺钉 -->
-  <circle cx="76" cy="142" r="5" fill="#1E2528" opacity="0.55"/>
-  <circle cx="436" cy="142" r="5" fill="#1E2528" opacity="0.55"/>
-  <circle cx="76" cy="370" r="5" fill="#1E2528" opacity="0.55"/>
-  <circle cx="436" cy="370" r="5" fill="#1E2528" opacity="0.55"/>
 </svg>
