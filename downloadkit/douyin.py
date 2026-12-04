@@ -1670,6 +1670,16 @@ class OptimizedOfficialParser:
 _parser = OptimizedOfficialParser()
 
 
+def clear_cookie_cache():
+    """清除抖音 Cookie 缓存（退出登录/扫码登录成功后调用）。
+
+    OptimizedOfficialParser._cookie_cache 是类变量，命中即直接返回，
+    不清理的话登录态变化后旧 cookie 会一直被复用。
+    """
+    OptimizedOfficialParser._cookie_cache = None
+    logger.info("[Cookie] 抖音 Cookie 缓存已清除")
+
+
 def parse_url(input_text: str) -> Optional[str]:
     """从任意文本中提取抖音链接"""
     patterns = [
@@ -1716,6 +1726,10 @@ _browser_lock = None         # 保护 _browser_instance 的创建
 _browser_disabled = False    # 熔断标记：浏览器后端连续失败后不再重试
 _browser_fail_count = 0      # 连续失败计数（成功即清零）
 _BROWSER_FAIL_THRESHOLD = 3  # 连续失败这么多次后熔断，避免每次解析都卡在浏览器启动上
+# 熔断后隔多久放一次半开探测请求（单调钟计时，不受系统时间调整影响）
+_BROWSER_HALF_OPEN_INTERVAL = 10 * 60
+_browser_disabled_at = 0.0   # 熔断触发时刻（monotonic）；0 表示未熔断
+_browser_probe_inflight = False  # 半开探测进行中，防止并发请求重复试探
 
 
 def _get_browser_lock():
@@ -1749,7 +1763,7 @@ async def get_browser():
 
 async def close_browser():
     """关闭全局浏览器实例（程序退出时调用）"""
-    global _browser_instance, _browser_disabled, _browser_fail_count
+    global _browser_instance, _browser_disabled, _browser_fail_count, _browser_disabled_at, _browser_probe_inflight
 
     if _browser_instance is None:
         return
@@ -1765,6 +1779,8 @@ async def close_browser():
         # 否则下次启动时 _browser_disabled=True 会永久禁用浏览器后端
         _browser_disabled = False
         _browser_fail_count = 0
+        _browser_disabled_at = 0.0
+        _browser_probe_inflight = False
         logger.info("[Fetch] 浏览器熔断状态已重置")
 
 
@@ -2052,6 +2068,9 @@ async def _run_login(timeout: int) -> None:
                 except Exception as e:
                     logger.warning(f"[Login] 登录后恢复后台浏览器失败: {e}")
 
+                # 登录成功后 cookie 已更新，清掉旧缓存让下次解析重新加载
+                clear_cookie_cache()
+
                 _login_state.update(
                     status=LOGIN_SUCCESS,
                     message=f"登录成功（{vdetail}）",
@@ -2119,6 +2138,9 @@ async def douyin_logout() -> dict:
     except Exception as e:
         logger.error(f"[Login] 退出登录失败: {e}")
         return {"ok": False, "error": f"退出登录失败：{e}"}
+
+    # 同步清掉进程内的 cookie 缓存，否则下次解析仍会命中退出前的旧 cookie
+    clear_cookie_cache()
 
     _login_state.update(
         status=LOGIN_IDLE, message="已退出登录",
@@ -2390,6 +2412,7 @@ async def fetch_content(input_text: str) -> DouyinContent:
     3. 第三方 API —— 保留兜底
     """
     global _last_parse_result, _browser_disabled, _browser_fail_count
+    global _browser_disabled_at, _browser_probe_inflight
 
     url = parse_url(input_text)
     if not url:
@@ -2398,20 +2421,52 @@ async def fetch_content(input_text: str) -> DouyinContent:
     content = None
 
     # 1. 浏览器后端（首选）
-    if not _browser_disabled:
+    # 熔断后不再常态调用，但每隔 _BROWSER_HALF_OPEN_INTERVAL 秒放一次
+    # 半开探测请求：成功即清除熔断恢复；失败则重新熔断并刷新计时起点。
+    now_mono = time.monotonic()
+    browser_probe = (
+        _browser_disabled
+        and not _browser_probe_inflight
+        and _browser_disabled_at > 0
+        and now_mono - _browser_disabled_at >= _BROWSER_HALF_OPEN_INTERVAL
+    )
+    if browser_probe:
+        _browser_probe_inflight = True  # 事件循环单线程，此处无 await，标记是原子的
+
+    use_browser = (not _browser_disabled) or browser_probe
+    if use_browser:
         try:
             content = await _fetch_content_browser(input_text)
             _browser_fail_count = 0  # 成功即清零
+            if browser_probe:
+                # 半开探测成功 → 恢复浏览器后端
+                _browser_disabled = False
+                _browser_disabled_at = 0.0
+                logger.info("[Fetch:browser] 半开探测成功，浏览器后端已恢复")
         except Exception as e:
             logger.warning(f"[Fetch:browser] 解析失败: {type(e).__name__}: {e}")
             _browser_fail_count += 1
-            if _browser_fail_count >= _BROWSER_FAIL_THRESHOLD:
+            if browser_probe:
+                # 探测失败 → 重新熔断并从当前时刻重新计时
                 _browser_disabled = True
+                _browser_disabled_at = time.monotonic()
+                _browser_fail_count = _BROWSER_FAIL_THRESHOLD
+                logger.warning(
+                    f"[Fetch:browser] 半开探测失败，继续熔断 "
+                    f"{_BROWSER_HALF_OPEN_INTERVAL // 60} 分钟"
+                )
+            elif _browser_fail_count >= _BROWSER_FAIL_THRESHOLD:
+                _browser_disabled = True
+                _browser_disabled_at = time.monotonic()
                 logger.warning(
                     f"[Fetch:browser] 连续失败 {_browser_fail_count} 次已熔断，"
-                    "后续跳过浏览器直接走兜底。多半是缺 Edge/Chromium 内核或登录态失效。"
+                    f"后续每 {_BROWSER_HALF_OPEN_INTERVAL // 60} 分钟放一次探测请求；"
+                    "多半是缺 Edge/Chromium 内核或登录态失效。"
                 )
             content = None
+        finally:
+            if browser_probe:
+                _browser_probe_inflight = False
     else:
         logger.info("[Fetch:browser] 已熔断，跳过浏览器后端")
 

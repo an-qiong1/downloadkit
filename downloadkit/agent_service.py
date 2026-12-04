@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 import json
 import os
 import time
@@ -533,7 +534,7 @@ class AgentService:
             return {"error": f"暂不支持的类型: {kind}", "task_id": "",
                     "kind": kind, "status": "failed"}
 
-        task_id = f"agent_{kind}_{int(time.time() * 1000)}"
+        task_id = f"agent_{kind}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
         rec = AgentTaskRecord(
             task_id=task_id,
             kind=kind,

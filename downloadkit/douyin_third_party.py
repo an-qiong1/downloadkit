@@ -5,6 +5,7 @@
 
 import re
 import json
+import asyncio
 from typing import Optional, List
 
 import httpx
@@ -13,6 +14,10 @@ from .douyin import DouyinContent, ContentType, MediaItem, MotionPhotoPair
 from .logger import get_logger
 
 logger = get_logger("douyin_third_party")
+
+# 第三方源统一超时（秒）：原来每源 30 秒，全挂要串行等 ~40 秒；
+# 现降到 8 秒并并发跑，最坏耗时约等于最慢一个源。
+THIRD_PARTY_TIMEOUT = 8
 
 
 class ParseVideoLocalParser:
@@ -27,7 +32,7 @@ class ParseVideoLocalParser:
             try:
                 logger.info(f"[ParseVideo] 尝试本地API: {api_url}")
 
-                async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
+                async with httpx.AsyncClient(timeout=THIRD_PARTY_TIMEOUT, follow_redirects=True, trust_env=False) as client:
                     resp = await client.get(api_url, params={"url": url})
                     resp.raise_for_status()
                     data = resp.json()
@@ -103,7 +108,7 @@ class LimmyParser:
         try:
             logger.info(f"[Limmy] 尝试解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=THIRD_PARTY_TIMEOUT, follow_redirects=True, trust_env=False) as client:
                 resp = await client.get(self.API_URL, params={"url": url})
                 resp.raise_for_status()
                 data = resp.json()
@@ -173,7 +178,7 @@ class ShanHaiParser:
         try:
             logger.info(f"[ShanHai] 尝试API解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=THIRD_PARTY_TIMEOUT, follow_redirects=True, trust_env=False) as client:
                 resp = await client.get(self.API_URL, params={"url": url})
                 resp.raise_for_status()
 
@@ -250,7 +255,7 @@ class TenAPIParser:
         try:
             logger.info(f"[TenAPI] 尝试解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=THIRD_PARTY_TIMEOUT, follow_redirects=True, trust_env=False) as client:
                 resp = await client.post(self.API_URL, data={"url": url})
                 resp.raise_for_status()
 
@@ -316,7 +321,7 @@ class FurryParser:
         try:
             logger.info(f"[Furry] 尝试解析: {url}")
 
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True, trust_env=False) as client:
+            async with httpx.AsyncClient(timeout=THIRD_PARTY_TIMEOUT, follow_redirects=True, trust_env=False) as client:
                 resp = await client.get(self.API_URL, params={"url": url})
                 resp.raise_for_status()
                 data = resp.json()
@@ -506,13 +511,19 @@ async def parse_with_third_party(url: str) -> Optional[DouyinContent]:
         ("山海云端", _shanhai_parser),
     ]
 
-    for name, parser in parsers:
-        try:
-            content = await parser.parse(url)
-            if content:
-                return content
-        except Exception as e:
-            logger.error(f"[ThirdParty] {name} 异常: {e}")
+    # 并发跑所有源，gather 保序；返回第一个按优先级成功的非 None 结果。
+    # return_exceptions=True 让单个源的异常不影响其它源。
+    results = await asyncio.gather(
+        *(parser.parse(url) for _, parser in parsers),
+        return_exceptions=True,
+    )
+
+    for (name, _), result in zip(parsers, results):
+        if isinstance(result, BaseException):
+            logger.error(f"[ThirdParty] {name} 异常: {result}")
+            continue
+        if result:
+            return result
 
     logger.error("[ThirdParty] 所有第三方解析器均失败")
     return None
