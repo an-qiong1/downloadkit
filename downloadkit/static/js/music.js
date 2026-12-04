@@ -89,6 +89,12 @@
   function handleMusicInput() {
     var input = $('#music-input').value.trim();
     if (!input) return;
+
+    // 统一入口：视频/图文/网页链接（或多行）自动跳资源页解析；
+    // 返回 true 表示已接管，歌名/音乐链接则继续走下面的音乐链路。
+    if (typeof window.unifyVideoRedirect === 'function' && window.unifyVideoRedirect()) {
+      return;
+    }
     
     // 先尝试从输入中提取URL（支持含URL的文本）
     var url = extractUrl(input);

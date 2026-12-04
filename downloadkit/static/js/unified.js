@@ -1,100 +1,50 @@
-// ========== M3 统一入口（智能分流） ==========
-// 一个输入框吃下所有下载需求，识别类型后自动切到对应面板、填入内容、
-// 触发已有解析链路 —— 不重写解析/预览/下载逻辑，降低风险。
-// 依赖：music.js 的 handleMusicInput/isSingleSongUrl/isPlaylistUrl/extractUrl；
-//       resource.js 的 handleResourceInput/RESOURCE_TARGET/detectPlatform；
-//       app.js 透出的 window.__switchTab。
+// ========== 统一入口（聚合到音乐页搜索框） ==========
+// 音乐页就是默认首页、也是唯一的搜索框。用户在里面输入歌名或粘链接：
+//   - 歌名 / 音乐链接（单曲/歌单）→ 交给 music.js 就地处理
+//   - 视频/图文/网页链接（抖音/B站/YT/小红书/generic）→ 自动切到资源页解析
+// music.js 的 handleMusicInput 开头调用 unifyVideoRedirect()，返回 true
+// 表示已接管（视频链接，跳转资源页），调用方应直接 return。
 (function() {
   'use strict';
 
-  var input = $('#unified-input');
-  var clear = $('#unified-clear');
-  var btn = $('#unified-btn');
-  var status = $('#unified-status');
-  var hint = $('#unified-hint');
+  // 判断是不是视频/图文/网页链接（音乐链接不算），是则跳资源页处理
+  // 返回 true = 已接管；false = 不是视频链接，music.js 继续原流程。
+  function unifyVideoRedirect() {
+    var text = ($('#music-input').value || '').trim();
+    if (!text) return false;
 
-  // 输入框自适应 + 清空按钮显隐
-  input.addEventListener('input', function() {
-    clear.classList.toggle('show', input.value.length > 0);
-  });
-  clear.addEventListener('click', function() {
-    input.value = '';
-    clear.classList.remove('show');
-    status.style.display = 'none';
-    input.focus();
-  });
-  input.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      submitUnified();
-    }
-  });
-  btn.addEventListener('click', submitUnified);
-
-  // 识别输入类型：song-search / song / playlist / video / unknown
-  function classify(text) {
-    var url = extractUrl(text);
-    if (!url) {
-      // 无链接：当作歌曲名搜索（音乐链路）
-      return { kind: 'song-search', raw: text, target: 'music' };
-    }
-    // 音乐：歌单 / 单曲
-    if (typeof isPlaylistUrl === 'function' && isPlaylistUrl(url)) {
-      return { kind: 'playlist', url: url, target: 'music' };
-    }
-    if (typeof isSingleSongUrl === 'function' && isSingleSongUrl(url)) {
-      return { kind: 'song', url: url, target: 'music' };
-    }
-    // 视频/图文/网页：交给资源解析链路（它内部再细分平台）
-    if (typeof detectPlatform === 'function' && detectPlatform(url)) {
-      return { kind: 'video', url: url, target: 'resource' };
-    }
-    // 兜底当歌曲名搜索
-    return { kind: 'song-search', raw: text, target: 'music' };
-  }
-
-  function submitUnified() {
-    var text = input.value.trim();
-    if (!text) {
-      toast('先粘贴链接或输入歌名', 'error');
-      return;
-    }
-
-    // 多行 → 批量（资源链路支持多行批量解析）
+    // 多行 → 批量解析，交给资源链路
     var lines = text.split('\n').filter(function(l) { return l.trim(); });
-    var info = lines.length > 1
-      ? { kind: 'batch', raw: text, target: 'resource' }
-      : classify(text);
-
-    // 短暂回显识别结果，让用户知道被分到哪条链路
-    var labels = {
-      'song-search': '歌曲搜索', song: '音乐单曲', playlist: '歌单',
-      video: '视频/图文解析', batch: '批量解析',
-    };
-    status.style.display = 'block';
-    status.className = 'status-msg';
-    status.textContent = '识别为「' + (labels[info.kind] || '下载') +
-      '」，正在切换到对应面板…';
-
-    // 切到目标面板
-    if (typeof window.__switchTab === 'function') {
-      window.__switchTab(info.target);
+    if (lines.length > 1) {
+      return redirectToResource(text, '批量解析');
     }
 
-    // 填入目标输入框并触发对应处理
-    if (info.target === 'music') {
-      $('#music-input').value = info.url || info.raw || text;
-      $('#music-clear').classList.add('show');
-      // handleMusicInput 内部会自行提取 URL/判断歌单单曲/搜索，全链路复用
-      handleMusicInput();
-    } else {
-      $('#resource-input').value = info.raw || info.url || text;
-      $('#resource-clear').classList.add('show');
-      // handleResourceInput 支持单条/多行批量，内部走统一解析接口
-      handleResourceInput(RESOURCE_TARGET);
-    }
+    var url = extractUrl(text);
+    if (!url) return false;  // 无链接 = 歌名搜索，music.js 原样处理
 
-    // 1.2s 后清掉分流提示（目标面板自己的状态区会接管显示）
-    setTimeout(function() { status.style.display = 'none'; }, 1200);
+    // 音乐链接（单曲/歌单）→ 不接管，music.js 本来就会正确解析
+    if (typeof isPlaylistUrl === 'function' && isPlaylistUrl(url)) return false;
+    if (typeof isSingleSongUrl === 'function' && isSingleSongUrl(url)) return false;
+
+    // 其余 http(s) 链接 = 视频/图文/网页 → 跳资源链路
+    if (typeof detectPlatform === 'function' && detectPlatform(url)) {
+      return redirectToResource(url, '视频/图文解析');
+    }
+    return false;
   }
+
+  function redirectToResource(value, label) {
+    // 切到资源页 + 填入 + 触发其解析（复用 resource.js 已验证的链路）
+    if (typeof window.__switchTab === 'function') {
+      window.__switchTab('resource');
+    }
+    $('#resource-input').value = value;
+    if ($('#resource-clear')) $('#resource-clear').classList.add('show');
+    handleResourceInput(RESOURCE_TARGET);
+    toast('识别为' + label + '，已切到资源解析', 'info');
+    return true;  // 已接管，music.js 别再处理
+  }
+
+  // 暴露给 music.js 调用（挂在 window 上，跨脚本可见）
+  window.unifyVideoRedirect = unifyVideoRedirect;
 })();

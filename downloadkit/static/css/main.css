@@ -1907,46 +1907,6 @@ details[open] #dir-advanced-arrow {
   color: var(--text-tertiary);
 }
 
-/* M3：统一入口（工具端直角，8dp 栅格） */
-.unified-entry {
-  padding: 20px;
-  margin-bottom: 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-.unified-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 12px;
-}
-.unified-box { max-width: 100%; }
-/* MD3 触控区：统一入口是主操作，按钮放大到 40px（全站通用 32px 不改，
-   避免大范围回归），直角风格沿用 token */
-.unified-box .search-btn { width: 40px; height: 40px; border-radius: var(--radius-sm); }
-.unified-box .search-clear { width: 28px; height: 28px; }
-.unified-hint {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-tertiary);
-  line-height: 1.5;
-}
-.unified-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 4px 0 20px;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-.unified-divider::before, .unified-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
 /* M2：状态筛选栏（工具端直角，8dp 栅格，44px 触控区） */
 .queue-filters {
   display: flex;
@@ -2299,6 +2259,15 @@ details[open] #dir-advanced-arrow {
 .logo-icon {
   width: 20px;
   height: 20px;
+}
+/* 侧边栏软件名前的下载图标：透明底 + 简约黑色线条的向下箭头+半框，
+   放大到清晰可辨（通用 logo-icon 20px 太小，看不出形状） */
+.app-logo-icon {
+  width: 26px;
+  height: 26px;
+  stroke: var(--text-primary);
+  stroke-width: 2;
+  background: transparent;
 }
 
 /* 侧边栏图标 */
