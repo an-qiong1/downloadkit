@@ -42,16 +42,35 @@
       ]
     },
     {
-      "step": "allBtnPending",
+      "step": "perItemDownloadBtns",
       "ok": true,
-      "text": "全部下载 (2)",
-      "disabled": false
+      "dls": [
+        {
+          "id": "1",
+          "text": "重新下载",
+          "disabled": false
+        },
+        {
+          "id": "2",
+          "text": "下载",
+          "disabled": true
+        },
+        {
+          "id": "3",
+          "text": "下载",
+          "disabled": false
+        },
+        {
+          "id": "4",
+          "text": "下载",
+          "disabled": false
+        }
+      ]
     },
     {
-      "step": "allBtnDone",
+      "step": "noQueueAllBtn",
       "ok": true,
-      "text": "都下过了",
-      "disabled": true
+      "hasQueueAll": false
     }
   ]
 }

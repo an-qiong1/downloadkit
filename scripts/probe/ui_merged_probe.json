@@ -1,0 +1,99 @@
+{
+  "ok": true,
+  "version": "v0.4.0 M5",
+  "steps": [
+    {
+      "step": "U1_headerIcon",
+      "ok": true,
+      "tag": "IMG",
+      "src": "icons/icon128.png",
+      "inlineBg": ""
+    },
+    {
+      "step": "U2_noDownloadAll",
+      "ok": true,
+      "hasBtn": false,
+      "secQueueText": "\n  已选作品\n  \n    0 个作品\n    清空\n  \n  \n  \n"
+    },
+    {
+      "step": "U3_perItemDownload",
+      "ok": true,
+      "rows": [
+        {
+          "id": "1",
+          "hasDl": true,
+          "hasRm": true,
+          "dlText": "下载"
+        },
+        {
+          "id": "2",
+          "hasDl": true,
+          "hasRm": true,
+          "dlText": "下载"
+        },
+        {
+          "id": "3",
+          "hasDl": true,
+          "hasRm": true,
+          "dlText": "下载"
+        }
+      ],
+      "count": 3
+    },
+    {
+      "step": "U6_noRebuild",
+      "ok": true,
+      "sameLen": true,
+      "sameRef": true,
+      "len": 3
+    },
+    {
+      "step": "U6b_rebuildOnChange",
+      "ok": true,
+      "grew": true,
+      "len": 4
+    },
+    {
+      "step": "U4_independentPoll",
+      "ok": true,
+      "twoAlive": true,
+      "one": true,
+      "stillOne": true,
+      "finalSize": 0
+    },
+    {
+      "step": "U5_addToQueueBtn",
+      "ok": true,
+      "before": {
+        "text": "加入待下载",
+        "disabled": false,
+        "secShown": true
+      },
+      "after": {
+        "text": "已加入",
+        "disabled": true
+      }
+    },
+    {
+      "step": "U5b_creatorNoPreviewCard",
+      "ok": true,
+      "secPreviewShown": false
+    },
+    {
+      "step": "U7_serviceGate",
+      "ok": true,
+      "batch": true,
+      "previewDl": true,
+      "itemDl": true,
+      "batchAfter": false,
+      "previewAfter": false,
+      "itemAfter": false
+    },
+    {
+      "step": "U8_version",
+      "ok": true,
+      "footer": "DownloadKit 下载助手 v0.4.0",
+      "manifest": "0.4.0"
+    }
+  ]
+}

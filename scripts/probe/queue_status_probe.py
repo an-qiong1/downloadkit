@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
-"""R2-9 清单项下载状态显示验证（纯前端渲染）：
+"""清单项下载状态显示验证（纯前端渲染）。
+v0.4.0 起：清单区「全部下载」按钮已删除（一键全下只留作者主页），
+本 probe 的 S4 改成断言「每项都有独立下载按钮，且已下过的项文案变『重新下载』」。
   S1 构造任务表：done / running / failed / 无记录 四种情形
   S2 调 renderQueueList() 渲染清单
   S3 读每条 .qs 标签文本与 class，断言四态正确
-  S4 断言「全部下载」按钮文案=待下数量、全下过则禁用
+  S4 断言每项 .qdl 存在、已下过项文案=「重新下载」、无 #btnQueueAll
 """
 import asyncio
 import json
@@ -69,8 +71,13 @@ async def main():
             cls: el.querySelector('.qs').className,
             label: el.querySelector('.qs').textContent,
           }));
-          const btn = document.getElementById('btnQueueAll');
-          return {rows, btnText: btn.textContent, btnDisabled: btn.disabled};
+          const dls = [...document.querySelectorAll('#queueList .qitem')].map(el => {
+            const b = el.querySelector('.qdl');
+            return {id: el.dataset.awemeId, text: b ? b.textContent : null,
+                    disabled: b ? b.disabled : null};
+          });
+          const allBtn = document.getElementById('btnQueueAll');
+          return {rows, dls, hasQueueAll: !!allBtn};
         }""")
 
         rows = setup.get("rows", [])
@@ -82,21 +89,21 @@ async def main():
         )
         step({"step": "statusLabels", "ok": ok_rows, "rows": rows, "expect": expect})
 
-        # 待下数量 = failed + none = 2 → 按钮文案「全部下载 (2)」且启用
-        ok_btn = setup.get("btnText") == "全部下载 (2)" and not setup.get("btnDisabled")
-        step({"step": "allBtnPending", "ok": ok_btn,
-              "text": setup.get("btnText"), "disabled": setup.get("btnDisabled")})
+        # v0.4.0：每项都有独立下载按钮；已下过的项按钮文案「重新下载」
+        dls = setup.get("dls", [])
+        by_id = {d["id"]: d for d in dls}
+        ok_dl = (len(dls) == 4
+                 and all(d["text"] is not None for d in dls)
+                 and by_id.get("1", {}).get("text") == "重新下载"
+                 and by_id.get("4", {}).get("text") == "下载"
+                 # 正在下载的项按钮禁用（避免重复提交）
+                 and by_id.get("2", {}).get("disabled") is True)
+        step({"step": "perItemDownloadBtns", "ok": ok_dl, "dls": dls})
 
-        # 全部改成已下过 → 按钮「都下过了」且禁用
-        setup2 = await page.evaluate("""() => {
-          queueItems = queueItems.map(x => ({...x, url: 'url_done'}));
-          renderQueueList();
-          const btn = document.getElementById('btnQueueAll');
-          return {btnText: btn.textContent, btnDisabled: btn.disabled};
-        }""")
-        ok_btn2 = setup2.get("btnText") == "都下过了" and setup2.get("btnDisabled")
-        step({"step": "allBtnDone", "ok": ok_btn2,
-              "text": setup2.get("btnText"), "disabled": setup2.get("btnDisabled")})
+        # v0.4.0：清单区无「全部下载」按钮（一键全下只在作者主页）
+        ok_no_all = setup.get("hasQueueAll") is False
+        step({"step": "noQueueAllBtn", "ok": ok_no_all,
+              "hasQueueAll": setup.get("hasQueueAll")})
 
         await page.close()
         await ctx.close()
