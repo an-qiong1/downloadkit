@@ -14,6 +14,11 @@
 import re
 from pathlib import Path
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse, PlainTextResponse
+
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = (ROOT / "server.py").read_text(encoding="utf-8")
 UTILS = (ROOT / "downloadkit" / "utils.py").read_text(encoding="utf-8")
@@ -73,6 +78,57 @@ def test_host_check_covers_loopback_variants():
 def test_rejected_host_returns_403():
     body = SERVER.split("class LocalOnlyMiddleware")[1].split("class ")[0]
     assert "403" in body, "非本机 Host 没有 403"
+
+
+# ---- 2b. 行为级回归：发真实 HTTP 请求，别只查代码形状 ----
+
+
+def _local_only_test_client():
+    """用 server.py 里真实的 LocalOnlyMiddleware 挂一个最小 app。
+
+    只 exec 该中间件的类定义和它依赖的常量/import，避免 import 整个 server.py
+    拉起下载队列、定时订阅等副作用；测的仍是线上同一段代码。
+    """
+    mw_body = SERVER.split("class LocalOnlyMiddleware")[1].split("\napp.")[0]
+    source = (
+        "from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint\n"
+        "from starlette.requests import Request\n"
+        "from starlette.responses import Response, JSONResponse\n"
+        "import logging\n"
+        "logger = logging.getLogger(__name__)\n"
+        + re.search(r"_ALLOWED_HOSTS\s*=\s*\{[^}]+\}", SERVER).group(0)
+        + "\nclass LocalOnlyMiddleware" + mw_body
+    )
+    ns = {}
+    exec(compile(source, "server.py::LocalOnlyMiddleware", "exec"), ns)  # noqa: S102
+
+    app = FastAPI()
+    app.add_middleware(ns["LocalOnlyMiddleware"])
+
+    @app.get("/__local_only_probe__")
+    def probe():
+        return PlainTextResponse("ok")
+
+    return TestClient(app)
+
+
+def test_security_localonly_middleware_rejects_external_host():
+    """行为级：伪造外部 Host 的请求必须被真中间件 403 拒绝"""
+    client = _local_only_test_client()
+    resp = client.get("/__local_only_probe__", headers={"host": "evil.example.com"})
+    assert resp.status_code == 403, f"外部 Host 未被拒绝：{resp.status_code} {resp.text}"
+    assert resp.json().get("detail") == "forbidden"
+
+
+def test_security_localonly_middleware_allows_loopback_host():
+    """行为级：正常本机 Host（含端口）能通，且响应带 nosniff"""
+    client = _local_only_test_client()
+    # IPv6 带端口 [::1]:8765 也必须放行（中间件已正确解析括号包裹的 IPv6）
+    for host in ("127.0.0.1:8765", "localhost:8800", "::1", "[::1]:8765"):
+        resp = client.get("/__local_only_probe__", headers={"host": host})
+        assert resp.status_code == 200, f"本机 Host {host} 被误拦：{resp.status_code}"
+        assert resp.text == "ok"
+        assert resp.headers.get("X-Content-Type-Options") == "nosniff"
 
 
 def test_nosniff_on_all_responses():

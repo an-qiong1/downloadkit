@@ -522,3 +522,6 @@ class TestSongInfoFlow:
         body = r.json()
         assert body["song"]["song_id"] == "003abc123"
         assert body["song"]["platform"] == "qqmusic"
+        # QQ 音乐没有详情接口：必须标记 unsupported，不再返回假歌名
+        assert body["song"].get("unsupported") is True
+        assert "暂不支持" in body["song"]["title"]

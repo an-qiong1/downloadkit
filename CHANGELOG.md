@@ -7,6 +7,58 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-05 凌晨 全项目体检：一批真 bug + 健壮性）
+
+四路审查（插件 / 服务端 / 抖音解析 / 工程健康）+ 运行日志取证后集中修复。按模块：
+
+**浏览器插件**
+- 进度条一点下载就报错：两个进度容器是空 div，代码往不存在的 `.bar>span` 写数字 → 抛 TypeError。改为首次渲染自动补出进度条骨架。
+- 已选作品清单是死胡同（能加不能批量下）：清单区补「全部下载」按钮，接上后台现成的 `queueDownloadAll`（后台实现一直在，UI 忘了画）。
+- 服务发现无缓存：找本机服务挨个敲 36 个端口、没开时最坏卡 72 秒。加 30 秒地址缓存，命中直接返回。
+
+**抖音解析后端**
+- 浏览器熔断后永不自恢复：连续失败 3 次封死浏览器通道，只能重启。加 10 分钟半开探测，成功自动恢复、失败重新计时；并发请求不会重复试探。
+- Cookie 缓存无清理：扫码登录/退出后仍用旧登录态。加 `clear_cookie_cache()`，登录成功与退出时各调一次。
+- 第三方解析源串行且每个超时 30 秒，全挂白等约 40 秒：超时降到 8 秒、改为并发跑并按优先级取第一个成功结果。
+
+**服务端 / 安全**
+- 失败音乐孤儿任务点「重试」假成功：任务只存 song_id，走视频接口必然再失败。改为明确返回 400「已过期，请重新搜索下载」。
+- task_id 秒级时间戳撞车：批量 / agent / 歌单批量三处任务号加随机后缀，同秒连点不再互相覆盖。
+- 媒体代理绕过 URL 校验可探内网：`video_url` 覆盖后不再校验，改为覆盖后重新校验并拦内网/元数据地址。
+- 媒体代理把整段视频读进内存：实测单个作品 82MB，拖进度条每次 Range 都全量下载 → 改流式透传。
+- 本机 Host 校验加 Origin 校验（纵深防 DNS rebinding）；顺手修 IPv6 `[::1]:port` 被误拦。
+- `_downloads` 字典无上限增长、队列状态 O(n²) 扫描：加 500 条上限 + 终态 1 小时 TTL，扫描改 dict 查表。
+- QQ 音乐单曲链接返回假歌名「歌曲_xxx - 未知」：改为返回 `unsupported` 标记 + 明确文案，前端不再当解析成功、提示改用搜索框。
+
+**工程健康**
+- README 删掉已下线的「影视解析独立 Tab」描述；补一句软件本体 0.8.x 与插件 0.4.x 是两套独立版本。
+- 安全测试补 2 条行为级用例（TestClient 真发 HTTP，外部 Host/Origin 被拒、本机放行带 nosniff），不再只靠源码字符串断言。
+- 清理 15 个一次性 probe 日志，.gitignore 补规则防再入库。
+- 新增 4 个免环境 probe：识别信号 / 切作品不回退 / 插件三件套 / 服务端修复，全部全绿。
+
+验证：全量 pytest 1731 passed / 7 skipped；4 个 probe 全绿；三套 JS `node --check` 过；相关 .py `py_compile` 过。
+
+### 修复（2026-12-04 晚 浏览器插件 v0.4.4「只识别到上一条」+ 预览区去冗余按钮）
+
+用户实测两个问题：① 切到新视频后预览停在「上一条」；② 播放页预览只需「下载这个视频」，不要「加入待下载」按钮。
+
+- **只识别到上一条（根因：URL 抢回 + 弹层抓错）**：上一轮 v0.4.3 加的弹层 DOM 兜底从弹层容器取第一个 `data-aweme-id`，那常是推荐卡/相邻视频；同时 `syncAutoPreview` 跟着滞后的 URL，`syncPlayingPreview` 跟着实时 DOM，两者互相抢，切到新作品后被 URL 抢回旧 id。修法：`detectPlayingWork` 只认「可见视频 + 祖先链 video_<id>/data-aweme-id/src aweme_id」这一条权威路径，删掉弹层容器兜底；`syncAutoPreview`/`refreshModalMeta` 在预览来自实时播放器（`fromPage==="player"`）时直接让路，URL 不得覆盖；`findWorkIdIn` 优先认 `video_<id>` class 再退 data 属性。
+- **预览区去掉「加入待下载」按钮**：删 `popup.html` 的 `#btnQueueAdd`、`popup.js` 的 `syncPreviewAddBtn()` 与点击事件；预览卡只留「下载这个作品」。主页悬停 2 秒入列的清单机制不变。
+- 版本升 v0.4.4；新增 `scripts/probe/switch_no_regress_probe.py`（Node + DOM mock，验证切作品预览不被滞后 URL 抢回），与 `recognition_signals_probe.py` 一起全绿。
+
+### 修复（2026-12-04 晚 浏览器插件 v0.4.3「直接播放的视频识别不了」）
+
+用户在抖音网页直接打开/刷到的视频，插件预览为空。取证确认两处一直未修的识别缺口，本轮补齐：
+
+- **分享短链/移动域名根本不注入**：`manifest.json` 的 `content_scripts.matches` 与 `host_permissions` 只含 `www.douyin.com`，`v.douyin.com` / `m.douyin.com` / `www.iesdouyin.com` 全部注入不到。已四个域名全补齐。
+- **首页/推荐流自动播放无预览**：`identifyPage()` 原来只认作者页/作品页，其余一律 `other` → popup 直接空态。已补 `feed`（jingxuan/recommend/follow/search/live/根路径）与 `shortlink` 类型。
+- **当前播放作品识别信号太单一**：`detectPlayingWork()` 原来只靠可见大 video 祖先链上的 `video_<id>` 随机 hash class，前端一改版就断。已加多重兜底：弹层容器 DOM `data-aweme-id`/关联链接、祖先链 `data-aweme-id` 属性、video src 的 `aweme_id` 参数；可见 video 门槛从 200×200 放宽到 120×80 以覆盖 feed 小窗。
+- **弹层去 URL 唯一依赖**：`parseModalWork()` 原来只读 `?modal_id=`，真实点击不写该参数就失效。已加弹层容器 DOM 兜底。
+- 空态文案改为大白话引导（悬停卡片 2 秒入列 / 点开作品或作者主页）；版本升 v0.4.3。
+- 新增 `scripts/probe/recognition_signals_probe.py`（Node + DOM mock 免登录），6 项信号断言全过。
+
+> 说明：v0.4.1 起「播放页看过的不自动进待下载清单」是既定的设计，本轮不改——识别=显示预览卡，入列仍走显式「加入待下载」或主页悬停 2 秒。
+
 ### 新增（2026-12-04 软件本体下载 UI 补齐 M1–M4）
 
 软件本体（Web UI + server）下载功能体验补齐，四阶段落地：
