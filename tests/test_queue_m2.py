@@ -1,14 +1,13 @@
-"""M2 下载管理页增强：增量渲染 + 状态筛选 + 失败原因 + 批量取消。
+"""M2 下载管理页增强：增量渲染 + 失败原因 + 批量取消。
 
-守五条：
+守四条：
   1. 增量渲染：queue.js 不再每轮整表 innerHTML 重建，而是按 task_id 缓存
      DOM 节点引用（_queueRows），只改变化的字段 —— 进度条动画/速度/焦点
      不再被 2s 轮询重置。
-  2. 状态筛选：全部/进行中/已暂停/失败/已完成五档，taskMatchesFilter 分流。
+  2. 曾加过的第二排状态筛选栏已移除（与顶部「进行中/已完成」重复），
+     并反向锁死防止再加回来。
   3. 失败原因：失败任务显示一句人话（readableError 去掉异常类型前缀）。
   4. 批量取消：前端调 /api/queue/cancel-active，后端只取消还活着的实体。
-  5. 既有回归不破：轮询条件、完成行点击、失败计数、未知大小呼吸条的
-     关键字符串都还在。
 """
 
 from pathlib import Path
@@ -43,19 +42,16 @@ def test_row_update_keeps_progress_animation():
     assert "pulseBar" in QUEUE_JS, "未知大小呼吸条丢了"
 
 
-# ---------------- 2. 状态筛选 ----------------
+# ---------------- 2. 状态筛选（已移除，避免与顶部「进行中/已完成」重复） ----------------
 
-def test_filter_buttons_in_html():
-    for f in ("all", "active", "paused", "failed", "completed"):
-        assert f'data-filter="{f}"' in HTML, f"筛选栏缺 {f} 档"
-    assert 'id="queue-filters"' in HTML
-
-
-def test_task_matches_filter_logic():
-    """筛选分流覆盖五档，active = downloading + pending"""
-    assert "function taskMatchesFilter" in QUEUE_JS
-    assert "_queueFilter === 'active'" in QUEUE_JS
-    assert "task.status === 'downloading' || task.status === 'pending'" in QUEUE_JS
+def test_duplicate_filter_bar_removed():
+    """顶部 dl-subtab 已是「进行中/已完成」，不能再有第二排筛选栏"""
+    assert 'id="queue-filters"' not in HTML, "第二排筛选栏没删干净"
+    assert "queue-filter" not in HTML
+    assert "function taskMatchesFilter" not in QUEUE_JS, "筛选逻辑还在"
+    assert "_queueFilter" not in QUEUE_JS
+    # 顶部两栏还在
+    assert 'data-view="queue"' in HTML and 'data-view="files"' in HTML
 
 
 # ---------------- 3. 失败原因 ----------------
@@ -112,7 +108,6 @@ def test_existing_polling_and_open_still_wired():
     assert "uiConfirm(" in QUEUE_JS, "取消确认丢了"
 
 
-def test_filter_css_has_touch_target():
-    """M2 遵循 MD3：触控区 >= 40px"""
-    assert ".queue-filter" in CSS
-    assert "min-height: 40px" in CSS
+def test_filter_css_removed():
+    """筛选栏样式随之删除，不留死代码"""
+    assert ".queue-filter" not in CSS, "筛选栏 CSS 没删干净"
