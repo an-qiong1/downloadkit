@@ -37,10 +37,12 @@ UTILS = _read("js/utils.js")
 # ---------------- 导航与面板 ----------------
 
 def test_nav_has_downloads_and_drops_old_tabs():
-    """侧边栏只剩 6 项，且用 downloads 取代 files/queue"""
+    """侧边栏 6 项：用 downloads 取代 files/queue，影视解析 tab 已移除"""
     assert 'data-tab="downloads"' in HTML
     assert 'data-tab="files"' not in HTML, "旧「已下载」导航项没删干净"
     assert 'data-tab="queue"' not in HTML, "旧「下载队列」导航项没删干净"
+    assert 'data-tab="movie"' not in HTML, "影视解析 tab 没删干净"
+    assert 'id="panel-movie"' not in HTML
 
     for tab in ("music", "resource", "subscriptions", "downloads",
                 "collections", "settings"):

@@ -98,7 +98,7 @@ def test_no_bootstrap_hex_left_in_collections():
 # ---------------- 3. 解析输入框两行高 ----------------
 
 def test_parse_textarea_has_two_line_min_height():
-    """资源/影视解析的 textarea 空态至少两行（placeholder 是两行引导）"""
+    """资源解析的 textarea 空态至少两行（placeholder 是两行引导）"""
     block = CSS.split(".search-box .search-textarea {")[1].split("}")[0]
     # 注释里会提到旧值（"原来 21px 会裁掉第二行"），断言前先把注释剥掉
     block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
@@ -106,11 +106,10 @@ def test_parse_textarea_has_two_line_min_height():
     assert m, "textarea 没有 min-height"
     assert int(m.group(1)) >= 42, f"min-height 只有 {m.group(1)}px，装不下两行"
 
-    # 两个 textarea 都声明 rows="2"，与 CSS 托底一致
-    for tid in ("resource-input", "movie-input"):
-        tag = re.search(rf'<textarea[^>]*id="{tid}"[^>]*>', HTML)
-        assert tag, f"缺 #{tid}"
-        assert 'rows="2"' in tag.group(0), f"#{tid} 还是 rows=1"
+    # 资源解析 textarea 声明 rows="2"，与 CSS 托底一致（影视 tab 已移除）
+    tag = re.search(r'<textarea[^>]*id="resource-input"[^>]*>', HTML)
+    assert tag, "缺 #resource-input"
+    assert 'rows="2"' in tag.group(0), "#resource-input 还是 rows=1"
 
 
 def test_settings_first_screen_collapsed_by_default():

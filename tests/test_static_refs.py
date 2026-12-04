@@ -68,6 +68,12 @@ def _known_ids():
         text = io.open(path, encoding="utf-8").read()
         for pat in DEF_PATTERNS:
             known |= set(pat.findall(text))
+        # 影视 tab 移除后，resource.js 用 GHOST_IDS 声明了一批隐藏占位 id
+        # （书签/探测代码与选集共用不能删），这些 id 运行时由占位兜底，
+        # 点对应分支不会 TypeError，算作「已提供」。
+        m = re.search(r"GHOST_IDS\s*=\s*\[([^\]]+)\]", text)
+        if m:
+            known |= set(re.findall(r"['\"]([\w-]+)['\"]", m.group(1)))
     return known
 
 
