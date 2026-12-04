@@ -151,7 +151,8 @@
     var progress = Math.round((task.progress || 0) * 100);
     var isDone = task.status === 'completed';
     // 总大小未知 / 还没收到第一次进度回调时，别显示假的 0%：
-    // 有已下字节就显示体积，完全没有就显示「准备中」，进度条走流动动画。
+    // 有已下字节就显示体积，完全没有就显示「解析链接中」（抖音发起下载前
+    // 要用浏览器解析带签名的流地址，实测要十几秒），进度条走流动动画。
     var unknownSize = !isDone && (task.progress === 0 || !task.file_size);
 
     if (row.sig.status !== task.status) {
@@ -200,7 +201,7 @@
 
     var metaText = (task.platform || '') + ' · ' +
       (unknownSize
-        ? (task.downloaded_size > 0 ? '已下 ' + fmtSize(task.downloaded_size) : '准备中…')
+        ? (task.downloaded_size > 0 ? '已下 ' + fmtSize(task.downloaded_size) : '解析链接中…')
         : progress + '%');
     if (row.sig.meta !== metaText) {
       row.sig.meta = metaText;
@@ -254,7 +255,7 @@
   }
 
   function refreshQueue() {
-    api('/api/queue/status').then(function(data) {
+    return api('/api/queue/status').then(function(data) {
       // 更新统计
       $('#queue-downloading').textContent = data.downloading || 0;
       $('#queue-pending').textContent = data.pending || 0;
@@ -361,8 +362,10 @@
         // 挂载后再统一渲染一次，所有 <i data-lucide> 才变成 svg。
         lucide.createIcons();
       }
+      return data;  // 供自适应轮询判断是否有活跃任务
     }).catch(function(err) {
       console.error('获取队列状态失败:', err);
+      return null;
     });
   }
 
@@ -436,12 +439,22 @@
     });
   });
 
-  // 自动刷新队列状态
+  // 自动刷新队列状态：有下载中任务时 500ms 密集轮询（短视频分块下载
+  // 几秒就结束，2 秒轮询会把中间进度点全跳过去，只剩 0% 和 100%），
+  // 没有活跃任务时回落到 2 秒省资源。
+  var _queueHadActive = false;
   function startQueueAutoRefresh() {
     if (queueRefreshTimer) clearInterval(queueRefreshTimer);
-    queueRefreshTimer = setInterval(function() {
-      if (state.activeTab === 'downloads' && state.downloadView === 'queue') {
-        refreshQueue();
-      }
-    }, 2000);
+    function tick() {
+      // 轮询只在「下载页 + 进行中视图」跑（历史回归断言钉住这个条件）
+      if (!(state.activeTab === 'downloads' && state.downloadView === 'queue')) return;
+      refreshQueue().then(function(data) {
+        var active = data && ((data.downloading || 0) > 0 || (data.pending || 0) > 0);
+        if (active !== _queueHadActive) {
+          _queueHadActive = active;
+          startQueueAutoRefresh();  // 切换轮询频率
+        }
+      });
+    }
+    queueRefreshTimer = setInterval(tick, _queueHadActive ? 500 : 2000);
   }

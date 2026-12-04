@@ -129,6 +129,20 @@ def looks_like_captcha(title: str = "", url: str = "") -> bool:
 
 # 默认分块大小（实测 2MB/块 效果良好）
 DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024
+# 小文件分块：短视频（<8MB）用更小的块，进度条才有中间点可显示
+SMALL_FILE_CHUNK_SIZE = 256 * 1024
+SMALL_FILE_THRESHOLD = 8 * 1024 * 1024
+
+
+def chunk_size_for(total: int, default: int = DEFAULT_CHUNK_SIZE) -> int:
+    """按文件总长选分块大小。
+
+    大文件维持默认 2MB（请求数不变，避免风控）；<8MB 的小视频用 256KB，
+    让 1MB 级的短视频也能分出 4~8 个进度点，进度条才不会只有 0/100。
+    """
+    if 0 < total <= SMALL_FILE_THRESHOLD:
+        return SMALL_FILE_CHUNK_SIZE
+    return default
 
 # 短链解析结果缓存
 # 抖音短链指向的内容不变，可长期缓存。
@@ -1082,6 +1096,10 @@ class DouyinBrowser:
             f"(总长 {item.size:,} bytes，已完成 {written:,})"
         )
 
+        # 自适应分块：短视频（<8MB）用 256KB 分出多个进度点，
+        # 大文件维持 2MB 不加请求数（详见 chunk_size_for）。
+        chunk_size = chunk_size_for(item.size, self.chunk_size)
+
         try:
             with open(part, "ab" if written else "wb") as f:
                 start = written
@@ -1099,7 +1117,7 @@ class DouyinBrowser:
                                 from .exceptions import CancelException
                                 raise CancelException(f"抖音浏览器下载已取消: {task_id}")
 
-                    end = min(start + self.chunk_size - 1, item.size - 1)
+                    end = min(start + chunk_size - 1, item.size - 1)
 
                     res = await page.evaluate(
                         r"""async ([url, s, e, isFirst]) => {
