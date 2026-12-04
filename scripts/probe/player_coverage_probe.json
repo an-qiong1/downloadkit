@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "P1_home_no_false_positive",
+      "ok": true,
+      "queue": [],
+      "previewId": null
+    },
+    {
+      "step": "P2_click_target",
+      "ok": true,
+      "target": {
+        "x": 355.6000061035156,
+        "y": 249.52500915527344,
+        "id": "7708957594752273683"
+      }
+    },
+    {
+      "step": "P2_modal_recognized",
+      "ok": true,
+      "expectId": "7708957594752273683",
+      "previewId": "7708957594752273683",
+      "fromPage": "other",
+      "queue": [
+        "7708957594752273683"
+      ]
+    },
+    {
+      "step": "P3_class_mutated",
+      "ok": true,
+      "detail": {
+        "ok": true,
+        "newClass": "NhEiLku8 video_7712737964660477224 sliderVideo y65SoqsA side-card-typography-scope celP7Xjg Sqo3SkC7 relatedUiAdapter"
+      }
+    },
+    {
+      "step": "P3_switch_followed",
+      "ok": true,
+      "expectId": "7712737964660477224",
+      "previewId": "7712737964660477224",
+      "fromPage": "player",
+      "queue": [
+        "7712737964660477224",
+        "7708957594752273683"
+      ],
+      "note": "URL 未变，仅播放器 DOM class 的 video_<id> 变了，插件应跟上"
+    }
+  ]
+}

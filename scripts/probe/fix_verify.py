@@ -94,20 +94,25 @@ async def main():
             pass
 
         home_hover = None
+        home_expect_id = None
         try:
             card = page.locator("[data-aweme-id]").first
             cnt = await card.count()
             if cnt:
+                home_expect_id = await card.get_attribute("data-aweme-id")
                 await card.hover(timeout=8000)
                 await page.wait_for_timeout(2500)
                 home_hover = await sw_find_state(sw, PREVIEW_PRED, "home", timeout=15)
         except Exception as e:
             result["steps"].append({"step": "homeHover", "ok": False, "error": str(e)[:150]})
 
+        home_prev = (home_hover and home_hover.get("preview")) or None
         result["steps"].append({
             "step": "homeHover",
-            "ok": bool(home_hover and home_hover.get("preview")),
-            "preview": (home_hover and home_hover.get("preview")) or None,
+            # 修假绿：必须比对 hover 卡片的预期 id，不能只断言 preview 存在
+            "ok": bool(home_prev and home_expect_id and home_prev.get("awemeId") == home_expect_id),
+            "expectId": home_expect_id,
+            "preview": home_prev,
             "url": page.url,
         })
         await page.close()
@@ -140,13 +145,20 @@ async def main():
         # 作者主页悬停第一张卡片（作者页 a 形态回归）
         try:
             card2 = page2.locator("a[href*='/note/'], a[href*='/video/']").first
+            import re
+            href2 = await card2.get_attribute("href") or ""
+            m2 = re.search(r"/(?:video|note)/(\d{15,20})", href2)
+            author_expect_id = m2.group(1) if m2 else None
             await card2.hover(timeout=8000)
             await page2.wait_for_timeout(2000)
             st2 = await sw_find_state(sw, PREVIEW_PRED, "author-card", timeout=15)
+            prev2 = (st2 and st2.get("preview")) or None
             result["steps"].append({
                 "step": "authorCardHover",
-                "ok": bool(st2 and st2.get("preview")),
-                "preview": (st2 and st2.get("preview")) or None,
+                # 修假绿：必须比对 hover 卡片的预期 id
+                "ok": bool(prev2 and author_expect_id and prev2.get("awemeId") == author_expect_id),
+                "expectId": author_expect_id,
+                "preview": prev2,
             })
         except Exception as e:
             result["steps"].append({"step": "authorCardHover", "ok": False, "error": str(e)[:150]})

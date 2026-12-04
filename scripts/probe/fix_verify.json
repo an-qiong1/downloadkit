@@ -17,14 +17,15 @@
     {
       "step": "homeHover",
       "ok": true,
+      "expectId": "7713236908310007094",
       "preview": {
-        "awemeId": "7712737964660477224",
+        "awemeId": "7713236908310007094",
         "kind": "video",
-        "url": "https://www.douyin.com/video/7712737964660477224",
-        "title": "奶龙落子无悔🛸想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选ap",
+        "url": "https://www.douyin.com/video/7713236908310007094",
+        "title": "挑战100小时只吃动物内脏 #美的美享家 #美的全屋智能 #美的换新品牌日 #中国美好家 #美的美粉",
         "authorSecUid": "",
         "fromPage": "other",
-        "ts": 1796283705954
+        "ts": 1796347798212
       },
       "url": "https://www.douyin.com/jingxuan"
     },
@@ -37,6 +38,7 @@
     {
       "step": "authorCardHover",
       "ok": true,
+      "expectId": "7709345102305678666",
       "preview": {
         "awemeId": "7709345102305678666",
         "kind": "note",
@@ -44,7 +46,7 @@
         "title": "阿延：#聊聊我的拍照习惯 O.o？",
         "authorSecUid": "MS4wLjABAAAAWjt8mmZeUH_Ld7yruwVQ5jX71jwX_9bRIt6y-BxfU7k",
         "fromPage": "creator",
-        "ts": 1796283716146
+        "ts": 1796347806647
       }
     },
     {

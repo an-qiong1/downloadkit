@@ -1,0 +1,393 @@
+{
+  "snapshots": [
+    {
+      "label": "home",
+      "dom": {
+        "url": "https://www.douyin.com/jingxuan",
+        "path": "/jingxuan",
+        "search": "",
+        "visibleVideos": [],
+        "idSignals": [
+          "data-aweme-id=7708957594752273683",
+          "data-aweme-id=7713236908310007094",
+          "data-aweme-id=7714828207287305407",
+          "data-aweme-id=7713167921355424947",
+          "data-aweme-id=7713613114344523122",
+          "data-aweme-id=7707596015013439561",
+          "data-aweme-id=7710963117970181418",
+          "data-aweme-id=7710563443837405107",
+          "data-aweme-id=7688329441076438504",
+          "data-aweme-id=7714260989272755497",
+          "data-aweme-id=7714898615583411497",
+          "data-aweme-id=7705827398658313512",
+          "data-aweme-id=7713094239286988267",
+          "data-aweme-id=7712290945642827059",
+          "data-aweme-id=7715224108199381800"
+        ]
+      },
+      "swPreview": null
+    },
+    {
+      "label": "after_card_click",
+      "dom": {
+        "url": "https://www.douyin.com/jingxuan?modal_id=7708957594752273683",
+        "path": "/jingxuan",
+        "search": "?modal_id=7708957594752273683",
+        "visibleVideos": [
+          {
+            "src": "blob:https://www.douyin.com/13cb212d-7f04-4442-ba55-40896f880b81",
+            "ready": 4,
+            "w": 1280,
+            "h": 673
+          }
+        ],
+        "idSignals": [
+          "data-aweme-id=7708957594752273683",
+          "data-aweme-id=7713236908310007094",
+          "data-aweme-id=7714828207287305407",
+          "data-aweme-id=7713167921355424947",
+          "data-aweme-id=7713613114344523122",
+          "data-aweme-id=7707596015013439561",
+          "data-aweme-id=7710963117970181418",
+          "data-aweme-id=7710563443837405107",
+          "data-aweme-id=7688329441076438504",
+          "data-aweme-id=7714260989272755497",
+          "data-aweme-id=7714898615583411497",
+          "data-aweme-id=7705827398658313512",
+          "data-aweme-id=7713094239286988267",
+          "data-aweme-id=7712290945642827059",
+          "data-aweme-id=7715224108199381800"
+        ],
+        "videoAncestors": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "XG-VIDEO-CONTAINER",
+            "cls": "xg-video-container",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle mod",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "Sy1CQSnf slider-video",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "nJTdydDW playerContainer hide-animation-if-not-suport-gpu is",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "NhEiLku8 video_7708957594752273683 sliderVideo y65SoqsA side",
+            "id": "sliderVideo",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "_huFFrGs dySwiperSlide yb1Ra4GP",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "RFe2KjM2 uLD680jl",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "gPhgMdcA IKKPgX9y fullscreen_capture_feedback wdr7VGHI",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "J6_upwTh slidelist fullscreen_capture_feedback Kpvd91ch isCs",
+            "id": "slidelist",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "JCoaEZkN modal-video-container",
+            "id": "dy-modal-video-container-waterFall",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "",
+            "id": "",
+            "dataId": ""
+          }
+        ],
+        "reactFiberId": "no-fiber-key"
+      },
+      "swPreview": {
+        "awemeId": "7708957594752273683",
+        "kind": "video",
+        "url": "https://www.douyin.com/video/7708957594752273683",
+        "title": "第242集：【你相信自己的第六感吗？】恐怖故事：不妙的预感#大口大口吃米饭 #细思极恐 #恐怖故事 #动画 #原创",
+        "authorSecUid": "",
+        "fromPage": "other",
+        "ts": 1796347656417
+      }
+    },
+    {
+      "label": "after_fullscreen_click",
+      "dom": {
+        "url": "https://www.douyin.com/jingxuan?modal_id=7708957594752273683",
+        "path": "/jingxuan",
+        "search": "?modal_id=7708957594752273683",
+        "visibleVideos": [
+          {
+            "src": "blob:https://www.douyin.com/13cb212d-7f04-4442-ba55-40896f880b81",
+            "ready": 4,
+            "w": 1280,
+            "h": 673
+          }
+        ],
+        "idSignals": [
+          "data-aweme-id=7708957594752273683",
+          "data-aweme-id=7713236908310007094",
+          "data-aweme-id=7714828207287305407",
+          "data-aweme-id=7713167921355424947",
+          "data-aweme-id=7713613114344523122",
+          "data-aweme-id=7707596015013439561",
+          "data-aweme-id=7710963117970181418",
+          "data-aweme-id=7710563443837405107",
+          "data-aweme-id=7688329441076438504",
+          "data-aweme-id=7714260989272755497",
+          "data-aweme-id=7714898615583411497",
+          "data-aweme-id=7705827398658313512",
+          "data-aweme-id=7713094239286988267",
+          "data-aweme-id=7712290945642827059",
+          "data-aweme-id=7715224108199381800"
+        ],
+        "videoAncestors": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "XG-VIDEO-CONTAINER",
+            "cls": "xg-video-container",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle mod",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "Sy1CQSnf slider-video",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "nJTdydDW playerContainer hide-animation-if-not-suport-gpu is",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "NhEiLku8 video_7708957594752273683 sliderVideo y65SoqsA side",
+            "id": "sliderVideo",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "_huFFrGs dySwiperSlide yb1Ra4GP",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "RFe2KjM2 uLD680jl",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "gPhgMdcA IKKPgX9y fullscreen_capture_feedback wdr7VGHI",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "J6_upwTh slidelist fullscreen_capture_feedback Kpvd91ch isCs",
+            "id": "slidelist",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "JCoaEZkN modal-video-container",
+            "id": "dy-modal-video-container-waterFall",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "",
+            "id": "",
+            "dataId": ""
+          }
+        ],
+        "reactFiberId": "no-fiber-key"
+      },
+      "swPreview": {
+        "awemeId": "7708957594752273683",
+        "kind": "video",
+        "url": "https://www.douyin.com/video/7708957594752273683",
+        "title": "第242集：【你相信自己的第六感吗？】恐怖故事：不妙的预感#大口大口吃米饭 #细思极恐 #恐怖故事 #动画 #原创",
+        "authorSecUid": "",
+        "fromPage": "other",
+        "ts": 1796347656417
+      }
+    },
+    {
+      "label": "after_arrow_down",
+      "dom": {
+        "url": "https://www.douyin.com/jingxuan?modal_id=7708957594752273683",
+        "path": "/jingxuan",
+        "search": "?modal_id=7708957594752273683",
+        "visibleVideos": [
+          {
+            "src": "blob:https://www.douyin.com/13cb212d-7f04-4442-ba55-40896f880b81",
+            "ready": 4,
+            "w": 1280,
+            "h": 673
+          }
+        ],
+        "idSignals": [
+          "data-aweme-id=7708957594752273683",
+          "data-aweme-id=7713236908310007094",
+          "data-aweme-id=7714828207287305407",
+          "data-aweme-id=7713167921355424947",
+          "data-aweme-id=7713613114344523122",
+          "data-aweme-id=7707596015013439561",
+          "data-aweme-id=7710963117970181418",
+          "data-aweme-id=7710563443837405107",
+          "data-aweme-id=7688329441076438504",
+          "data-aweme-id=7714260989272755497",
+          "data-aweme-id=7714898615583411497",
+          "data-aweme-id=7705827398658313512",
+          "data-aweme-id=7713094239286988267",
+          "data-aweme-id=7712290945642827059",
+          "data-aweme-id=7715224108199381800"
+        ],
+        "videoAncestors": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "XG-VIDEO-CONTAINER",
+            "cls": "xg-video-container",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle mod",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "Sy1CQSnf slider-video",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "nJTdydDW playerContainer hide-animation-if-not-suport-gpu is",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "NhEiLku8 video_7708957594752273683 sliderVideo y65SoqsA side",
+            "id": "sliderVideo",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "_huFFrGs dySwiperSlide yb1Ra4GP",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "RFe2KjM2 uLD680jl",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "gPhgMdcA IKKPgX9y fullscreen_capture_feedback wdr7VGHI",
+            "id": "",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "J6_upwTh slidelist fullscreen_capture_feedback Kpvd91ch isCs",
+            "id": "slidelist",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "JCoaEZkN modal-video-container",
+            "id": "dy-modal-video-container-waterFall",
+            "dataId": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "",
+            "id": "",
+            "dataId": ""
+          }
+        ],
+        "reactFiberId": "no-fiber-key"
+      },
+      "swPreview": {
+        "awemeId": "7708957594752273683",
+        "kind": "video",
+        "url": "https://www.douyin.com/video/7708957594752273683",
+        "title": "第242集：【你相信自己的第六感吗？】恐怖故事：不妙的预感#大口大口吃米饭 #细思极恐 #恐怖故事 #动画 #原创",
+        "authorSecUid": "",
+        "fromPage": "other",
+        "ts": 1796347656417
+      }
+    }
+  ],
+  "sw": true,
+  "clickTarget": {
+    "x": 355.6000061035156,
+    "y": 249.52500915527344,
+    "id": "7708957594752273683"
+  },
+  "fullscreenEntry": {
+    "x": 1243.5,
+    "y": 744,
+    "text": "进入全屏"
+  }
+}
