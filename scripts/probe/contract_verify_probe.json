@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "P1_submit_merge",
+      "ok": true,
+      "detail": "{\"input\": \"https://www.douyin.com/video/7712737964660477224\", \"kind\": \"auto\", \"options\": {\"skip_existing\": true, \"place_music\": false, \"merge_motion_photo\": true}}"
+    },
+    {
+      "step": "P1_flag_true",
+      "ok": true,
+      "detail": "merge_motion_photo=True"
+    },
+    {
+      "step": "P2_store_options",
+      "ok": true,
+      "detail": "{\"merge_motion_photo\": true, \"skip_existing\": true}"
+    },
+    {
+      "step": "P3_retry_reuse",
+      "ok": true,
+      "detail": "{\"input\": \"https://www.douyin.com/video/7712737964660477224\", \"kind\": \"auto\", \"options\": {\"skip_existing\": true, \"place_music\": false, \"merge_motion_photo\": true}}"
+    },
+    {
+      "step": "P4_queue_batch",
+      "ok": true,
+      "detail": "{\"input\": \"https://www.douyin.com/video/771234567890123\", \"kind\": \"auto\", \"options\": {\"skip_existing\": true, \"place_music\": false, \"merge_motion_photo\": true}}"
+    }
+  ]
+}
