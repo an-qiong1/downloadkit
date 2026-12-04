@@ -235,6 +235,35 @@
     return "";
   }
 
+  /** 从全屏/沉浸播放器的 DOM 读当前正在播放的作品 id。
+   *  实测（2026-12-04 fullscreen_dom_diag）：可见 video 的祖先链上有
+   *  `div.video_<aweme_id>.sliderVideo#sliderVideo`——class 直接挂当前作品 id，
+   *  且不依赖 URL（弹层里按上下键切作品时 URL 的 modal_id 不变，但此 class 会变）。
+   *  只在「有可见大 video」时启用，首页静态卡（无可见 video）不会误触发。
+   *  @returns {{id:string,kind:string,title:string}|null}
+   */
+  function detectPlayingWork() {
+    const vids = document.querySelectorAll("video");
+    for (const v of vids) {
+      const r = v.getBoundingClientRect();
+      if (r.width < 200 || r.height < 200) continue;
+      let n = v;
+      for (let i = 0; i < 14 && n && n.tagName !== "BODY"; i++) {
+        const cls = (n.className || "").toString();
+        const m = cls.match(/(?:^|\s)video_(\d{15,20})(?:\s|$)/);
+        if (m) {
+          return {
+            id: m[1],
+            kind: detectModalKind() === "note" ? "note" : "video",
+            title: extractWorkDomTitle(),
+          };
+        }
+        n = n.parentElement;
+      }
+    }
+    return null;
+  }
+
   /** 当前 URL 对应的作品键：work:{id} / modal:{id} / 空。
    *  用来识别 SPA 切作品（URL 变了）时把预览切到新作品。
    */
@@ -283,6 +312,27 @@
     }
     if (lastPreview && lastPreview.awemeId === target.awemeId) return;
     lastPreview = { ...target, ts: Date.now() };
+    broadcastState("auto");
+  }
+
+  /** 全屏/沉浸播放页：从播放器 DOM 同步当前播放作品。
+   *  独立于 URL key——切作品时 URL 的 modal_id 可能不变，必须靠 DOM 信号。
+   *  只在检测到可见播放器的 video_<id> 时生效；首页静态卡无可见 video，不会误触发。
+   */
+  function syncPlayingPreview() {
+    const playing = detectPlayingWork();
+    if (!playing) return;
+    if (lastPreview && lastPreview.awemeId === playing.id) return; // 同一作品，不重复入列
+    lastUrlWorkKey = "player:" + playing.id; // 防止 syncAutoPreview 用旧 URL 键抢回去
+    lastPreview = {
+      awemeId: playing.id,
+      kind: playing.kind,
+      url: `https://www.douyin.com/${playing.kind === "note" ? "note" : "video"}/${playing.id}`,
+      title: playing.title,
+      authorSecUid: "",
+      fromPage: "player",
+      ts: Date.now(),
+    };
     broadcastState("auto");
   }
 
@@ -399,8 +449,8 @@
 
     // 作品页/弹层：停留即视为预览（syncAutoPreview 统一处理，含 SPA 切页）
     syncAutoPreview();
-    // 弹层晚渲染：等容器出现后补一次 kind/标题校正（定时器也会持续补，这里是首帧提前量）
-    setTimeout(() => refreshModalMeta(), 3000);
+    // 弹层晚渲染：等容器出现后补一次 kind/标题校正 + 播放器 DOM 识别（首帧提前量）
+    setTimeout(() => { syncPlayingPreview(); refreshModalMeta(); }, 3000);
   }
 
   // ── 状态广播 ────────────────────────────────────────────────────
@@ -429,6 +479,7 @@
   // 只在 URL 作品键变化时生效，不覆盖用户刚悬停出来的预览。
   setInterval(() => {
     syncAutoPreview();
+    syncPlayingPreview(); // 全屏/沉浸播放页：从 DOM 读当前作品（URL 不变也能跟上）
     refreshModalMeta(); // 弹层晚渲染时补校正 kind/标题/URL
     broadcastState("tick");
   }, 2000);
