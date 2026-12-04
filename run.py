@@ -425,6 +425,11 @@ def attach_app_file_log():
         root.addHandler(fh)
         if root.level == logging.NOTSET or root.level > logging.INFO:
             root.setLevel(logging.INFO)
+        # httpx 的 INFO 访问日志会把完整请求 URL 写进本文件，含抖音的
+        # msToken / a_bogus / webid 等签名与设备指纹（第三轮审查 P1/P2）。
+        # 这些不是账号密码，但也不该落盘；压到 WARNING 只留错误。
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
         log(f"app file log attached: {path}")
     except Exception as e:
         log(f"attach app file log failed: {e}")

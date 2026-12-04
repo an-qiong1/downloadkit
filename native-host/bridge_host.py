@@ -32,9 +32,24 @@ else:
 RUN_PY = _ROOT / "run.py"
 VERSIONED_PYTHONW = _ROOT / ".venv" / "Scripts" / "pythonw.exe"
 DIST_EXE = _ROOT / "dist" / "downloadkit.exe"
-PORT = 8765
+PORT = 8765  # 默认端口；实际端口优先从 ~/.downloadkit/service.json 读（run.py 会 8765→8800 顺延）
 HEALTH_PATH = "/openapi.json"
 READY_TIMEOUT_S = 30  # 首次启动可能要下浏览器/登录态，放宽
+
+
+def _service_port():
+    """读 run.py 落盘的真实端口；读不到退回默认 8765。
+
+    原实现死认 8765 + 纯 TCP connect：8765 被别的程序占用会误判"服务已运行"
+    （扩展连到错误程序）；或 DownloadKit 已顺延到 8766 却判定没开、重复拉起
+    （单实例互斥让新进程静默退出→等 30s 超时）。
+    """
+    try:
+        state = json.loads((Path.home() / ".downloadkit" / "service.json").read_text(encoding="utf-8"))
+        port = int(state.get("port", 0))
+        return port if 1 <= port <= 65535 else PORT
+    except Exception:
+        return PORT
 
 
 def _read_message():
@@ -61,21 +76,28 @@ def _write_message(obj):
     os.write(1, len(payload).to_bytes(4, "little") + payload)
 
 
-def _port_alive():
-    """探测本地服务端口是否已就绪。"""
-    import socket
+def _port_alive(port=None):
+    """探测本地服务是否真的是 DownloadKit（HTTP 健康检查，非纯 TCP connect）。
 
+    纯 connect 会把占用 8765 的任意程序误判成"DownloadKit 已运行"。
+    """
+    import urllib.request
+
+    port = port or _service_port()
     try:
-        with socket.create_connection(("127.0.0.1", PORT), timeout=0.5):
-            return True
-    except OSError:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}{HEALTH_PATH}", timeout=1.0
+        ) as resp:
+            return resp.status == 200
+    except Exception:
         return False
 
 
 def _launch_service():
     """启动 run.py --headless（若尚未运行则不重复拉起）。"""
-    if _port_alive():
-        return {"status": "already_running", "port": PORT}
+    real_port = _service_port()
+    if _port_alive(real_port):
+        return {"status": "already_running", "port": real_port}
 
     if not RUN_PY.is_file():
         return {"status": "error", "error": f"找不到 run.py: {RUN_PY}"}
@@ -123,8 +145,11 @@ def _launch_service():
     # 等待端口就绪（单实例锁：已有实例时新进程会静默退出，等它即可）
     deadline = time.time() + READY_TIMEOUT_S
     while time.time() < deadline:
-        if _port_alive():
-            return {"status": "started", "port": PORT}
+        # 服务启动后真实端口写进 service.json（可能已顺延到 8766~8800），
+        # 这里按状态文件探测并回传真实端口，别再死报 8765。
+        now_port = _service_port()
+        if _port_alive(now_port):
+            return {"status": "started", "port": now_port}
         time.sleep(0.5)
     return {"status": "error", "error": "服务启动超时（请查看项目目录 downloadkit.log）"}
 

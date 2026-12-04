@@ -20,16 +20,14 @@ if not exist "%HOST_EXE%" (
 )
 
 rem Generate the host manifest next to the exe.
+rem 用 Python json.dump 生成：原先用 echo 拼 JSON，Windows 路径的单反斜杠
+rem 未转义（C:\我的仓库\...）导致 Chrome/Edge 解析清单失败、自动拉起静默失效。
 set "MANIFEST=%ROOT%\native-host\com.downloadkit.bridge.json"
-(
-echo {
-echo   "name": "com.downloadkit.bridge",
-echo   "description": "DownloadKit background service launcher",
-echo   "path": "%HOST_EXE%",
-echo   "type": "stdio",
-echo   "allowed_origins": ["chrome-extension://mnggeflphfhnlfjaolkjegmnokcbgeij/"]
-echo }
-) > "%MANIFEST%"
+"%ROOT%\.venv\Scripts\python.exe" "%ROOT%\native-host\make_manifest.py" "%HOST_EXE%" "%MANIFEST%"
+if errorlevel 1 (
+    echo FAILED to generate manifest
+    exit /b 1
+)
 
 reg add "HKCU\Software\Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge" /ve /t REG_SZ /d "%MANIFEST%" /f >nul
 reg add "HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.downloadkit.bridge" /ve /t REG_SZ /d "%MANIFEST%" /f >nul

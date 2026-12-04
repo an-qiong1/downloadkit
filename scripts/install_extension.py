@@ -64,6 +64,10 @@ def main() -> int:
     for item in EXT_SRC.iterdir():
         if item.name.startswith("."):
             continue
+        # 签名私钥/公钥绝不复制出开发目录：私钥泄露可签出同 ID 的恶意扩展
+        # 调用本机服务（第三轮审查 P2）。
+        if item.name in ("key.pem", "key_pub.b64"):
+            continue
         target = dest / item.name
         if item.is_dir():
             shutil.rmtree(target, ignore_errors=True)
