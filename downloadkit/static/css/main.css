@@ -1907,6 +1907,42 @@ details[open] #dir-advanced-arrow {
   color: var(--text-tertiary);
 }
 
+/* M3：统一入口（工具端直角，8dp 栅格） */
+.unified-entry {
+  padding: 20px;
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.unified-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 12px;
+}
+.unified-box { max-width: 100%; }
+.unified-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+}
+.unified-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 20px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.unified-divider::before, .unified-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
 /* M2：状态筛选栏（工具端直角，8dp 栅格，44px 触控区） */
 .queue-filters {
   display: flex;

@@ -79,6 +79,24 @@
     <div class="content">
       <!-- 音乐下载面板 -->
       <div class="tab-panel active" id="panel-music">
+        <!-- M3 统一入口：一个输入框吃下音乐/歌单/视频/图文/网页链接，
+             自动识别类型并分流到对应解析链路（复用既有逻辑，不重写） -->
+        <div class="unified-entry" id="unified-entry">
+          <div class="unified-title">想下载什么？粘贴链接或输入歌名</div>
+          <div class="search-box unified-box">
+            <i data-lucide="sparkles" class="search-icon"></i>
+            <input class="search-input" id="unified-input" type="text"
+                   placeholder="粘贴音乐/歌单/抖音/B站/YouTube/小红书/网页链接，或直接输入歌曲名…"
+                   autocomplete="off">
+            <button class="search-clear" id="unified-clear" title="清空"><i data-lucide="x"></i></button>
+            <button class="search-btn" id="unified-btn" title="开始解析"><i data-lucide="arrow-right"></i></button>
+          </div>
+          <div class="unified-hint" id="unified-hint">自动识别：歌曲名 → 搜索 · 音乐链接 → 歌单/单曲 · 视频链接 → 对应平台解析</div>
+          <div id="unified-status" class="status-msg" style="display:none"></div>
+        </div>
+
+        <div class="unified-divider"><span>或按分类下载</span></div>
+
         <div class="search-section">
           <div class="search-box">
             <i data-lucide="search" class="search-icon"></i>
@@ -786,6 +804,7 @@
 </div>
 
 <script src="js/utils.js?v=20261003a"></script>
+<script src="js/unified.js?v=20261204a"></script>
 <script src="js/music.js?v=20261019a"></script>
 <script src="js/resource.js?v=20261019a"></script>
 <script src="js/files.js?v=20260927m"></script>
