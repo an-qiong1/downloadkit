@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-05 E2E 测试端口超时根因根治）
+
+全量 pytest 跑到 `test_e2e_full_flow.py` 时总有 2 条 SongInfo 用例 ReadTimeout（单跑该文件全绿），此前误判为"httpx 连本机回环被安全软件干扰"。本轮真正定位：e2e fixture 用 `stdout=subprocess.PIPE` 启 uvicorn 子进程却全程不读管道——Windows 管道缓冲区（约 4~64KB）被 uvicorn 请求日志填满后，服务端写日志阻塞，客户端随之卡满 15s 超时；单跑时日志少恰好不填满，全量跑时跨测试累计日志把它撑爆。
+
+- 修法：`stdout/stderr` 改为 `DEVNULL`，日志直接丢弃，不再有管道背压。
+- 验证：原复现场景（test_boundary + 完整 e2e）从 170s / 2 failed → 40.5s / 69 passed；全量套件 1733 passed / 7 skipped，耗时 211s → 77s。
+
 ### 修复（2026-12-05 凌晨 全项目体检：一批真 bug + 健壮性）
 
 四路审查（插件 / 服务端 / 抖音解析 / 工程健康）+ 运行日志取证后集中修复。按模块：

@@ -60,10 +60,14 @@ def server():
     env["PYTHONIOENCODING"] = "utf-8"
 
     proj_root = Path(__file__).resolve().parent.parent
+    # 关键：stdout 绝不能用 PIPE 却不读——Windows 管道缓冲区（约 4~64KB）
+    # 一旦被 uvicorn 请求日志填满，服务端写日志就会阻塞，表现为客户端
+    # ReadTimeout（实测全量测试跑到本文件时 8 个请求全部卡满 15s 超时，
+    # 而单跑本文件因日志少恰好不填满）。DEVNULL 让日志直接丢弃，彻底根治。
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "server:app",
          "--host", "127.0.0.1", "--port", str(PORT), "--log-level", "warning"],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         text=True, encoding="utf-8", errors="replace", env=env,
         cwd=str(proj_root),
     )
