@@ -20,8 +20,16 @@ CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 def sanitize_filename(filename: str) -> str:
-    sanitized = re.sub(r'[\\/:*?"<>|]', "_", filename)
+    # Windows 文件名红线：非法字符 + 控制字符（0x00-0x1f/0x7f）
+    sanitized = re.sub(r'[\\/:*?"<>|]', "_", filename or "")
+    sanitized = re.sub(r"[\x00-\x1f\x7f]", "", sanitized)  # 控制字符直接删
     sanitized = re.sub(r"\s+", " ", sanitized).strip()
+    # Windows 不允许结尾的点/空格
+    sanitized = sanitized.rstrip(". ")
+    # Windows 保留设备名（CON/PRN/AUX/NUL/COM1-9/LPT1-9，大小写不敏感）
+    _stem = sanitized.split(".")[0].upper()
+    if _stem in {"CON", "PRN", "AUX", "NUL"} or re.fullmatch(r"(COM[1-9]|LPT[1-9])", _stem):
+        sanitized = "_" + sanitized
     return sanitized or "unknown"
 
 
