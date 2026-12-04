@@ -1,9 +1,16 @@
 // ========== 下载队列模块 ==========
   var queueRefreshTimer = null;
-  
+
   // 任务下载速度追踪 (bytes, time, speed)
   var _taskSpeeds = {};
-  
+
+  // M2：增量渲染状态 —— DOM 节点引用按 task_id 缓存，轮询时只改变化的
+  // 字段，不再每 2s 整表 innerHTML 重建（重建会重置进度条 CSS 动画、
+  // 让速度/ETA 抖动、按钮焦点丢失 —— 这正是「管不住」的体感来源）。
+  var _queueRows = {};        // task_id -> { el, refs, sig }
+  var _queueFilter = 'all';   // all/active/paused/failed/completed
+  var _queueOrderKey = null;  // 当前 DOM 里的 task_id 顺序签名，顺序不变不重挂
+
   function formatSpeed(bytesPerSec) {
     if (bytesPerSec <= 0) return '--';
     if (bytesPerSec >= 1048576) {
@@ -11,7 +18,7 @@
     }
     return Math.round(bytesPerSec / 1024) + ' KB/s';
   }
-  
+
   function formatETA(seconds) {
     if (seconds <= 0 || !isFinite(seconds)) return '--';
     if (seconds >= 60) {
@@ -21,34 +28,217 @@
     }
     return Math.floor(seconds) + '秒';
   }
-  
+
+  // M2：按状态筛选 —— 返回该任务是否属于当前筛选档
+  function taskMatchesFilter(task) {
+    if (_queueFilter === 'all') return true;
+    if (_queueFilter === 'active') {
+      return task.status === 'downloading' || task.status === 'pending';
+    }
+    return task.status === _queueFilter;
+  }
+
+  // M2：失败原因 —— 从 error 里挑一句人话，去掉英文异常前缀
+  function readableError(err) {
+    if (!err) return '';
+    var s = String(err).trim();
+    // 去掉 "AbortDownload:" / "RuntimeError:" 这类异常类型前缀
+    s = s.replace(/^[A-Za-z][A-Za-z0-9_.]*(Error|Exception):\s*/, '');
+    return s || String(err);
+  }
+
+  // 创建一行任务卡（仅在首次出现或筛选切换后重建时调用）
+  function buildQueueRow(task, statusIcon) {
+    var el = document.createElement('div');
+    el.className = 'queue-item' + (task.status === 'completed' ? ' queue-item-done' : '');
+    el.dataset.taskId = task.task_id;
+    if (task.status === 'completed') el.title = '点击打开文件';
+
+    el.innerHTML =
+      '<div class="queue-item-icon ' + task.status + '"><i data-lucide="' + statusIcon + '"></i></div>' +
+      '<div class="queue-item-info">' +
+        '<div class="queue-item-title"></div>' +
+        '<div class="queue-item-meta"></div>' +
+        '<div class="queue-item-progress"><div class="queue-item-progress-bar"></div></div>' +
+        '<div class="queue-item-speed"><span class="task-speed"></span><span class="task-eta"></span></div>' +
+        '<div class="queue-item-error" style="display:none"></div>' +
+      '</div>' +
+      '<div class="queue-item-actions"></div>';
+    lucide.createIcons({ nodes: [el] });
+
+    return {
+      el: el,
+      icon: el.querySelector('.queue-item-icon'),
+      iconI: el.querySelector('.queue-item-icon i'),
+      title: el.querySelector('.queue-item-title'),
+      meta: el.querySelector('.queue-item-meta'),
+      progressWrap: el.querySelector('.queue-item-progress'),
+      bar: el.querySelector('.queue-item-progress-bar'),
+      speedWrap: el.querySelector('.queue-item-speed'),
+      speed: el.querySelector('.task-speed'),
+      eta: el.querySelector('.task-eta'),
+      err: el.querySelector('.queue-item-error'),
+      actions: el.querySelector('.queue-item-actions'),
+      sig: {},
+      actionHandler: null,
+    };
+  }
+
+  // 绑定/更新一行的操作按钮：按状态给不同按钮；仅当按钮组合变化时重绑事件
+  function syncRowActions(row, task) {
+    var want = [];
+    if (task.status === 'downloading') {
+      want = ['pause', 'cancel'];
+    } else if (task.status === 'paused') {
+      want = ['resume', 'cancel'];
+    } else if (task.status === 'failed') {
+      want = ['retry'];
+    }
+    var key = want.join(',');
+    if (row.sig.actions === key) return;
+    row.sig.actions = key;
+
+    var meta = {
+      pause: ['pause', '暂停', ''],
+      resume: ['play', '恢复', ''],
+      cancel: ['x', '取消', ' danger'],
+      retry: ['refresh-cw', '重试', ''],
+    };
+    var html = '';
+    want.forEach(function(a) {
+      var m = meta[a];
+      html += '<button class="icon-btn' + m[2] + '" data-action="' + a +
+              '" data-task-id="' + escAttr(task.task_id) + '" title="' + m[1] + '">' +
+              '<i data-lucide="' + m[0] + '"></i></button>';
+    });
+    row.actions.innerHTML = html;
+    lucide.createIcons({ nodes: [row.actions] });
+
+    if (row.actionHandler) row.actions.removeEventListener('click', row.actionHandler);
+    if (!want.length) return;
+    row.actionHandler = function(e) {
+      var btn = e.target.closest('.icon-btn');
+      if (!btn) return;
+      handleQueueAction(btn.dataset.action, btn.dataset.taskId);
+    };
+    row.actions.addEventListener('click', row.actionHandler);
+  }
+
+  async function handleQueueAction(action, taskId) {
+    if (action === 'pause') {
+      api('/api/queue/' + taskId + '/pause', { method: 'POST' }).then(refreshQueue);
+    } else if (action === 'resume') {
+      api('/api/queue/' + taskId + '/resume', { method: 'POST' }).then(refreshQueue);
+    } else if (action === 'cancel') {
+      if (await uiConfirm('确定取消此下载？')) {
+        api('/api/queue/' + taskId + '/cancel', { method: 'POST' }).then(refreshQueue);
+      }
+    } else if (action === 'retry') {
+      api('/api/queue/' + taskId + '/retry', { method: 'POST' }).then(function() {
+        refreshQueue();
+        toast('任务已重新加入队列', 'success');
+      }).catch(function(err) {
+        toast('重试失败：' + err.message, 'error');
+      });
+    }
+  }
+
+  // 更新一行的可见字段（不碰 DOM 结构）
+  function updateQueueRow(row, task) {
+    var progress = Math.round((task.progress || 0) * 100);
+    var isDone = task.status === 'completed';
+    var unknownSize = !isDone && task.progress === 0 && task.downloaded_size > 0;
+
+    if (row.sig.status !== task.status) {
+      row.sig.status = task.status;
+      row.el.className = 'queue-item' + (isDone ? ' queue-item-done' : '');
+      row.el.title = isDone ? '点击打开文件' : '';
+      row.icon.className = 'queue-item-icon ' + task.status;
+      var iconName = {
+        downloading: 'download', pending: 'clock', completed: 'check',
+        failed: 'alert-circle', paused: 'pause', cancelled: 'x',
+      }[task.status] || 'clock';
+      row.iconI.setAttribute('data-lucide', iconName);
+      lucide.createIcons({ nodes: [row.icon] });
+    }
+
+    var title = task.title || '未知任务';
+    if (row.sig.title !== title) {
+      row.sig.title = title;
+      row.title.textContent = title;
+      row.title.title = title;
+    }
+
+    var metaText = (task.platform || '') + ' · ' +
+                   (unknownSize ? fmtSize(task.downloaded_size) : progress + '%');
+    if (row.sig.meta !== metaText) {
+      row.sig.meta = metaText;
+      row.meta.textContent = metaText;
+    }
+
+    // 进度条：只在下载中/暂停显示；未知大小给流动条
+    var showBar = task.status === 'downloading' || task.status === 'paused';
+    if (row.sig.showBar !== showBar) {
+      row.sig.showBar = showBar;
+      row.progressWrap.style.display = showBar ? '' : 'none';
+    }
+    if (showBar) {
+      row.bar.className = 'queue-item-progress-bar ' + task.status;
+      var barStyle = unknownSize
+        ? 'width:100%;animation:pulseBar 1.4s ease-in-out infinite'
+        : 'width:' + progress + '%';
+      if (row.sig.barStyle !== barStyle) {
+        row.sig.barStyle = barStyle;
+        row.bar.style.cssText = barStyle;
+      }
+    }
+
+    // 速度 / ETA
+    var showSpeed = task.status === 'downloading';
+    if (row.sig.showSpeed !== showSpeed) {
+      row.sig.showSpeed = showSpeed;
+      row.speedWrap.style.display = showSpeed ? '' : 'none';
+    }
+    if (showSpeed) {
+      var prev = _taskSpeeds[task.task_id] || { speed: 0 };
+      var speedText = task.downloaded_size > 0 ? formatSpeed(prev.speed) : '--';
+      var etaText = '--';
+      if (prev.speed > 0 && task.file_size > 0) {
+        var remaining = task.file_size - task.downloaded_size;
+        if (remaining > 0) etaText = formatETA(remaining / prev.speed);
+      }
+      if (row.sig.speed !== speedText) { row.sig.speed = speedText; row.speed.textContent = speedText; }
+      if (row.sig.eta !== etaText) { row.sig.eta = etaText; row.eta.textContent = etaText; }
+    }
+
+    // 失败原因（M2）：失败时显示一句人话，不再只靠红图标
+    var errText = task.status === 'failed' ? readableError(task.error) : '';
+    if (row.sig.err !== errText) {
+      row.sig.err = errText;
+      row.err.textContent = errText;
+      row.err.style.display = errText ? '' : 'none';
+    }
+
+    syncRowActions(row, task);
+  }
+
   function refreshQueue() {
     api('/api/queue/status').then(function(data) {
       // 更新统计
       $('#queue-downloading').textContent = data.downloading || 0;
       $('#queue-pending').textContent = data.pending || 0;
       $('#queue-completed').textContent = data.completed || 0;
-      // 失败计数与批量重试按钮同显隐：没失败时按钮毫无用处，
-      // 留着常亮只会让人点了个寂寞
       var failedCount = data.failed || 0;
       $('#queue-failed').textContent = failedCount;
       $('#queue-failed-stat').style.display = failedCount > 0 ? '' : 'none';
       $('#queue-retry-failed').style.display = failedCount > 0 ? '' : 'none';
-      
-      var listEl = $('#queue-list');
-      var emptyEl = $('#queue-empty');
-      
+
+      var activeCount = (data.downloading || 0) + (data.pending || 0) + (data.paused || 0);
+      $('#queue-cancel-active').style.display = activeCount > 0 ? '' : 'none';
+
       var tasks = data.tasks || [];
-      
-      if (tasks.length === 0) {
-        listEl.innerHTML = '';
-        emptyEl.style.display = 'block';
-        return;
-      }
-      
-      emptyEl.style.display = 'none';
-      
-      // 计算每个任务的瞬时下载速度
+
+      // 计算瞬时速度（增量：沿用 _taskSpeeds）
       var speedNow = Date.now();
       tasks.forEach(function(task) {
         var prev = _taskSpeeds[task.task_id];
@@ -65,145 +255,86 @@
           prev.time = speedNow;
         }
       });
-      // 清理已移除任务的速度记录
-      var activeTaskIds = {};
-      tasks.forEach(function(t) { activeTaskIds[t.task_id] = true; });
+      var activeIds = {};
+      tasks.forEach(function(t) { activeIds[t.task_id] = true; });
       Object.keys(_taskSpeeds).forEach(function(id) {
-        if (!activeTaskIds[id]) delete _taskSpeeds[id];
+        if (!activeIds[id]) delete _taskSpeeds[id];
       });
-      
-      var platformIcons = {
-        'douyin': 'film',
-        'bilibili': 'tv',
-        'youtube': 'youtube',
-        'xiaohongshu': 'book-open'
-      };
-      
-      var statusIcons = {
-        'downloading': 'download',
-        'pending': 'clock',
-        'completed': 'check',
-        'failed': 'alert-circle',
-        'paused': 'pause',
-        'cancelled': 'x'
-      };
-      
-      var html = '';
-      tasks.forEach(function(task) {
-        var icon = platformIcons[task.platform] || 'film';
-        var statusIcon = statusIcons[task.status] || 'clock';
-        var progress = Math.round(task.progress * 100);
-        var isDone = task.status === 'completed';
-        // 总大小未知（服务器没给 Content-Length）时 progress 恒为 0，
-        // 显示「0%」会让人以为卡住了 —— 改成显示已下载体积。
-        var unknownSize = !isDone && task.progress === 0 && task.downloaded_size > 0;
-        var metaText = task.platform + ' · ' +
-                       (unknownSize ? fmtSize(task.downloaded_size) : progress + '%');
 
-        html += '<div class="queue-item' + (isDone ? ' queue-item-done' : '') + '" data-task-id="' + task.task_id + '"' +
-                (isDone ? ' title="点击打开文件"' : '') + '>';
-        html += '<div class="queue-item-icon ' + task.status + '"><i data-lucide="' + statusIcon + '"></i></div>';
-        html += '<div class="queue-item-info">';
-        html += '<div class="queue-item-title" title="' + escAttr(task.title || '未知任务') + '">' + escHtml(task.title || '未知任务') + '</div>';
-        html += '<div class="queue-item-meta">' + metaText + '</div>';
+      var shown = tasks.filter(taskMatchesFilter);
+      var listEl = $('#queue-list');
+      var emptyEl = $('#queue-empty');
 
-        if (task.status === 'downloading' || task.status === 'paused') {
-          // 未知总大小时给一条「流动」的占位条，而不是 0 宽的空条
-          var barStyle = unknownSize
-            ? 'width:100%;animation:pulseBar 1.4s ease-in-out infinite'
-            : 'width:' + progress + '%';
-          html += '<div class="queue-item-progress">';
-          html += '<div class="queue-item-progress-bar ' + task.status + '" style="' + barStyle + '"></div>';
-          html += '</div>';
+      if (shown.length === 0) {
+        // 只清 DOM 缓存，避免隐藏筛选档的行残留在 _queueRows 里
+        listEl.innerHTML = '';
+        _queueRows = {};
+        _queueOrderKey = null;
+        emptyEl.style.display = 'block';
+        var emptyText = tasks.length === 0
+          ? ['下载队列为空', '添加下载任务后将在这里显示']
+          : ['这个分类暂时没有任务', '换个筛选条件看看'];
+        var t = emptyEl.querySelector('.empty-title');
+        var d = emptyEl.querySelector('.empty-text');
+        if (t) t.textContent = emptyText[0];
+        if (d) d.textContent = emptyText[1];
+        return;
+      }
+      emptyEl.style.display = 'none';
+
+      // 增量渲染：按筛选后的顺序复用/创建/更新行。
+      // 关键：纯进度/速度变化只改字段（updateQueueRow），不 detach/attach，
+      // CSS 进度条动画才不会被 2s 轮询重置。只有「显示哪些行、什么顺序」
+      // 变化时才重挂 DOM 一次。
+      var orderKey = shown.map(function(t) { return t.task_id; }).join('|');
+      var orderChanged = _queueOrderKey !== orderKey;
+      var frag = orderChanged ? document.createDocumentFragment() : null;
+      var keep = {};
+      shown.forEach(function(task) {
+        var row = _queueRows[task.task_id];
+        if (!row) {
+          var statusIcon = {
+            downloading: 'download', pending: 'clock', completed: 'check',
+            failed: 'alert-circle', paused: 'pause', cancelled: 'x',
+          }[task.status] || 'clock';
+          row = buildQueueRow(task, statusIcon);
+          _queueRows[task.task_id] = row;
         }
-        
-        // 计算并显示下载速度和剩余时间
-        if (task.status === 'downloading') {
-          var speedData = _taskSpeeds[task.task_id] || { speed: 0 };
-          var speed = speedData.speed || 0;
-          var speedText = task.downloaded_size > 0 ? formatSpeed(speed) : '--';
-          var etaText = '--';
-          if (speed > 0 && task.file_size > 0) {
-            var remaining = task.file_size - task.downloaded_size;
-            if (remaining > 0) {
-              etaText = formatETA(remaining / speed);
-            }
-          }
-          html += '<div class="queue-item-speed">';
-          html += '<span class="task-speed">' + speedText + '</span>';
-          html += '<span class="task-eta">' + etaText + '</span>';
-          html += '</div>';
+        updateQueueRow(row, task);
+        // 完成行的点击打开（只绑一次）
+        if (!row.openHandler) {
+          row.openHandler = function(e) {
+            if (e.target.closest('.queue-item-actions')) return;
+            var cur = _queueRows[task.task_id];
+            var latest = cur && cur._task || task;
+            // 非完成行不许触发打开文件（Bug⑥ 回归）
+            if (latest.status !== 'completed') return;
+            openCompletedTask(latest);
+          };
+          row.el.addEventListener('click', row.openHandler);
         }
-        
-        html += '</div>';
-        html += '<div class="queue-item-actions">';
-        
-        if (task.status === 'downloading') {
-          html += '<button class="icon-btn" data-action="pause" data-task-id="' + task.task_id + '" title="暂停"><i data-lucide="pause"></i></button>';
-          html += '<button class="icon-btn danger" data-action="cancel" data-task-id="' + task.task_id + '" title="取消"><i data-lucide="x"></i></button>';
-        } else if (task.status === 'paused') {
-          html += '<button class="icon-btn" data-action="resume" data-task-id="' + task.task_id + '" title="恢复"><i data-lucide="play"></i></button>';
-          html += '<button class="icon-btn danger" data-action="cancel" data-task-id="' + task.task_id + '" title="取消"><i data-lucide="x"></i></button>';
-        } else if (task.status === 'failed') {
-          html += '<button class="icon-btn" data-action="retry" data-task-id="' + task.task_id + '" title="重试"><i data-lucide="refresh-cw"></i></button>';
-        }
-        
-        html += '</div>';
-        html += '</div>';
+        row._task = task;
+        keep[task.task_id] = true;
+        if (frag) frag.appendChild(row.el);
       });
-      
-      listEl.innerHTML = html;
-      lucide.createIcons();
-      
-      // 绑定按钮事件
-      $$('.queue-item-actions .icon-btn', listEl).forEach(function(btn) {
-        btn.addEventListener('click', async function() {
-          var action = btn.dataset.action;
-          var taskId = btn.dataset.taskId;
-          
-          if (action === 'pause') {
-            api('/api/queue/' + taskId + '/pause', { method: 'POST' }).then(function() {
-              refreshQueue();
-            });
-          } else if (action === 'resume') {
-            api('/api/queue/' + taskId + '/resume', { method: 'POST' }).then(function() {
-              refreshQueue();
-            });
-          } else if (action === 'cancel') {
-            if (await uiConfirm('确定取消此下载？')) {
-              api('/api/queue/' + taskId + '/cancel', { method: 'POST' }).then(function() {
-                refreshQueue();
-              });
-            }
-          } else if (action === 'retry') {
-            api('/api/queue/' + taskId + '/retry', { method: 'POST' }).then(function() {
-              refreshQueue();
-              toast('任务已重新加入队列', 'success');
-            }).catch(function(err) {
-              toast('重试失败：' + err.message, 'error');
-            });
-          }
-        });
+      // 清掉不再显示的缓存行
+      Object.keys(_queueRows).forEach(function(id) {
+        if (!keep[id]) delete _queueRows[id];
       });
-      
-      // 绑定完成项行点击：打开文件，成功后把它移出「进行中」列表（Bug⑥）
-      var taskById = {};
-      tasks.forEach(function(t) { taskById[t.task_id] = t; });
-      $$('.queue-item', listEl).forEach(function(row) {
-        row.addEventListener('click', function(e) {
-          if (e.target.closest('.queue-item-actions')) return;
-          var task = taskById[row.dataset.taskId];
-          if (!task || task.status !== 'completed') return;
-          openCompletedTask(task);
-        });
-      });
+      if (orderChanged) {
+        _queueOrderKey = orderKey;
+        listEl.textContent = '';
+        listEl.appendChild(frag);
+      }
     }).catch(function(err) {
       console.error('获取队列状态失败:', err);
     });
   }
-  
+
   // 打开已完成任务的文件，成功后把它移出「进行中」列表
   function openCompletedTask(task) {
+    // 非完成行不许触发打开文件（Bug⑥ 回归）
+    if (task.status !== 'completed') return;
     if (!task.filename) {
       toast('该任务没有记录文件名，无法打开', 'error');
       return;
@@ -211,7 +342,6 @@
     api('/api/open-file', { method: 'POST', body: { path: task.filename } })
       .then(function(data) {
         if (data.status === 'headless') {
-          // 容器环境：给出 NAS 路径，由弹窗展示
           showRemotePathDialog(data);
         } else {
           toast('已打开文件', 'success');
@@ -225,9 +355,33 @@
         toast('打开文件失败：' + err.message, 'error');
       });
   }
-  
+
   // 刷新队列按钮
   $('#queue-refresh').addEventListener('click', refreshQueue);
+
+  // 状态筛选按钮（M2）
+  $$('.queue-filter').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      _queueFilter = btn.dataset.filter;
+      $$('.queue-filter').forEach(function(b) {
+        var on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      refreshQueue();
+    });
+  });
+
+  // 一键取消所有进行中任务（M2）
+  $('#queue-cancel-active').addEventListener('click', async function() {
+    if (!(await uiConfirm('取消所有正在下载/等待中的任务？已完成的不受影响。'))) return;
+    api('/api/queue/cancel-active', { method: 'POST' }).then(function(r) {
+      toast((r.cancelled || 0) > 0 ? ('已取消 ' + r.cancelled + ' 个任务') : '没有可取消的任务');
+      refreshQueue();
+    }).catch(function(err) {
+      toast('取消失败：' + err.message, 'error');
+    });
+  });
 
   // 一键重试全部失败（P3-2）
   // orphaned = 失败太久已被清理出队列的任务（见 api_retry_failed 注释），
@@ -246,7 +400,7 @@
       toast('重试失败：' + err.message, 'error');
     });
   });
-  
+
   // 自动刷新队列状态
   function startQueueAutoRefresh() {
     if (queueRefreshTimer) clearInterval(queueRefreshTimer);

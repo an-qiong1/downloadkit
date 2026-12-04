@@ -2358,6 +2358,26 @@ async def api_dismiss_task(task_id: str):
     return {"status": "dismissed"}
 
 
+@app.post("/api/queue/cancel-active")
+async def api_cancel_active():
+    """一键取消所有进行中/等待中/已暂停的任务（M2 批量操作）。
+
+    只动还活着的实体（pending/downloading/paused），已完成的不用碰。
+    复用 cancel_task 的取消集合机制，各下载器会在自己的检查点响应中止，
+    不会硬杀线程留下半截文件。返回取消条数给前端提示。
+    """
+    active_statuses = (TaskStatus.PENDING, TaskStatus.DOWNLOADING, TaskStatus.PAUSED)
+    ids = [
+        tid for tid, t in download_queue.active_tasks.items()
+        if t.status in active_statuses
+    ]
+    for tid in ids:
+        download_queue.cancel_task(tid)
+        if tid in _downloads:
+            _downloads[tid]["status"] = "cancelled"
+    return {"status": "ok", "cancelled": len(ids)}
+
+
 # ========== 设置接口 ==========
 
 @app.get("/api/settings/get")

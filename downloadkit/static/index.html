@@ -358,6 +358,9 @@
             <span id="queue-failed-stat" style="display:none"> · <span id="queue-failed">0</span> 失败</span>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn btn-secondary" id="queue-cancel-active" style="display:none" title="取消所有下载中/等待中的任务">
+              <i data-lucide="x-circle"></i>全部取消
+            </button>
             <button class="btn btn-secondary" id="queue-retry-failed" style="display:none">
               <i data-lucide="refresh-cw"></i>重试全部失败
             </button>
@@ -365,6 +368,15 @@
               <i data-lucide="refresh-cw"></i>刷新
             </button>
           </div>
+        </div>
+
+        <!-- M2：状态筛选（全部/下载中/已暂停/失败/已完成） -->
+        <div class="queue-filters" id="queue-filters" role="tablist" aria-label="按状态筛选">
+          <button type="button" class="queue-filter active" data-filter="all" role="tab" aria-selected="true">全部</button>
+          <button type="button" class="queue-filter" data-filter="active" role="tab" aria-selected="false">进行中</button>
+          <button type="button" class="queue-filter" data-filter="paused" role="tab" aria-selected="false">已暂停</button>
+          <button type="button" class="queue-filter" data-filter="failed" role="tab" aria-selected="false">失败</button>
+          <button type="button" class="queue-filter" data-filter="completed" role="tab" aria-selected="false">已完成</button>
         </div>
         
         <div id="queue-status" class="status-msg" style="display:none"></div>
