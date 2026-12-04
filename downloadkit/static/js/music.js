@@ -182,6 +182,14 @@
     
     api('/api/song-info', { method: 'POST', body: { url: url } }).then(function(data) {
       st.style.display = 'none';
+      // 平台明确标记不支持（如 QQ 音乐单曲链接无详情接口）：
+      // 别渲染成可下载结果，如实提示改用搜索框，避免假成功。
+      if (data.song && data.song.unsupported) {
+        state.songs = [];
+        renderResults();
+        toast(data.song.title || '该链接暂不支持解析，请用搜索框输入歌名', 'error');
+        return;
+      }
       // 将单曲信息渲染为搜索结果，用户可以点击下载
       state.songs = [data.song];
       renderResults();

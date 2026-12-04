@@ -1,6 +1,6 @@
 """FastAPI web server for downloadkit."""
 
-import sys, os, asyncio, time, logging
+import sys, os, asyncio, time, logging, uuid
 from pathlib import Path
 
 # Fix Windows encoding
@@ -59,6 +59,30 @@ from downloadkit.exceptions import CancelException, PauseException
 
 logger = logging.getLogger(__name__)
 
+# _downloads 只保留最近 500 条、终态超过 1 小时的条目（防长时间运行无限膨胀）
+_DOWNLOADS_MAX = 500
+_DOWNLOADS_TTL_SEC = 3600
+_DOWNLOADS_TERMINAL = {"done", "failed", "cancelled", "error", "completed"}
+
+
+def _prune_downloads():
+    now = time.time()
+    dead = [
+        k for k, v in _downloads.items()
+        if (v.get("status") in _DOWNLOADS_TERMINAL
+            and now - v.get("_updated_at", v.get("created_at", now)) > _DOWNLOADS_TTL_SEC)
+    ]
+    for k in dead:
+        _downloads.pop(k, None)
+    if len(_downloads) > _DOWNLOADS_MAX:
+        extra = sorted(
+            _downloads,
+            key=lambda k: _downloads[k].get("_updated_at", _downloads[k].get("created_at", 0)),
+        )[:len(_downloads) - _DOWNLOADS_MAX]
+        for k in extra:
+            _downloads.pop(k, None)
+
+
 app = FastAPI(title="DownloadKit", description="Multi-platform resource downloader")
 
 # Add CORS middleware
@@ -89,10 +113,25 @@ class LocalOnlyMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        host = (request.headers.get("host") or "").split(":")[0].strip().lower()
+        # 解析 Host：IPv6 带端口形如 [::1]:8765，简单 split(":")[0] 会截成 "["
+        # 导致本机 IPv6 被误拦。用 rpartition 处理括号包裹的 IPv6。
+        raw_host = (request.headers.get("host") or "").strip().lower()
+        if raw_host.startswith("["):
+            host = raw_host[1:raw_host.find("]")] if "]" in raw_host else raw_host
+        else:
+            host = raw_host.split(":")[0]
         if host and host not in _ALLOWED_HOSTS:
             logger.warning(f"[Security] 拒绝非本机 Host: {host!r} path={request.url.path}")
             return JSONResponse({"detail": "forbidden"}, status_code=403)
+        # Origin 校验：浏览器带 cookie/跨站发来的请求会带 Origin，
+        # 非本机来源一律拒绝（Host 校验挡不住 DNS rebinding 的同源请求）。
+        origin = (request.headers.get("origin") or "").strip().lower()
+        if origin:
+            from urllib.parse import urlparse
+            oh = (urlparse(origin).hostname or "").lower()
+            if oh not in _ALLOWED_HOSTS:
+                logger.warning(f"[Security] 拒绝非本机 Origin: {origin!r} path={request.url.path}")
+                return JSONResponse({"detail": "forbidden"}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
@@ -328,6 +367,14 @@ async def api_song_info(req: SongInfoRequest):
             except Exception:
                 pass  # 使用默认信息
         
+        # QQ 音乐没有可靠详情接口：仍返回 200 + song_id（兼容既有解析契约），
+        # 但用明确的「暂不支持」标记替代「歌曲_xxx - 未知」的假歌名，
+        # 前端据此提示用户改用搜索框，而不是当成解析成功。
+        qq_unsupported = (platform == 'qqmusic')
+        if qq_unsupported:
+            song.title = "QQ 音乐单曲链接暂不支持解析，请用搜索框输入歌名"
+            song.artist = "暂不支持"
+
         return {
             "song": {
                 "title": song.title,
@@ -335,6 +382,7 @@ async def api_song_info(req: SongInfoRequest):
                 "album": song.album,
                 "platform": song.platform,
                 "song_id": song.song_id,
+                "unsupported": qq_unsupported,
             }
         }
     except Exception as e:
@@ -971,7 +1019,8 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
     batch_size = max(1, min(req.batch_size, total))
 
     # Step 2: 创建批任务记录
-    task_id = f"playlist_batch_{int(time.time())}"
+    # 同秒发两次歌单批量会撞 id，加随机后缀确保唯一
+    task_id = f"playlist_batch_{int(time.time())}_{uuid.uuid4().hex[:8]}"
     _downloads[task_id] = {
         "status": "downloading",
         "type": "playlist_batch",
@@ -1584,12 +1633,30 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
     - 只传分享链接 → 重新解析获取最新地址（刷新路径）
     - 解析结果接受 VIDEO 和 ANIMATED（实况视频）两种类型
     """
-    if not url.startswith(('http://', 'https://')):
-        raise HTTPException(400, "不支持的URL协议")
-    
-    # 快速路径：前端传了已解析的视频URL，直接使用
+    def _check_proxy_url(u: str):
+        """代理目标必须是公网 http(s)，禁止内网/元数据地址（防 SSRF）。"""
+        if not u.startswith(('http://', 'https://')):
+            raise HTTPException(400, "不支持的URL协议")
+        from urllib.parse import urlparse
+        try:
+            host = (urlparse(u).hostname or "").lower()
+        except Exception:
+            raise HTTPException(400, "URL 格式错误")
+        # 回环 / 内网 / 云元数据 / 链路本地 一律拒绝
+        if (host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".localhost")
+                or host == "169.254.169.254" or host.startswith("169.254.")
+                or host.startswith("10.") or host.startswith("192.168.")
+                or host.startswith("172.")  # 172.16~31 是内网；172.32+ 公网极少用于媒体，宁可严格
+                or host.startswith("127.") or host.startswith("0.")
+                or host.startswith("fc") or host.startswith("fd")):  # IPv6 ULA
+            raise HTTPException(400, "不允许代理内网地址")
+
+    _check_proxy_url(url)
+
+    # 快速路径：前端传了已解析的视频URL，直接使用（覆盖后必须重新校验）
     if video_url:
         url = video_url
+        _check_proxy_url(url)
         logger.info(f"[Proxy] 快速路径：使用前端传入的视频地址: {url[:120]}...")
     # 刷新路径：只有分享链接，重新解析获取最新视频地址
     elif "douyin" in url.lower():
@@ -1621,8 +1688,9 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
     
     try:
         async with httpx.AsyncClient(timeout=120, follow_redirects=True, headers=proxy_headers) as client:
-            resp = await client.get(url)
-            logger.info(f"[Proxy] 响应: {resp.status_code}, Type: {resp.headers.get('content-type','?')}, Len: {resp.headers.get('content-length','?')}, Body: {len(resp.content)} bytes")
+            req = client.build_request("GET", url)
+            resp = await client.send(req, stream=True)
+            logger.info(f"[Proxy] 响应: {resp.status_code}, Type: {resp.headers.get('content-type','?')}, Len: {resp.headers.get('content-length','?')}")
 
             # ── 内容型白名单（2026-10-20 审查 P0-A，实测可利用）──────────
             # 代理把上游 Content-Type 原样内联回传曾是零点击 RCE 链的起点：
@@ -1645,11 +1713,17 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
                 v = resp.headers.get(h)
                 if v:
                     resp_headers[h] = v
-            if "content-length" not in resp_headers:
-                resp_headers["content-length"] = str(len(resp.content))
+            # 流式透传：不再把整段视频读进内存（实测单个作品 82MB，
+            # 拖进度条每次 Range 都触发一次全量下载 → 卡顿/OOM）。
+            async def _body():
+                try:
+                    async for chunk in resp.aiter_bytes(chunk_size=64 * 1024):
+                        yield chunk
+                finally:
+                    await resp.aclose()
 
-            return Response(
-                content=resp.content,
+            return StreamingResponse(
+                _body(),
                 status_code=resp.status_code,
                 media_type=media_type,
                 headers=resp_headers,
@@ -1805,7 +1879,7 @@ async def api_batch_download(req: BatchDownloadRequest):
         "quality": "best"
     }
     """
-    task_id = f"batch_{int(time.time())}"
+    task_id = f"batch_{int(time.time())}_{uuid.uuid4().hex[:8]}"
     # items（书签导入场景，带命名提示）优先；否则由 urls 构造
     work_items = req.items if req.items else [BatchItem(url=u) for u in req.urls]
     # R10 跨页去重（§4.3）：直链流按归一化 host+path 只入队一次——
@@ -2182,12 +2256,13 @@ async def api_queue_status():
     """获取下载队列状态"""
     # 获取download_queue的状态
     queue_status = download_queue.get_queue_status()
-    
-    # 将_downloads中的任务也加入到队列状态中
+    _prune_downloads()
+
+    # 将_downloads中的任务也加入到队列状态中（dict 查表，避免 O(n^2)）
+    _existing_ids = {t.get("task_id") for t in queue_status.get("tasks", [])}
     for task_id, info in _downloads.items():
         # 检查是否已经在queue_status中
-        existing = [t for t in queue_status["tasks"] if t["task_id"] == task_id]
-        if not existing:
+        if task_id not in _existing_ids:
             # 状态映射（包含暂停和取消状态）
             status_map = {
                 "downloading": "downloading",
@@ -2298,7 +2373,14 @@ async def api_retry_download(task_id: str):
             url = task_info.get("url", "")
             platform = task_info.get("platform", "")
             if url and platform:
-                # 重新发起下载请求
+                # 音乐类孤儿任务存的 url 是 song_id，走视频接口必然再失败
+                # （见 api_retry_failed 的说明）——如实返回 400，别制造假成功。
+                _MUSIC_PLATFORMS = {"netease", "qqmusic", "migu", "kugou", "qishui", "soda"}
+                if platform.lower() in _MUSIC_PLATFORMS:
+                    raise HTTPException(
+                        400,
+                        "这个失败任务已经过期（音乐任务不能从原记录重试），请重新搜索后下载"
+                    )
                 new_req = VideoDownloadRequest(url=url, platform=platform)
                 result = await api_video_download(new_req)
                 return {"status": "retried", "new_task_id": result["task_id"]}
