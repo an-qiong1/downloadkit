@@ -18,6 +18,12 @@
   function identifyPage() {
     const path = location.pathname; // 如 /video/123 /note/123 /user/xxx
     const segments = path.split("/").filter(Boolean);
+    const host = location.hostname || "";
+    // 分享短链 / 移动域名：脚本已注入（manifest 补了域名），但落地页未必是 www
+    // 这类页本身没有可用作品 DOM，交给后续跳转；先如实标记类型，别落空态误导。
+    if (host === "v.douyin.com" || host === "m.douyin.com" || host === "www.iesdouyin.com") {
+      return { type: "shortlink", url: location.href };
+    }
     // 作者主页: /user/{sec_uid}
     if (segments[0] === "user" && segments[1]) {
       return { type: "creator", secUid: segments[1] };
@@ -26,7 +32,16 @@
     if ((segments[0] === "video" || segments[0] === "note") && segments[1]) {
       return { type: "work", id: segments[1], urlPath: path };
     }
-    // 可能还有 /share/ 等
+    // 浏览/播放页形态：首页精选、推荐流、关注、搜索、直播。
+    // 这些页没有 URL 里的作品 id，靠 detectPlayingWork / hover 识别当前作品。
+    const FEED_SEGMENTS = ["jingxuan", "recommend", "follow", "search", "live"];
+    if (segments.length && FEED_SEGMENTS.includes(segments[0])) {
+      return { type: "feed", feed: segments[0], url: location.href };
+    }
+    // 根路径「/」也是浏览态
+    if (!segments.length) {
+      return { type: "feed", feed: "home", url: location.href };
+    }
     return { type: "other", url: location.href };
   }
 
@@ -239,12 +254,17 @@
 
   // ── 弹层 / URL 作品形态 ─────────────────────────────────────────
 
-  /** 从 URL query 解析 modal_id（首页/推荐页点开作品后的弹层形态）。
+  /** 解析弹层作品 id：先 URL query，再弹层容器 DOM 兜底。
    *  例：https://www.douyin.com/jingxuan?modal_id=<aweme_id>
+   *  真实点击有时不写 modal_id，改为从 modal-video-container 里读
+   *  data-aweme-id / 关联 /video|/note 链接（去掉 URL 唯一依赖）。
    */
   function parseModalWork() {
     const m = (location.search || "").match(/[?&]modal_id=(\d{15,20})/);
-    return m ? { id: m[1] } : null;
+    if (m) return { id: m[1] };
+    const box = document.querySelector('[data-e2e="modal-video-container"], [id*="modal-video-container"]');
+    const domId = box ? findWorkIdIn(box) : "";
+    return domId ? { id: domId } : null;
   }
 
   /** 弹层里判断作品类型：视频 vs 图文（尽力而为，服务端下载时会再校正）。
@@ -320,18 +340,21 @@
     return "";
   }
 
-  /** 从全屏/沉浸播放器的 DOM 读当前正在播放的作品 id。
-   *  实测（2026-12-04 fullscreen_dom_diag）：可见 video 的祖先链上有
-   *  `div.video_<aweme_id>.sliderVideo#sliderVideo`——class 直接挂当前作品 id，
-   *  且不依赖 URL（弹层里按上下键切作品时 URL 的 modal_id 不变，但此 class 会变）。
-   *  只在「有可见大 video」时启用，首页静态卡（无可见 video）不会误触发。
+  /** 从页面 DOM 读当前正在播放/浏览的作品 id。
+   *  信号按可靠性排序（只认「可见视频 + 它的祖先链」，绝不用弹层容器里第一个
+   *  data-aweme-id——那个常是推荐卡/相邻视频，会把预览抢成上一条）：
+   *   1. 可见 video 祖先链上的 video_<id> class（弹层/作品页有效）
+   *   2. 可见 video 祖先链上的 data-aweme-id 属性（前端改版后 class 可能变）
+   *   3. 可见 video 的 src 含 aweme_id 参数（feed 小窗自动播放兜底）
+   *  只在「有可见 video」时启用，首页静态卡（无 video）不会误触发。
    *  @returns {{id:string,kind:string,title:string}|null}
    */
   function detectPlayingWork() {
     const vids = document.querySelectorAll("video");
     for (const v of vids) {
       const r = v.getBoundingClientRect();
-      if (r.width < 200 || r.height < 200) continue;
+      // feed 里的小窗播放器可能只有 120px 高，放宽到「宽>=120 且高>=80」
+      if (r.width < 120 || r.height < 80) continue;
       let n = v;
       for (let i = 0; i < 14 && n && n.tagName !== "BODY"; i++) {
         const cls = (n.className || "").toString();
@@ -344,10 +367,56 @@
             cover: extractCover(n) || (v.getAttribute("poster") || ""),
           };
         }
+        // data-aweme-id 兜底（class 改版后仍可能保留 data 属性）
+        const dataId = n.getAttribute && n.getAttribute("data-aweme-id");
+        if (dataId && /^\d{15,20}$/.test(dataId)) {
+          return {
+            id: dataId,
+            kind: detectModalKind() === "note" ? "note" : "video",
+            title: extractWorkDomTitle(),
+            cover: extractCover(n) || (v.getAttribute("poster") || ""),
+          };
+        }
         n = n.parentElement;
+      }
+      // video src 参数兜底（feed 自动播有时在 src 里带 aweme_id）
+      const src = v.currentSrc || v.src || "";
+      const sm = src.match(/[?&]aweme_id=(\d{15,20})/);
+      if (sm) {
+        return {
+          id: sm[1],
+          kind: "video",
+          title: extractWorkDomTitle(),
+          cover: v.getAttribute("poster") || "",
+        };
       }
     }
     return null;
+  }
+
+  /** 在容器内找作品 id：优先 video_<id> class（当前播放），
+   *  再退 data-aweme-id / 关联 /video|/note 链接（可能是推荐卡，故殿后）。 */
+  function findWorkIdIn(root) {
+    if (!root || !root.querySelector) return "";
+    // 1. video_<id> class —— 挂在当前播放作品容器上，最可靠
+    const withClass = root.querySelector('[class*="video_"]');
+    if (withClass) {
+      const m = (withClass.className || "").toString().match(/(?:^|\s)video_(\d{15,20})(?:\s|$)/);
+      if (m) return m[1];
+    }
+    // 2. data-aweme-id 属性
+    const withData = root.querySelector("[data-aweme-id]");
+    if (withData) {
+      const id = withData.getAttribute("data-aweme-id") || "";
+      if (/^\d{15,20}$/.test(id)) return id;
+    }
+    // 3. 关联链接
+    const a = root.querySelector('a[href*="/video/"], a[href*="/note/"]');
+    if (a) {
+      const m = (a.getAttribute("href") || "").match(/\/(video|note)\/(\d{15,20})/);
+      if (m) return m[2];
+    }
+    return "";
   }
 
   /** 当前 URL 对应的作品键：work:{id} / modal:{id} / 空。
@@ -366,6 +435,9 @@
    */
   let lastUrlWorkKey = "";
   function syncAutoPreview() {
+    // 实时播放器预览优先：URL 往往滞后（切作品后 modal_id/video id 才更新），
+    // 若放任 URL 分支覆盖，会把刚切到的新视频抢回「上一条」。
+    if (lastPreview && lastPreview.fromPage === "player") return;
     const key = currentUrlWorkKey();
     if (key === lastUrlWorkKey) return;
     lastUrlWorkKey = key;
@@ -446,6 +518,7 @@
    *  而弹层 kind/标题可能在同 URL 下晚渲染，需要本函数补一次）。
    */
   function refreshModalMeta() {
+    if (lastPreview && lastPreview.fromPage === "player") return;
     const m = parseModalWork();
     if (!m || !lastPreview || lastPreview.awemeId !== m.id) return;
     const kind = detectModalKind();

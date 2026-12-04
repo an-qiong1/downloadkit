@@ -99,6 +99,8 @@ function applyServiceGate() {
       && lastState.imageUrls.length);
     dl.disabled = !serviceOk && !canFallback;
   }
+  const qAll = $("btnQueueAll");
+  if (qAll) qAll.disabled = !serviceOk || !queueItems.length;
   // 清单项按钮由渲染/同步函数按 serviceOk 处理
   if (queueItems.length) syncQueueBusyBtns();
 }
@@ -154,8 +156,6 @@ function renderState(state) {
     // 封面：播放页的封面数据一直是有的，但以前这块从来没有 img 去接它，
     // 所以用户看到「播放页没有预览图」。现在补上（加载失败自动隐藏）。
     syncPreviewThumb(preview);
-    // 「加入待下载」按是否已在列表里切换文案与可用态
-    syncPreviewAddBtn();
   } else {
     if (secP.style.display !== "none") secP.style.display = "none";
   }
@@ -197,18 +197,6 @@ function syncPreviewThumb(preview) {
   img.src = url;
 }
 
-/** 预览区「加入待下载」按钮：已在列表里就显示「已加入」并禁用。 */
-function syncPreviewAddBtn() {
-  const btn = $("btnQueueAdd");
-  if (!btn) return;
-  const pv = lastState && lastState.preview;
-  if (!pv || !pv.awemeId) { btn.textContent = "加入待下载"; btn.disabled = true; return; }
-  const inQueue = queueItems.some((q) => q.awemeId === pv.awemeId);
-  const want = inQueue ? "已加入" : "加入待下载";
-  if (btn.textContent !== want) btn.textContent = want;
-  btn.disabled = inQueue;
-}
-
 function showEmpty(text) {
   $("secCreators").style.display = "none";
   $("secPreview").style.display = "none";
@@ -223,8 +211,8 @@ async function loadQueueAndRender() {
   if (!resp || !resp.ok) return;
   queueItems = resp.items || [];
   renderQueueList();
-  // 预览区「加入待下载」按钮跟着列表状态走（已在列表里就变「已加入」）
-  syncPreviewAddBtn();
+  const qAll = $("btnQueueAll");
+  if (qAll) qAll.disabled = !serviceOk || !queueItems.length;
 }
 
 function renderQueueList() {
@@ -495,12 +483,19 @@ function stopPoll(taskId) {
   if (t) { clearInterval(t); pollTimers.delete(taskId); }
 }
 
+/** 进度容器是空 div，首次用之前先补出文字行 + 进度条骨架。 */
+function ensureProgressDom(el) {
+  if (!el || el.querySelector(".bar > span")) return;
+  el.innerHTML = '<div class="ptext2"></div><div class="bar"><span></span></div>';
+}
+
 function renderProgress(el, task) {
+  ensureProgressDom(el);
   const pct = Math.round((task.progress || 0) * 100);
   el.querySelector(".bar > span").style.width = `${pct}%`;
   const extra =
     (task.status === "running" && task.summary) ? ` · ${task.summary}` : "";
-  el.querySelector(".bar").previousSibling.textContent =
+  el.querySelector(".ptext2").textContent =
     `${statusLabel(task.status)}${extra}`;
   el.style.display = "";
 }
@@ -559,6 +554,7 @@ $("btnBatch").addEventListener("click", async () => {
 
   $("btnBatch").disabled = true;
   $("batchProgress").style.display = "";
+  ensureProgressDom($("batchProgress"));
   $("batchProgress").querySelector(".bar > span").style.width = "0%";
   $("batchResult").textContent = "";
 
@@ -599,6 +595,7 @@ $("btnDownload").addEventListener("click", async () => {
 
   $("btnDownload").disabled = true;
   $("workProgress").style.display = "";
+  ensureProgressDom($("workProgress"));
   $("workProgress").querySelector(".bar > span").style.width = "0%";
   $("workResult").textContent = "";
 
@@ -648,29 +645,28 @@ $("btnDownload").addEventListener("click", async () => {
 
 // ── 已选作品列表事件 ──────────────────────────────────────────────
 
-$("btnQueueAdd").addEventListener("click", async () => {
-  const pv = lastState && lastState.preview;
-  if (!pv || !pv.awemeId) return;
-  const btn = $("btnQueueAdd");
+$("btnQueueAll").addEventListener("click", async () => {
+  if (!queueItems.length) return;
+  const btn = $("btnQueueAll");
   btn.disabled = true;
-  const resp = await chrome.runtime.sendMessage({
-    type: "queueAdd",
-    item: {
-      awemeId: pv.awemeId,
-      url: pv.url || "",
-      kind: pv.kind || "",
-      title: pv.title || "",
-      cover: pv.cover || "",
-      imageUrls: (lastState.imageUrls || []),
-    },
-  });
-  if (!resp || !resp.ok) {
-    showResult($("queueResult"), `加入失败：${(resp && resp.error) || "未知错误"}`, "err");
+  showResult($("queueResult"), "正在提交全部下载…", "");
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: "queueDownloadAll" });
+    if (!resp || !resp.ok) throw new Error((resp && resp.error) || "提交失败");
+    const list = resp.submitted || [];
+    const okN = list.filter((x) => x.taskId).length;
+    const errN = list.filter((x) => x.error).length;
+    await refreshTasksAndQueue();
+    showResult(
+      $("queueResult"),
+      `已提交 ${okN} 个下载任务${errN ? `，${errN} 个失败` : ""}`,
+      errN ? "err" : "ok"
+    );
+  } catch (e) {
+    showResult($("queueResult"), `全部下载失败：${e.message}`, "err");
+  } finally {
     btn.disabled = false;
-    return;
   }
-  await loadQueueAndRender();
-  showResult($("queueResult"), "已加入待下载", "ok");
 });
 
 $("btnQueueClear").addEventListener("click", async () => {

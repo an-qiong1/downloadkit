@@ -18,8 +18,15 @@ const TIMEOUT_MS = 2000;
 
 /** 探测本地 DownloadKit 服务，返回 {url, port} 或 null。
  *  用 /openapi.json 作健康检查（固定存在、无副作用）。
+ *  结果缓存 30 秒：避免每次动作都盲扫 36 个端口（服务没开时最坏 72 秒卡顿）。
  */
+let _svcCache = null;      // { url, port }
+let _svcCacheAt = 0;
+const SVC_CACHE_MS = 30000;
+function clearServiceCache() { _svcCache = null; _svcCacheAt = 0; }
+
 async function findService() {
+  if (_svcCache && Date.now() - _svcCacheAt < SVC_CACHE_MS) return _svcCache;
   for (const port of PORTS) {
     const url = `http://127.0.0.1:${port}`;
     try {
@@ -27,7 +34,11 @@ async function findService() {
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
       const resp = await fetch(`${url}/openapi.json`, { signal: ctrl.signal });
       clearTimeout(timer);
-      if (resp.ok) return { url, port };
+      if (resp.ok) {
+        _svcCache = { url, port };
+        _svcCacheAt = Date.now();
+        return _svcCache;
+      }
     } catch (_) { /* 端口没服务，试下一个 */ }
   }
   return null;
@@ -617,7 +628,7 @@ ensurePollAlarm();
 
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
 globalThis.__dlk = {
-  findService, ensureService, submitDownload, queryTask, cancelTask, getStateForTab,
+  findService, clearServiceCache, ensureService, submitDownload, queryTask, cancelTask, getStateForTab,
   registerTask, listTasks, pollTasks, retryTask, downloadImagesDirect,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
   backfillQueueCover,
