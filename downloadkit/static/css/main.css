@@ -1907,32 +1907,6 @@ details[open] #dir-advanced-arrow {
   color: var(--text-tertiary);
 }
 
-/* M2：状态筛选栏（工具端直角，8dp 栅格，44px 触控区） */
-.queue-filters {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-.queue-filter {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 10px 16px;
-  min-height: 40px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: color .15s ease, border-color .15s ease;
-}
-.queue-filter:hover { color: var(--text-primary); }
-.queue-filter.active {
-  color: var(--primary);
-  font-weight: 600;
-  border-bottom-color: var(--primary);
-}
-
 /* M2：失败原因一行人话 */
 .queue-item-error {
   margin-top: 6px;

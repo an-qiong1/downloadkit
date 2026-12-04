@@ -8,7 +8,6 @@
   // 字段，不再每 2s 整表 innerHTML 重建（重建会重置进度条 CSS 动画、
   // 让速度/ETA 抖动、按钮焦点丢失 —— 这正是「管不住」的体感来源）。
   var _queueRows = {};        // task_id -> { el, refs, sig }
-  var _queueFilter = 'all';   // all/active/paused/failed/completed
   var _queueOrderKey = null;  // 当前 DOM 里的 task_id 顺序签名，顺序不变不重挂
 
   function formatSpeed(bytesPerSec) {
@@ -27,15 +26,6 @@
       return m + '分' + s + '秒';
     }
     return Math.floor(seconds) + '秒';
-  }
-
-  // M2：按状态筛选 —— 返回该任务是否属于当前筛选档
-  function taskMatchesFilter(task) {
-    if (_queueFilter === 'all') return true;
-    if (_queueFilter === 'active') {
-      return task.status === 'downloading' || task.status === 'pending';
-    }
-    return task.status === _queueFilter;
   }
 
   // M2：失败原因 —— 从 error 里挑一句人话，去掉英文异常前缀
@@ -293,28 +283,20 @@
         if (!activeIds[id]) delete _taskSpeeds[id];
       });
 
-      var shown = tasks.filter(taskMatchesFilter);
+      var shown = tasks;
       var listEl = $('#queue-list');
       var emptyEl = $('#queue-empty');
 
       if (shown.length === 0) {
-        // 只清 DOM 缓存，避免隐藏筛选档的行残留在 _queueRows 里
         listEl.innerHTML = '';
         _queueRows = {};
         _queueOrderKey = null;
         emptyEl.style.display = 'block';
-        var emptyText = tasks.length === 0
-          ? ['下载队列为空', '添加下载任务后将在这里显示']
-          : ['这个分类暂时没有任务', '换个筛选条件看看'];
-        var t = emptyEl.querySelector('.empty-title');
-        var d = emptyEl.querySelector('.empty-text');
-        if (t) t.textContent = emptyText[0];
-        if (d) d.textContent = emptyText[1];
         return;
       }
       emptyEl.style.display = 'none';
 
-      // 增量渲染：按筛选后的顺序复用/创建/更新行。
+      // 增量渲染：按任务顺序复用/创建/更新行。
       // 关键：纯进度/速度变化只改字段（updateQueueRow），不 detach/attach，
       // CSS 进度条动画才不会被 2s 轮询重置。只有「显示哪些行、什么顺序」
       // 变化时才重挂 DOM 一次。
@@ -396,19 +378,6 @@
 
   // 刷新队列按钮
   $('#queue-refresh').addEventListener('click', refreshQueue);
-
-  // 状态筛选按钮（M2）
-  $$('.queue-filter').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      _queueFilter = btn.dataset.filter;
-      $$('.queue-filter').forEach(function(b) {
-        var on = b === btn;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-selected', on ? 'true' : 'false');
-      });
-      refreshQueue();
-    });
-  });
 
   // 一键取消所有进行中任务（M2）
   $('#queue-cancel-active').addEventListener('click', async function() {
