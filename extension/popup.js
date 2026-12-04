@@ -44,6 +44,25 @@ async function refreshServiceStatus() {
   const resp = await chrome.runtime.sendMessage({ type: "checkService" });
   const dot = $("svcDot");
   const text = $("svcText");
+  if (resp && resp.launching) {
+    // 服务不在跑，已让后台拉起：显示启动中，轮询直到就绪（最多 ~12 秒）
+    dot.classList.remove("on");
+    text.textContent = "正在启动服务…";
+    let tried = 0;
+    const t = setInterval(async () => {
+      tried++;
+      const r = await chrome.runtime.sendMessage({ type: "checkService" });
+      if (r && r.service) {
+        clearInterval(t);
+        dot.classList.add("on");
+        text.textContent = `已连接 ${r.service.port}`;
+      } else if (tried >= 6) {
+        clearInterval(t);
+        text.textContent = "服务未启动";
+      }
+    }, 2000);
+    return;
+  }
   if (resp && resp.ok && resp.service) {
     dot.classList.add("on");
     text.textContent = `已连接 ${resp.service.port}`;
@@ -88,9 +107,9 @@ function renderState(state) {
     $("btnDownload").disabled = false;
     $("workResult").textContent = "";
     $("workProgress").style.display = "none";
-    // 预览即自动入列，提示文案确认（正常情况下这条已在清单里）
+    // 预览即自动入列，确认勾选状态（不显示说明文字）
     const inQueue = queueItems.some((q) => q.awemeId === preview.awemeId);
-    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "停留2秒自动加入";
+    $("autoQueueHint").textContent = inQueue ? "✓" : "";
   } else {
     secP.style.display = "none";
   }
@@ -126,11 +145,11 @@ async function loadQueueAndRender() {
   if (!resp || !resp.ok) return;
   queueItems = resp.items || [];
   renderQueueList();
-  // 同步「当前预览」的自动入列提示
+  // 同步「当前预览」的自动入列状态（只标已入列，不显示说明文字）
   const pv = lastState && lastState.preview;
   if (pv && pv.awemeId) {
     const inQueue = queueItems.some((q) => q.awemeId === pv.awemeId);
-    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "停留2秒自动加入";
+    $("autoQueueHint").textContent = inQueue ? "✓" : "";
   }
 }
 
@@ -154,10 +173,16 @@ function renderQueueList() {
     const st = queueItemStatus(it);
     if (st.key === "none" || st.key === "failed") pending += 1;
     item.innerHTML =
+      `<img class="qthumb" data-thumb src="${escapeHtml(it.cover || "")}" alt=""${it.cover ? "" : " hidden"}>` +
       `<span class="qt" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` +
       `<span class="qs ${st.key}">${escapeHtml(st.label)}</span>` +
       `<span class="qk">${kindMap[it.kind] || "作品"}</span>` +
       `<button class="qrm" data-id="${escapeHtml(it.awemeId)}">✕</button>`;
+    const thumb = item.querySelector("img.qthumb");
+    if (thumb) {
+      // 加载失败退化成占位（隐藏），不阻塞清单
+      thumb.addEventListener("error", () => { thumb.hidden = true; });
+    }
     item.querySelector(".qrm").addEventListener("click", async (ev) => {
       const btn = ev.currentTarget;
       const resp = await chrome.runtime.sendMessage({

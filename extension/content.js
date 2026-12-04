@@ -91,6 +91,7 @@
           kind,
           url: `https://www.douyin.com/${m[1]}/${id}`,
           title: extractCardTitle(anchor) || "",
+          cover: extractCover(anchor),
           authorSecUid: page.secUid || extractAuthorFromCard(anchor),
           fromPage: page.type,
         };
@@ -111,6 +112,7 @@
           kind,
           url: `https://www.douyin.com/${kind}/${id}`,
           title: extractCardTitle(card) || "",
+          cover: extractCover(card),
           authorSecUid: page.secUid || extractAuthorFromCard(card),
           fromPage: page.type,
         };
@@ -131,6 +133,7 @@
           kind,
           url: `https://www.douyin.com/${m[1]}/${id}`,
           title: extractCardTitle(holder) || "",
+          cover: extractCover(holder),
           authorSecUid: page.secUid || "",
           fromPage: page.type,
         };
@@ -164,6 +167,31 @@
     // 3. 视频元素 title
     const v = card.querySelector ? card.querySelector("video[title]") : null;
     if (v && v.getAttribute("title")) return v.getAttribute("title").trim();
+    return "";
+  }
+
+  /** 从卡片/容器里提取封面图 URL（清单缩略图用）。
+   *  优先级：卡片主图 img[alt]（首页精选的封面，alt 常填标题）→
+   *  播放器 poster → 任意 douyinpic/byteimg 大图（过滤头像）。
+   *  拿不到返回空串，popup 里就不显示缩略图（不阻塞入列）。
+   */
+  function extractCover(card) {
+    if (!card || !card.querySelector) return "";
+    // 1. 卡片主图（img[alt] 的 src 就是封面）
+    const img = card.querySelector("img[alt]");
+    if (img) {
+      const src = img.getAttribute("src") || "";
+      if (src && !/avatar|icon/i.test(src) && /^https?:/.test(src)) return src;
+    }
+    // 2. 播放器 poster（弹层/全屏播放器的封面最稳）
+    const v = card.querySelector("video[poster]");
+    if (v && v.getAttribute("poster")) return v.getAttribute("poster");
+    // 3. 兜底：douyinpic / byteimg 大图（排除头像小图）
+    const big = card.querySelector('img[src*="douyinpic"], img[src*="byteimg"]');
+    if (big) {
+      const src = big.getAttribute("src") || "";
+      if (src && !/avatar/.test(src) && /^https?:/.test(src)) return src;
+    }
     return "";
   }
 
@@ -256,6 +284,7 @@
             id: m[1],
             kind: detectModalKind() === "note" ? "note" : "video",
             title: extractWorkDomTitle(),
+            cover: extractCover(n) || (v.getAttribute("poster") || ""),
           };
         }
         n = n.parentElement;
@@ -293,6 +322,7 @@
         kind: page.urlPath.startsWith("/note/") ? "note" : "video",
         url: `https://www.douyin.com${page.urlPath}`,
         title: document.title.replace(/ - 抖音$/, "").trim() || extractWorkDomTitle(),
+        cover: extractCover(document) || "",
         authorSecUid: "",
         fromPage: "work",
       };
@@ -301,11 +331,13 @@
       // detectModalKind 拿不准时返回 null：先按 video 占位建预览，
       // refreshModalMeta 拿到确定 kind 后会修正 kind/URL。
       const kind = detectModalKind() || "video";
+      const box = document.querySelector('[data-e2e="modal-video-container"]');
       target = {
         awemeId: m.id,
         kind,
         url: `https://www.douyin.com/${kind === "note" ? "note" : "video"}/${m.id}`,
         title: extractWorkDomTitle(),
+        cover: extractCover(box || document) || "",
         authorSecUid: "",
         fromPage: "modal",
       };
@@ -329,6 +361,7 @@
       kind: playing.kind,
       url: `https://www.douyin.com/${playing.kind === "note" ? "note" : "video"}/${playing.id}`,
       title: playing.title,
+      cover: playing.cover || "",
       authorSecUid: "",
       fromPage: "player",
       ts: Date.now(),
@@ -356,6 +389,10 @@
     }
     // 标题非空且和当前不同才覆盖
     if (title && title !== lastPreview.title) changed.title = title;
+    // 封面：弹层渲染完成后重取（此时大图/播放器已挂上）
+    const box = document.querySelector('[data-e2e="modal-video-container"]');
+    const cover = extractCover(box || document) || "";
+    if (cover && cover !== lastPreview.cover) changed.cover = cover;
     if (Object.keys(changed).length === 0) return;
 
     lastPreview = { ...lastPreview, ...changed, ts: Date.now() };

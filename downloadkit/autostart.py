@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from typing import Optional
 
 # 真键。测试请用自己的临时键，别动这两个默认值。
@@ -27,8 +28,11 @@ VALUE_NAME = "DownloadKit"
 # 走 HKCU：当前用户，免管理员
 _HIVE = "HKEY_CURRENT_USER"
 
-_REASON_NOT_FROZEN = "只有打包成 exe 后才能设置开机启动（源码运行时没有可自启的程序）"
 _REASON_NOT_WINDOWS = "开机启动仅支持 Windows"
+# 源码运行时没有「可自启的程序」这种情况现在基本不存在了：
+# 只要用户能启动服务（无论 exe 还是 .venv 里跑 run.py），
+# 都能指向对应程序做自启。保留该文案纯作兜底。
+_REASON_NO_TARGET = "找不到可开机启动的程序（请从项目里正常启动过一次）"
 
 
 def is_frozen() -> bool:
@@ -42,9 +46,18 @@ def is_windows() -> bool:
 
 def exe_path() -> Optional[str]:
     """开机启动应指向的程序绝对路径；不可用时返回 None。"""
-    if not is_windows() or not is_frozen():
+    if not is_windows():
         return None
-    return sys.executable
+    if is_frozen():
+        return sys.executable
+    # 源码运行时指向 .venv 的 python.exe（自启脚本本身又会自举进 run.py）
+    here = Path(__file__).resolve().parent.parent
+    venv_py = here / ".venv" / "Scripts" / "python.exe"
+    if venv_py.is_file():
+        return str(venv_py)
+    # .venv 不存在（如纯打包部署）就退回当前解释器——通常不可自启，
+    # 但至少把「能不能自启」的判断机会交给 _command()
+    return None if not Path(sys.executable).is_file() else sys.executable
 
 
 def _command() -> Optional[str]:
@@ -52,11 +65,24 @@ def _command() -> Optional[str]:
 
     路径必须带引号：装在 `C:\\Program Files\\DownloadKit\\` 这种带空格的
     目录下，不加引号会被 Windows 拆成两个程序。
+
+    自启形态：
+      exe   直接启动，天然无控制台；
+      源码  用 pythonw.exe 跑 run.py --headless —— 开机安静地常驻服务，
+            既没有「软件窗口」也没有控制台黑窗（python.exe 会弹黑框）。
     """
     path = exe_path()
     if not path:
         return None
-    return '"%s"' % path
+    if is_frozen():
+        return '"%s"' % path
+    run_py = Path(__file__).resolve().parent.parent / "run.py"
+    # pythonw.exe 优先：无控制台窗口；没有才退回 python.exe
+    scripts = Path(path).parent
+    launcher = scripts / "pythonw.exe"
+    if not launcher.is_file():
+        launcher = scripts / "python.exe"
+    return '"%s" "%s" --headless' % (launcher, run_py)
 
 
 def _winreg():
@@ -83,7 +109,7 @@ def get_status(run_key: str = RUN_KEY,
     path = exe_path()
     cmd = _command()
     if cmd is None:
-        reason = _REASON_NOT_WINDOWS if not is_windows() else _REASON_NOT_FROZEN
+        reason = _REASON_NOT_WINDOWS if not is_windows() else _REASON_NO_TARGET
         return {"available": False, "enabled": False, "path": path,
                 "reason": reason}
 

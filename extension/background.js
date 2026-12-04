@@ -33,6 +33,48 @@ async function findService() {
   return null;
 }
 
+// ── 后台服务自动启动（native messaging host） ────────────────────────
+// 浏览器里跑的是 MV3 service worker，不能直接新建进程，只能找本机注册的
+// native host 帮忙：host 是独立小进程，能启动 run.py --headless 后台服务。
+// host 未安装/失败时静默降级（UI 保持现状，仍显示「服务未启动」）。
+
+/** 服务不可用时，尝试经 native host 拉起后台服务。返回 true=已拉起/已就绪。 */
+let _launching = null; // 进行中的启动 Promise（去重）
+async function ensureService() {
+  if (await findService()) return true;
+  if (_launching) return _launching;
+  let port = null;
+  try {
+    port = await chrome.runtime.connectNative("com.downloadkit.bridge");
+  } catch (_) { return false; } // host 未安装
+  _launching = new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      try { port.disconnect(); } catch (_) {}
+      resolve(false);
+    }, 8000);
+    port.onMessage.addListener((msg) => {
+      if (msg && msg.ok) {
+        clearTimeout(timer);
+        try { port.disconnect(); } catch (_) {}
+        // host 已把服务拉起，等端口就绪（读服务本身，不依赖 host 结论）
+        (async () => {
+          for (let i = 0; i < 20; i++) {
+            if (await findService()) break;
+            await new Promise((r) => setTimeout(r, 500));
+          }
+          resolve(!!(await findService()));
+        })();
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      clearTimeout(timer);
+      findService().then((s) => resolve(!!s));
+    });
+    port.postMessage({ type: "launch" });
+  }).finally(() => { _launching = null; });
+  return _launching;
+}
+
 // ── 与 content.js 中转 ────────────────────────────────────────────
 
 // 每个标签页最近一次上报的状态；popup 打开时据此渲染
@@ -100,7 +142,7 @@ async function getStateForTab(senderTabId) {
  * @returns {Promise<{taskId:string, kind:string, status:string}>}
  */
 async function submitDownload(input, opts = {}) {
-  const svc = await findService();
+  const svc = (await findService()) || (await ensureService() && await findService());
   if (!svc) throw new Error("DownloadKit 服务未启动，请先打开 DownloadKit");
 
   const body = {
@@ -131,7 +173,7 @@ async function submitDownload(input, opts = {}) {
 
 /** 查询任务状态。 */
 async function queryTask(taskId) {
-  const svc = await findService();
+  const svc = (await findService()) || (await ensureService() && await findService());
   if (!svc) throw new Error("DownloadKit 服务未启动");
   const resp = await fetch(`${svc.url}/api/agent/tasks/${taskId}`);
   if (!resp.ok) throw new Error(`查询失败 HTTP ${resp.status}`);
@@ -140,7 +182,7 @@ async function queryTask(taskId) {
 
 /** 取消任务。 */
 async function cancelTask(taskId) {
-  const svc = await findService();
+  const svc = (await findService()) || (await ensureService() && await findService());
   if (!svc) throw new Error("DownloadKit 服务未启动");
   const resp = await fetch(`${svc.url}/api/agent/tasks/${taskId}/cancel`, {
     method: "POST",
@@ -159,9 +201,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true; // 异步响应
   }
   if (msg.type === "checkService") {
-    findService()
-      .then((s) => sendResponse({ ok: true, service: s }))
-      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    (async () => {
+      const s = await findService();
+      if (s) {
+        sendResponse({ ok: true, service: s });
+        return;
+      }
+      // 服务没跑：先告诉弹窗「正在启动」，后台经 native host 拉起，弹窗轮询等就绪
+      sendResponse({ ok: true, service: null, launching: true });
+      await ensureService();
+    })().catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
   if (msg.type === "submitDownload") {
@@ -341,6 +390,7 @@ async function queueAdd(item) {
     url: item.url || "",
     kind: item.kind || "",
     title: item.title || "",
+    cover: item.cover || "",
     authorSecUid: item.authorSecUid || "",
     addedAt: Date.now(),
   };
@@ -365,6 +415,7 @@ async function queueAutoAdd(item) {
     url: item.url || "",
     kind: item.kind || "",
     title: item.title || "",
+    cover: item.cover || "",
     authorSecUid: item.authorSecUid || "",
     addedAt: Date.now(),
     auto: true,
@@ -492,7 +543,7 @@ ensurePollAlarm();
 
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
 globalThis.__dlk = {
-  findService, submitDownload, queryTask, cancelTask, getStateForTab,
+  findService, ensureService, submitDownload, queryTask, cancelTask, getStateForTab,
   registerTask, listTasks, pollTasks, retryTask,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
 };

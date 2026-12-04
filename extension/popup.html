@@ -115,6 +115,11 @@
     padding: 7px 8px; border-radius: 6px;
   }
   .qitem:hover { background: #f3f4f6; }
+  .qitem .qthumb {
+    flex: 0 0 auto; width: 40px; height: 40px; border-radius: 5px;
+    object-fit: cover; background: #e5e7eb; overflow: hidden;
+  }
+  .qitem .qthumb[hidden] { display: none; }
   .qitem .qt {
     flex: 1; font-size: 12px; font-weight: 500;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -166,7 +171,7 @@
     <div class="t" id="previewTitle">…</div>
     <div class="s" id="previewMeta"></div>
     <div class="row">
-      <span id="autoQueueHint" class="auto-hint">✓ 已自动加入清单</span>
+      <span id="autoQueueHint" class="auto-hint"></span>
       <button id="btnDownload">下载这个作品</button>
     </div>
     <div class="progress" id="workProgress" style="display:none;"></div>
@@ -175,7 +180,7 @@
 </section>
 
 <section id="secQueue" style="display:none;">
-  <div class="sec-title">预览清单（停留2秒自动加入）</div>
+  <div class="sec-title">待下载</div>
   <div class="qbar">
     <span class="qcount" id="queueCount">0 个作品</span>
     <button id="btnQueueClear" class="ghost">清空</button>
@@ -196,7 +201,7 @@
 </section>
 
 <footer>
-  <span id="footerText">DownloadKit 下载助手 v0.2.0 · 播放页识别+停留2秒</span>
+  <span id="footerText">DownloadKit 下载助手 v0.3.0</span>
 </footer>
 
 <script src="popup.js"></script>

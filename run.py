@@ -126,8 +126,10 @@ def relaunch_in_venv() -> bool:
 
     log(f"依赖缺失 {missing}，改用虚拟环境重启: {exe}")
     try:
+        # 透传命令行参数：start-headless.bat 可能带 --headless，
+        # 自举重启后不能把参数弄丢
         subprocess.Popen(
-            [str(exe), str(Path(__file__).resolve())],
+            [str(exe), str(Path(__file__).resolve())] + sys.argv[1:],
             env=env,
             cwd=str(Path(__file__).resolve().parent),
             creationflags=flags,
@@ -605,13 +607,24 @@ def _start_tray(window) -> bool:
 
 def main():
     global PORT
+    # headless 模式：服务常驻但不显示主窗口（插件直接调用服务下载）。
+    # 判定放最前面，单实例保护等后续分支都要用它。
+    #   python run.py --headless
+    # 窗口仍会创建（托盘「显示主窗口」要 window.show()），只是默认隐藏。
+    HEADLESS = "--headless" in sys.argv[1:]
     log("=== downloadkit starting ===")
+    log(f"headless: {HEADLESS}")
     log(f"sys.executable: {sys.executable}")
     log(f"frozen: {getattr(sys, 'frozen', False)}")
     log(f"sys.stdout: {sys.stdout}, sys.stderr: {sys.stderr}")
 
     # 0. 单实例保护。必须在任何重活（起浏览器、开端口）之前做。
     if not acquire_single_instance():
+        if HEADLESS:
+            # headless 是后台常驻形态，重复启动 = 用户/插件又拉了一次，
+            # 实例已在跑，静默退出即可（窗口都不可见，弹窗置前没意义）。
+            log("headless: 已有实例在跑，本次启动直接退出")
+            sys.exit(0)
         log("已有实例在跑，激活它的窗口后退出")
         focus_existing_window()
         show_error_dialog(
@@ -625,22 +638,27 @@ def main():
 
     # 1. Pre-flight: check WebView2 (only matters when we actually need a window)
     if not is_webview2_installed():
-        log("WebView2 missing, showing error dialog")
-        msg = (
-            "您的电脑缺少 Microsoft Edge WebView2 组件，无法启动下载窗口。\n\n"
-            "WebView2 是 Windows 10/11 自带的组件，绝大部分电脑已自动安装。"
-            "若本机检测不到，请按以下步骤操作：\n\n"
-            "1. 点击 [确定] 后会打开微软官方下载页\n"
-            "2. 下载 \"Evergreen Standalone Installer\" (约 80MB)\n"
-            "3. 双击安装\n"
-            "4. 重新运行本程序\n"
-        )
-        show_error_dialog("DownloadKit - 缺少必要组件", msg)
-        try:
-            webbrowser.open(WEBVIEW2_DOWNLOAD_URL)
-        except Exception:
-            pass
-        sys.exit(1)
+        if HEADLESS:
+            # headless 纯服务模式不依赖窗口：缺 WebView2 也能后台跑下载服务，
+            # 只是没有主界面可显示（托盘「显示主窗口」会提示无窗口）。
+            log("WebView2 missing; headless continues without window")
+        else:
+            log("WebView2 missing, showing error dialog")
+            msg = (
+                "您的电脑缺少 Microsoft Edge WebView2 组件，无法启动下载窗口。\n\n"
+                "WebView2 是 Windows 10/11 自带的组件，绝大部分电脑已自动安装。"
+                "若本机检测不到，请按以下步骤操作：\n\n"
+                "1. 点击 [确定] 后会打开微软官方下载页\n"
+                "2. 下载 \"Evergreen Standalone Installer\" (约 80MB)\n"
+                "3. 双击安装\n"
+                "4. 重新运行本程序\n"
+            )
+            show_error_dialog("DownloadKit - 缺少必要组件", msg)
+            try:
+                webbrowser.open(WEBVIEW2_DOWNLOAD_URL)
+            except Exception:
+                pass
+            sys.exit(1)
     log("WebView2 OK")
 
     # 2. Pick a port
@@ -770,17 +788,19 @@ def main():
             min_size=(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT),
             resizable=True,
             confirm_close=False,
+            hidden=HEADLESS,  # headless = 创建即隐藏，托盘可随时唤出
         )
-        log("pywebview window created")
+        log("pywebview window created" + (" (hidden, headless)" if HEADLESS else ""))
     except Exception:
         log(f"pywebview window error:\n{traceback.format_exc()}")
         show_error_dialog("DownloadKit - 启动失败", f"创建桌面窗口失败：\n{traceback.format_exc()[:800]}")
         sys.exit(1)
 
-    # 8.5 托盘：只在「关闭=收到托盘」开着时才需要图标
-    if _close_to_tray_enabled():
+    # 8.5 托盘：headless 模式必须常驻托盘（窗口藏起来了，托盘是唯一入口）；
+    #    非 headless 维持原逻辑——只看「关闭=最小化到托盘」开关
+    if HEADLESS or _close_to_tray_enabled():
         if _start_tray(window):
-            log("close_to_tray 已启用：点关闭会收到托盘后台运行")
+            log("托盘已启动" + ("（headless 常驻）" if HEADLESS else ""))
         else:
             log("托盘启动失败，降级为「关闭窗口即退出」")
 

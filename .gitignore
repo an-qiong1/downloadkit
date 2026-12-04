@@ -69,3 +69,16 @@ backend/data/
 *.orig
 *.tmp
 video_url.txt
+
+# ── native messaging host 构建产物（由 build_host.bat 生成） ──────────
+native-host/dist/
+native-host/__pycache__/
+# 扩展签名密钥（私钥绝不入库；公钥随 manifest 流动）
+extension/key.pem
+bridge_host.spec
+native-host/build/
+.probe-profile-native/
+# 公钥与 key.pem 一起留着不入库（manifest 的 key 字段已含公钥）
+extension/key_pub.b64
+# native host 清单由 install_host.bat 生成本机版本
+native-host/com.downloadkit.bridge.json
