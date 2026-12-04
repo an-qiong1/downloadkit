@@ -60,6 +60,19 @@ from downloadkit.exceptions import CancelException, PauseException
 
 logger = logging.getLogger(__name__)
 
+# ── 后台任务登记表（第三轮审查 P0）─────────────────────────────────
+# 所有 fire-and-forget 的 create_task 都经 _track_task 登记，shutdown 时
+# 统一 cancel + await，避免关服务时协程被强杀、留下半截 .part / 孤儿子进程。
+_BACKGROUND_TASKS: set = set()
+
+
+def _track_task(coro, name: str = ""):
+    task = asyncio.create_task(coro, name=name)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task
+
+
 # _downloads 只保留最近 500 条、终态超过 1 小时的条目（防长时间运行无限膨胀）
 _DOWNLOADS_MAX = 500
 _DOWNLOADS_TTL_SEC = 3600
@@ -2221,7 +2234,7 @@ async def api_bookmarks_probe(req: ProbeRequest):
         "status": "running", "total": len(work), "done": 0, "hit": 0,
         "results": [], "cancelled": asyncio.Event(), "error": "",
     }
-    asyncio.create_task(_run_probe(pid, work, bool(req.l2)))
+    _track_task(_run_probe(pid, work, bool(req.l2)), name=f"probe-{pid}")
     logger.info(f"[Probe] 启动 {pid}: {len(work)} 条, l2={req.l2}")
     return {"probe_id": pid, "total": len(work)}
 
@@ -3438,7 +3451,7 @@ async def startup_event():
             _downloads.pop(task_id, None)
     
     download_queue.add_cleanup_callback(cleanup_downloads)
-    asyncio.create_task(download_queue.start())
+    _track_task(download_queue.start(), name="download-queue")
     logger.info("Download queue worker started")
 
     # 预热抖音浏览器：启动 Chromium 约需 1~2 秒，
@@ -3451,7 +3464,7 @@ async def startup_event():
         except Exception as e:
             logger.warning(f"Douyin 浏览器预热失败（不影响其他功能）: {e}")
 
-    asyncio.create_task(_warmup_douyin())
+    _track_task(_warmup_douyin(), name="douyin-warmup")
 
     # 订阅自动轮询（A5）。默认配置 enabled=False，任务起着但不跑，
     # 用户在「创作者订阅」页打开开关后自动开始；开关状态周期性重读，
@@ -3466,6 +3479,16 @@ async def startup_event():
 @app.on_event("shutdown")
 async def shutdown_event():
     """关闭时释放浏览器资源"""
+    # 先 cancel + await 所有登记的后台任务（第三轮审查 P0）：
+    # 让下载/探测/预热有机会走各自的 finally 释放浏览器/文件句柄。
+    if _BACKGROUND_TASKS:
+        pending = list(_BACKGROUND_TASKS)
+        for t in pending:
+            if not t.done():
+                t.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        logger.info(f"已取消并等待 {len(pending)} 个后台任务退出")
+
     # 先停轮询，避免关服务时它还在抓主页（会和浏览器关闭互相打断）
     try:
         from downloadkit import poller

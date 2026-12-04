@@ -1088,7 +1088,10 @@ class DouyinBrowser:
         if written:
             logger.info(f"断点续传，从 {written:,} bytes 继续")
 
-        page = await self._get_page()
+        # 独占新页：批量并发下载多个作品时，多个协程若共用 pages[0]，
+        # 各自的 page.evaluate XHR 会在 await 之间交错、响应串到别的任务
+        # （第三轮审查 P1-4）。下载完在 finally 里关闭。
+        page = await self._get_page(reuse=False)
         started = time.time()
 
         logger.info(
@@ -1217,6 +1220,12 @@ class DouyinBrowser:
         except Exception as e:
             logger.error(f"下载失败 {aweme_id}: {type(e).__name__}: {e}")
             raise
+        finally:
+            # 独占页必须关闭，否则批量下载会累积标签页
+            try:
+                await page.close()
+            except Exception:
+                pass
 
     async def download_picture(
         self,

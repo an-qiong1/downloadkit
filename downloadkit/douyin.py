@@ -2112,7 +2112,9 @@ async def _run_login(timeout: int) -> None:
     finally:
         if headful is not None:
             try:
-                await headful.close()
+                # shield：取消信号传导到此时 close 也不能被打断，否则
+                # profile SingletonLock 不释放，后续无法再起无头实例（P2-5）
+                await asyncio.shield(headful.close())
             except Exception as e:
                 logger.debug(f"[Login] 关闭登录窗口失败: {e}")
         _login_task = None

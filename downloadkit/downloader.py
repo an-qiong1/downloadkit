@@ -150,6 +150,7 @@ async def _probe_duration(path: Path) -> float:
     ffprobe = resolve_ffprobe()
     if not ffprobe:
         return 0.0
+    proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
             ffprobe, "-v", "error", "-show_entries", "format=duration",
@@ -159,6 +160,10 @@ async def _probe_duration(path: Path) -> float:
         stdout, _ = await asyncio.wait_for(proc.communicate(),
                                            timeout=_FFPROBE_TIMEOUT)
     except asyncio.TimeoutError:
+        # 超时必须 kill+wait，否则卡住的 ffprobe 成僵尸累积（第三轮审查 P1-2）
+        if proc is not None and proc.returncode is None:
+            proc.kill()
+            await proc.wait()
         logger.warning(f"[Preview] ffprobe 探测超时（{_FFPROBE_TIMEOUT}s），"
                        f"退回字节判据: {path.name}")
         return 0.0
@@ -181,6 +186,7 @@ async def probe_audio_bitrate(path: Path) -> int:
     ffprobe = resolve_ffprobe()
     if not ffprobe:
         return 0
+    proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
             ffprobe, "-v", "error", "-select_streams", "a:0",
@@ -191,6 +197,9 @@ async def probe_audio_bitrate(path: Path) -> int:
         stdout, _ = await asyncio.wait_for(proc.communicate(),
                                            timeout=_FFPROBE_TIMEOUT)
     except asyncio.TimeoutError:
+        if proc is not None and proc.returncode is None:
+            proc.kill()
+            await proc.wait()
         logger.debug(f"[DL] 码率探测超时（{_FFPROBE_TIMEOUT}s）: {path.name}")
         return 0
     except Exception as e:
@@ -661,7 +670,20 @@ async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             creationflags=CREATE_NO_WINDOW)
-        stdout, stderr = await proc.communicate()
+        try:
+            # 整体超时（--socket-timeout 只管 socket 层），防死链挂住下载槽位
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=900)
+        except asyncio.CancelledError:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+            raise  # 取消信号必须继续上抛，不能吞
+        except asyncio.TimeoutError:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+            logger.warning(f"[DL] yt-dlp 整体超时（900s）: {query}")
+            continue
 
         # 成功与否只看产物，不看退出码：--max-downloads 1 命中后 yt-dlp 以
         # 101 (Aborting remaining downloads) 退出，音频其实已完整落盘
