@@ -14,6 +14,7 @@ if sys.platform == "win32":
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response, StreamingResponse, JSONResponse
+from starlette.background import BackgroundTask
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -66,7 +67,9 @@ _DOWNLOADS_TERMINAL = {"done", "failed", "cancelled", "error", "completed"}
 
 
 def _prune_downloads():
+    """只清理终态任务；进行中/排队中的任务绝不淘汰（防 KeyError 打断收尾）。"""
     now = time.time()
+    # 终态且超过 TTL → 删
     dead = [
         k for k, v in _downloads.items()
         if (v.get("status") in _DOWNLOADS_TERMINAL
@@ -74,12 +77,12 @@ def _prune_downloads():
     ]
     for k in dead:
         _downloads.pop(k, None)
+    # 超过上限时，只在终态里按时间淘汰最旧的（绝不碰活跃任务）
     if len(_downloads) > _DOWNLOADS_MAX:
-        extra = sorted(
-            _downloads,
-            key=lambda k: _downloads[k].get("_updated_at", _downloads[k].get("created_at", 0)),
-        )[:len(_downloads) - _DOWNLOADS_MAX]
-        for k in extra:
+        terminal = [k for k, v in _downloads.items() if v.get("status") in _DOWNLOADS_TERMINAL]
+        terminal.sort(key=lambda k: _downloads[k].get("_updated_at", _downloads[k].get("created_at", 0)))
+        excess = len(_downloads) - _DOWNLOADS_MAX
+        for k in terminal[:excess]:
             _downloads.pop(k, None)
 
 
@@ -128,10 +131,17 @@ class LocalOnlyMiddleware(BaseHTTPMiddleware):
         origin = (request.headers.get("origin") or "").strip().lower()
         if origin:
             from urllib.parse import urlparse
-            oh = (urlparse(origin).hostname or "").lower()
-            if oh not in _ALLOWED_HOSTS:
-                logger.warning(f"[Security] 拒绝非本机 Origin: {origin!r} path={request.url.path}")
-                return JSONResponse({"detail": "forbidden"}, status_code=403)
+            # 浏览器扩展的 chrome-extension:// / moz-extension:// 来源必须放行，
+            # 否则插件 popup 调本地服务的所有请求都会被 403（下载功能全断）。
+            # Origin: null 来自 file:// 页面/沙箱 iframe，本机工具场景也放行。
+            if (origin.startswith(("chrome-extension://", "moz-extension://"))
+                    or origin == "null"):
+                pass
+            else:
+                oh = (urlparse(origin).hostname or "").lower()
+                if oh not in _ALLOWED_HOSTS:
+                    logger.warning(f"[Security] 拒绝非本机 Origin: {origin!r} path={request.url.path}")
+                    return JSONResponse({"detail": "forbidden"}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
@@ -400,6 +410,7 @@ async def api_download(req: DownloadRequest):
     task_id = f"{int(time.time())}_{req.song_id}"
     _downloads[task_id] = {
         "status": "downloading",
+        "_updated_at": time.time(),
         "filename": sanitize_filename(f"{song.title} - {song.artist}.mp3"),
         "title": f"{song.title} - {song.artist}",
         "url": req.song_id,
@@ -1023,6 +1034,7 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
     task_id = f"playlist_batch_{int(time.time())}_{uuid.uuid4().hex[:8]}"
     _downloads[task_id] = {
         "status": "downloading",
+        "_updated_at": time.time(),
         "type": "playlist_batch",
         "total": total,
         "completed": 0,
@@ -1450,7 +1462,7 @@ async def api_video_download(req: VideoDownloadRequest):
     
     task_id = f"video_{platform}_{int(time.time())}_{id(req)}"
     _downloads[task_id] = {
-        "status": "downloading", "filename": "", "files": [],
+        "status": "downloading", "_updated_at": time.time(), "filename": "", "files": [],
         "title": f"{platform} - {url[:50]}...",
         "url": url, "platform": platform,
         "progress": 0.0, "downloaded_size": 0, "file_size": 0,
@@ -1634,22 +1646,38 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
     - 解析结果接受 VIDEO 和 ANIMATED（实况视频）两种类型
     """
     def _check_proxy_url(u: str):
-        """代理目标必须是公网 http(s)，禁止内网/元数据地址（防 SSRF）。"""
+        """代理目标必须是公网 http(s)，禁止内网/元数据地址（防 SSRF）。
+
+        不做字符串前缀匹配（2130706433 / 0x7f000001 / ::ffff:127.0.0.1 都能绕过），
+        而是把 host 解析成 IP 后用 ipaddress 判定：回环/私有/链路本地/保留段全拒。
+        """
+        import socket, ipaddress
+        from urllib.parse import urlparse
         if not u.startswith(('http://', 'https://')):
             raise HTTPException(400, "不支持的URL协议")
-        from urllib.parse import urlparse
         try:
             host = (urlparse(u).hostname or "").lower()
         except Exception:
             raise HTTPException(400, "URL 格式错误")
-        # 回环 / 内网 / 云元数据 / 链路本地 一律拒绝
-        if (host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".localhost")
-                or host == "169.254.169.254" or host.startswith("169.254.")
-                or host.startswith("10.") or host.startswith("192.168.")
-                or host.startswith("172.")  # 172.16~31 是内网；172.32+ 公网极少用于媒体，宁可严格
-                or host.startswith("127.") or host.startswith("0.")
-                or host.startswith("fc") or host.startswith("fd")):  # IPv6 ULA
+        if not host:
+            raise HTTPException(400, "URL 格式错误")
+        # localhost 名义地址直接拒
+        if host == "localhost" or host.endswith(".localhost"):
             raise HTTPException(400, "不允许代理内网地址")
+        try:
+            # getaddrinfo 会把十进制/十六进制 IPv4、IPv4映射IPv6 都解析成真实 IP
+            infos = socket.getaddrinfo(host, None)
+        except Exception:
+            raise HTTPException(400, "URL 主机名无法解析")
+        for fam, _, _, _, sockaddr in infos:
+            ip_str = sockaddr[0]
+            try:
+                ip = ipaddress.ip_address(ip_str)
+            except ValueError:
+                raise HTTPException(400, "URL 主机名解析异常")
+            if (ip.is_private or ip.is_loopback or ip.is_link_local
+                    or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+                raise HTTPException(400, "不允许代理内网地址")
 
     _check_proxy_url(url)
 
@@ -1686,53 +1714,69 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
     
     logger.info(f"[Proxy] 请求最终URL: {url[:120]}... Range: {range_header or '无'}")
     
+    # 注意：client 绝不能放在 `async with` 里随 return 退出——StreamingResponse
+    # 的 body 是惰性迭代的，等 Starlette 真正读 body 时 async with 早已关闭
+    # 上游连接（httpx aclose 会清掉未消费的 stream 连接），视频直接播不了。
+    # 改为手动创建，生命周期交给 body 生成器 finally + BackgroundTask 双兜底
+    # （httpx 的 aclose 幂等，重复调用安全）。
+    client = httpx.AsyncClient(timeout=120, follow_redirects=False, headers=proxy_headers)
     try:
-        async with httpx.AsyncClient(timeout=120, follow_redirects=True, headers=proxy_headers) as client:
-            req = client.build_request("GET", url)
-            resp = await client.send(req, stream=True)
-            logger.info(f"[Proxy] 响应: {resp.status_code}, Type: {resp.headers.get('content-type','?')}, Len: {resp.headers.get('content-length','?')}")
+        req = client.build_request("GET", url)
+        resp = await client.send(req, stream=True)
+        logger.info(f"[Proxy] 响应: {resp.status_code}, Type: {resp.headers.get('content-type','?')}, Len: {resp.headers.get('content-length','?')}")
 
-            # ── 内容型白名单（2026-10-20 审查 P0-A，实测可利用）──────────
-            # 代理把上游 Content-Type 原样内联回传曾是零点击 RCE 链的起点：
-            # 恶意网页嵌 iframe 到本端点 → 上游 text/html 在应用源内渲染 →
-            # 同源 JS 调用全部本地 API。本端点只为媒体播放服务，
-            # 只放行 media 类型；其余一律按二进制附件返回（不渲染）。
-            upstream_ct = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
-            if upstream_ct.startswith(("video/", "audio/", "image/")):
-                media_type = upstream_ct
-            else:
-                media_type = "application/octet-stream"
-                logger.warning(
-                    f"[Proxy] 拦截非媒体 Content-Type: {upstream_ct!r} "
-                    f"（按 octet-stream 返回）url={url[:80]}"
-                )
-
-            # 构建响应头
-            resp_headers = {"accept-ranges": "bytes"}
-            for h in ("content-range", "content-length"):
-                v = resp.headers.get(h)
-                if v:
-                    resp_headers[h] = v
-            # 流式透传：不再把整段视频读进内存（实测单个作品 82MB，
-            # 拖进度条每次 Range 都触发一次全量下载 → 卡顿/OOM）。
-            async def _body():
-                try:
-                    async for chunk in resp.aiter_bytes(chunk_size=64 * 1024):
-                        yield chunk
-                finally:
-                    await resp.aclose()
-
-            return StreamingResponse(
-                _body(),
-                status_code=resp.status_code,
-                media_type=media_type,
-                headers=resp_headers,
+        # ── 内容型白名单（2026-10-20 审查 P0-A，实测可利用）──────────
+        # 代理把上游 Content-Type 原样内联回传曾是零点击 RCE 链的起点：
+        # 恶意网页嵌 iframe 到本端点 → 上游 text/html 在应用源内渲染 →
+        # 同源 JS 调用全部本地 API。本端点只为媒体播放服务，
+        # 只放行 media 类型；其余一律按二进制附件返回（不渲染）。
+        upstream_ct = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if upstream_ct.startswith(("video/", "audio/", "image/")):
+            media_type = upstream_ct
+        else:
+            media_type = "application/octet-stream"
+            logger.warning(
+                f"[Proxy] 拦截非媒体 Content-Type: {upstream_ct!r} "
+                f"（按 octet-stream 返回）url={url[:80]}"
             )
+
+        # 构建响应头
+        resp_headers = {"accept-ranges": "bytes"}
+        for h in ("content-range", "content-length"):
+            v = resp.headers.get(h)
+            if v:
+                resp_headers[h] = v
+
+        async def _close_upstream():
+            # BackgroundTask：即使生成器因客户端断开没走到 finally，也保证关闭
+            await resp.aclose()
+            await client.aclose()
+
+        # 流式透传：不再把整段视频读进内存（实测单个作品 82MB，
+        # 拖进度条每次 Range 都触发一次全量下载 → 卡顿/OOM）。
+        async def _body():
+            try:
+                async for chunk in resp.aiter_bytes(chunk_size=64 * 1024):
+                    yield chunk
+            finally:
+                await _close_upstream()
+
+        return StreamingResponse(
+            _body(),
+            status_code=resp.status_code,
+            media_type=media_type,
+            headers=resp_headers,
+            background=BackgroundTask(_close_upstream),
+        )
     except httpx.TimeoutException:
+        await client.aclose()
+        raise HTTPException(504, "代理请求超时")
         raise HTTPException(504, "代理请求超时")
     except httpx.HTTPStatusError as e:
+        await client.aclose()
         raise HTTPException(502, f"源站返回错误: {e.response.status_code}")
     except Exception as e:
+        await client.aclose()
         logger.exception(f"[Proxy] 代理请求失败: {url[:80]}...")
         raise HTTPException(502, f"代理请求失败: {str(e)}")
 
@@ -1902,6 +1946,7 @@ async def api_batch_download(req: BatchDownloadRequest):
         work_items = unique_items
     _downloads[task_id] = {
         "status": "downloading",
+        "_updated_at": time.time(),
         "type": "batch",
         "total": len(work_items),
         "completed": 0,

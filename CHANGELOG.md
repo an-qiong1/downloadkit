@@ -7,6 +7,22 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-05 第二轮审查：上一批修复自身引入的 bug）
+
+对上一批 5 笔提交再做一轮逐行审查，发现并修掉 8 个新引入/未闭环的问题：
+
+- **视频代理改坏了（最严重）**：上一批改流式时把 `httpx.AsyncClient` 放在 `async with` 里，`StreamingResponse` 惰性迭代 body 时连接早已被关闭 → 视频播不了。改为手动创建 client、生命周期交给生成器 finally + BackgroundTask 双兜底关闭。
+- **Origin 校验把浏览器插件全挡了（最严重）**：新加的 Origin 白名单只认本机域名，插件的 `chrome-extension://` 来源被 403，下载功能全断。放行扩展来源（也放行 `Origin: null`）。
+- **cookie 缓存清理无效**：清理函数改的是类变量，实际缓存写的是单例上的实例属性。清理时补删实例属性。
+- **熔断半开探测误判成功**：浏览器后端 `return None` 的软失败被当成"探测成功"恢复熔断。改为 `content is None` 按失败处理、重新熔断。
+- **服务发现缓存无失效**：服务关掉后 30 秒内仍打旧地址，B 兜底被绕过。加 `fetchServiceApi` 助手，网络失败时清缓存重扫/拉起重试；`clearServiceCache` 不再是死代码。
+- **player 让路无恢复**：SPA 离开播放页后预览永久卡在上一个 player 作品。两处守卫改为"仍检测到播放器才让路，否则解锁交还 URL 分支"。
+- **SSRF 黑名单可绕过**：字符串前缀匹配挡不住 `2130706433`/`0x7f000001`/IPv6 映射/DNS 指内网，且重定向不复查。改为 DNS 解析后 `ipaddress` 逐 IP 判定，关闭 `follow_redirects`。
+- **`_updated_at` 从未写入 + 500 上限误删活跃任务**：4 个任务创建点补时间戳；上限淘汰只在终态任务里进行，不再挤掉进行中的任务。
+- 「全部下载」按钮 finally 无条件解锁改为走 `applyServiceGate` 门禁；direct 直下项按 failed 计失败、不再静默误报成功。
+
+验证：全量 pytest 1733 passed / 7 skipped（77s）；5 个 probe 全绿；`server.py`/`douyin.py` py_compile 过；三套 JS `node --check` 过。新增 `scripts/probe/round2_fix_probe.py`（11 项断言）。
+
 ### 修复（2026-12-05 E2E 测试端口超时根因根治）
 
 全量 pytest 跑到 `test_e2e_full_flow.py` 时总有 2 条 SongInfo 用例 ReadTimeout（单跑该文件全绿），此前误判为"httpx 连本机回环被安全软件干扰"。本轮真正定位：e2e fixture 用 `stdout=subprocess.PIPE` 启 uvicorn 子进程却全程不读管道——Windows 管道缓冲区（约 4~64KB）被 uvicorn 请求日志填满后，服务端写日志阻塞，客户端随之卡满 15s 超时；单跑时日志少恰好不填满，全量跑时跨测试累计日志把它撑爆。
