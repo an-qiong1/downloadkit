@@ -497,50 +497,65 @@ async def api_download_status(task_id: str):
         raise HTTPException(404, "Task not found")
     return info
 
+def _scan_files_sync(download_dir):
+    """同步扫描目录：每个文件只 stat 一次（原来 4 次），结果交给 to_thread。"""
+    files = []
+    categories = {
+        'music': '音乐', 'videos': '视频', 'images': '图片', 'animated': '动图'
+    }
+    media_exts = {'.mp3', '.m4a', '.flac', '.wav', '.ogg', '.webm', '.mp4',
+                  '.jpg', '.jpeg', '.png', '.gif', '.webp'}
+
+    if not download_dir.exists():
+        return files
+    # 分类子目录：一次 scandir + 一次 stat，按 mtime 倒序
+    for subdir, label in categories.items():
+        subdir_path = download_dir / subdir
+        if not subdir_path.exists():
+            continue
+        entries = []
+        with os.scandir(subdir_path) as it:
+            for de in it:
+                try:
+                    if not de.is_file():
+                        continue
+                    st = de.stat()  # 只 stat 一次
+                    entries.append((st.st_mtime, de.name, st.st_size))
+                except OSError:
+                    continue
+        entries.sort(reverse=True)
+        for mtime, name, size in entries:
+            files.append({
+                "name": name, "path": f"{subdir}/{name}",
+                "size": size, "time": mtime,
+                "category": subdir, "category_label": label,
+            })
+    # 根目录未分类文件
+    entries = []
+    with os.scandir(download_dir) as it:
+        for de in it:
+            try:
+                if not de.is_file() or Path(de.name).suffix.lower() not in media_exts:
+                    continue
+                st = de.stat()
+                entries.append((st.st_mtime, de.name, st.st_size))
+            except OSError:
+                continue
+    entries.sort(reverse=True)
+    for mtime, name, size in entries:
+        files.append({
+            "name": name, "path": name,
+            "size": size, "time": mtime,
+            "category": "others", "category_label": "其他",
+        })
+    return files
+
+
 @app.get("/api/files")
 async def api_files():
     download_dir = get_download_dir()
-    files = []
-    
-    # 分类目录映射
-    categories = {
-        'music': '音乐',
-        'videos': '视频', 
-        'images': '图片',
-        'animated': '动图'
-    }
-    
-    # 支持的文件扩展名
-    media_exts = {'.mp3', '.m4a', '.flac', '.wav', '.ogg', '.webm', '.mp4', '.jpg', '.jpeg', '.png', '.gif', '.webp'}
-    
-    if download_dir.exists():
-        # 扫描分类子目录
-        for subdir, label in categories.items():
-            subdir_path = download_dir / subdir
-            if subdir_path.exists():
-                for f in sorted(subdir_path.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
-                    if f.is_file():
-                        files.append({
-                            "name": f.name,
-                            "path": f"{subdir}/{f.name}",
-                            "size": f.stat().st_size,
-                            "time": f.stat().st_mtime,
-                            "category": subdir,
-                            "category_label": label
-                        })
-        
-        # 扫描根目录（未分类文件）
-        for f in sorted(download_dir.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
-            if f.is_file() and f.suffix.lower() in media_exts:
-                files.append({
-                    "name": f.name,
-                    "path": f.name,
-                    "size": f.stat().st_size,
-                    "time": f.stat().st_mtime,
-                    "category": "others",
-                    "category_label": "其他"
-                })
-    
+    # 上千文件的 stat 是同步磁盘 IO，丢到线程跑，别堵住事件循环（第四轮 P2）
+    files = await asyncio.to_thread(_scan_files_sync, download_dir)
     return {"files": files}
 
 @app.get("/api/download-file/{file_path:path}")
@@ -1658,6 +1673,10 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
     - 只传分享链接 → 重新解析获取最新地址（刷新路径）
     - 解析结果接受 VIDEO 和 ANIMATED（实况视频）两种类型
     """
+    # host→是否公网 判定缓存：拖进度条每次请求都会走到这里，
+    # 同一个 host 没必要反复 getaddrinfo（第四轮 P6）。
+    _host_public_cache = {}
+
     def _check_proxy_url(u: str):
         """代理目标必须是公网 http(s)，禁止内网/元数据地址（防 SSRF）。
 
@@ -1677,6 +1696,8 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
         # localhost 名义地址直接拒
         if host == "localhost" or host.endswith(".localhost"):
             raise HTTPException(400, "不允许代理内网地址")
+        if _host_public_cache.get(host):
+            return  # 已确认公网，直接放行
         try:
             # getaddrinfo 会把十进制/十六进制 IPv4、IPv4映射IPv6 都解析成真实 IP
             infos = socket.getaddrinfo(host, None)
@@ -1691,6 +1712,8 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
             if (ip.is_private or ip.is_loopback or ip.is_link_local
                     or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
                 raise HTTPException(400, "不允许代理内网地址")
+        # 全部 IP 都是公网才缓存（内网每次都拒绝，不吃缓存，避免 DNS 重绑定绕过）
+        _host_public_cache[host] = True
 
     _check_proxy_url(url)
 
@@ -3394,7 +3417,12 @@ async def api_settings_update(req: SettingsUpdateRequest):
     if req.general is not None:
         history_max = req.general.get("history_max_records")
         if history_max is not None:
-            download_history.update_max_records(int(history_max))
+            # 非数字/0/负数会让设置保存 500 或清空历史，照 max_concurrent 做裁剪
+            try:
+                n = max(1, min(int(history_max), 100000))
+                download_history.update_max_records(n)
+            except (TypeError, ValueError):
+                logger.warning(f"[Settings] 忽略非法 history_max_records: {history_max!r}")
         # 并发上限热生效（与启动时同一套 1~10 裁剪），否则改了要重启才动
         max_concurrent = req.general.get("max_concurrent")
         if max_concurrent is not None:
