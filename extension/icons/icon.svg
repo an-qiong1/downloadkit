@@ -1,72 +1,71 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="dkBg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2B322F"/>
-      <stop offset="1" stop-color="#171B1A"/>
-    </linearGradient>
     <linearGradient id="dkBody" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFD27A"/>
-      <stop offset="0.55" stop-color="#F2AC3C"/>
-      <stop offset="1" stop-color="#DF9026"/>
+      <stop offset="0" stop-color="#6B7376"/>
+      <stop offset="0.5" stop-color="#525A5D"/>
+      <stop offset="1" stop-color="#3C4447"/>
     </linearGradient>
     <linearGradient id="dkLabel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFF6E3"/>
-      <stop offset="1" stop-color="#F6E5C4"/>
+      <stop offset="0" stop-color="#FBF4E4"/>
+      <stop offset="1" stop-color="#EADFC6"/>
     </linearGradient>
-    <radialGradient id="dkWell" cx="0.5" cy="0.35" r="0.75">
-      <stop offset="0" stop-color="#242A28"/>
-      <stop offset="1" stop-color="#151918"/>
+    <radialGradient id="dkWell" cx="0.5" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#2B3235"/>
+      <stop offset="1" stop-color="#171C1E"/>
     </radialGradient>
     <filter id="dkShadow" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.38"/>
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000000" flood-opacity="0.35"/>
     </filter>
   </defs>
 
-  <!-- 画布：炭黑圆角底 -->
-  <rect x="6" y="6" width="500" height="500" rx="112" fill="url(#dkBg)"/>
-  <rect x="6" y="6" width="500" height="500" rx="112" fill="none" stroke="#3C4542" stroke-width="4"/>
-
-  <!-- 磁带本体：琥珀渐变 + 投影 -->
+  <!-- 磁带本体（透明画布，靠描边在深浅工具栏都清楚） -->
   <g filter="url(#dkShadow)">
-    <path d="M 104 150 L 146 122 L 366 122 L 408 150 Z" fill="#D98A25"/>
-    <rect x="72" y="146" width="368" height="228" rx="26" fill="url(#dkBody)"/>
+    <!-- 顶部凸缘 -->
+    <path d="M 104 122 L 104 100 Q 104 92 112 92 L 400 92 Q 408 92 408 100 L 408 122 Z"
+          fill="#464E51" stroke="#1E2528" stroke-width="6" stroke-linejoin="round"/>
+    <!-- 外壳 -->
+    <rect x="52" y="118" width="408" height="276" rx="28"
+          fill="url(#dkBody)" stroke="#1E2528" stroke-width="7"/>
   </g>
-  <path d="M 98 152 L 414 152" stroke="#FFE0A0" stroke-width="4" opacity="0.65" stroke-linecap="round"/>
+  <!-- 上沿高光（深工具栏里勾出轮廓） -->
+  <path d="M 80 128 L 432 128" stroke="#9AA2A5" stroke-width="4" opacity="0.6" stroke-linecap="round"/>
 
-  <!-- 标签窗：留白，只留极淡的书写线 -->
-  <rect x="102" y="168" width="308" height="66" rx="9" fill="url(#dkLabel)" stroke="#C58322" stroke-width="3"/>
-  <path d="M 122 196 L 330 196" stroke="#B9812F" stroke-width="3" opacity="0.28" stroke-linecap="round"/>
-  <path d="M 122 214 L 282 214" stroke="#B9812F" stroke-width="3" opacity="0.18" stroke-linecap="round"/>
+  <!-- 标签窗：留白 + 极淡书写线 -->
+  <rect x="86" y="144" width="340" height="88" rx="10"
+        fill="url(#dkLabel)" stroke="#232A2D" stroke-width="5"/>
+  <path d="M 110 176 L 384 176" stroke="#9C9078" stroke-width="4" opacity="0.32" stroke-linecap="round"/>
+  <path d="M 110 202 L 318 202" stroke="#9C9078" stroke-width="3" opacity="0.2" stroke-linecap="round"/>
 
   <!-- 卷轴视窗 -->
-  <rect x="102" y="248" width="308" height="92" rx="16" fill="url(#dkWell)" stroke="#C58322" stroke-width="3"/>
+  <rect x="86" y="246" width="340" height="112" rx="16"
+        fill="url(#dkWell)" stroke="#1E2528" stroke-width="5"/>
 
-  <!-- 两个卷轴之间绷着的磁带 -->
-  <path d="M 176 262 Q 256 251 336 262" fill="none" stroke="#F2AC3C" stroke-width="3" opacity="0.5"/>
+  <!-- 两卷轴之间绷着的磁带 -->
+  <path d="M 158 260 Q 256 248 354 260" fill="none" stroke="#C9A24B" stroke-width="3" opacity="0.55"/>
 
   <!-- 左卷轴：满带（同心绕线） -->
-  <circle cx="176" cy="294" r="38" fill="#191D1C" stroke="#E8A233" stroke-width="3"/>
-  <circle cx="176" cy="294" r="31" fill="none" stroke="#F2B84F" stroke-width="3" opacity="0.75"/>
-  <circle cx="176" cy="294" r="24" fill="none" stroke="#F2B84F" stroke-width="3" opacity="0.6"/>
-  <circle cx="176" cy="294" r="17" fill="none" stroke="#F2B84F" stroke-width="3" opacity="0.45"/>
-  <circle cx="176" cy="294" r="11" fill="#F6C45E"/>
-  <circle cx="176" cy="294" r="4" fill="#242A28"/>
+  <circle cx="158" cy="302" r="42" fill="#1B2022" stroke="#C9A24B" stroke-width="4"/>
+  <circle cx="158" cy="302" r="34" fill="none" stroke="#D6B45E" stroke-width="4" opacity="0.85"/>
+  <circle cx="158" cy="302" r="26" fill="none" stroke="#D6B45E" stroke-width="4" opacity="0.65"/>
+  <circle cx="158" cy="302" r="18" fill="none" stroke="#D6B45E" stroke-width="4" opacity="0.45"/>
+  <circle cx="158" cy="302" r="12" fill="#C9A24B"/>
+  <circle cx="158" cy="302" r="4" fill="#1E2528"/>
 
-  <!-- 右卷轴：空卷（只有小轮毂 + 三齿） -->
-  <circle cx="336" cy="294" r="38" fill="url(#dkWell)" stroke="#E8A233" stroke-width="3"/>
-  <circle cx="336" cy="294" r="14" fill="#E8A233"/>
-  <circle cx="336" cy="294" r="5" fill="#242A28"/>
-  <path d="M 336 280 L 336 285 M 324 301 L 328 298 M 348 301 L 344 298"
-        stroke="#242A28" stroke-width="3" stroke-linecap="round"/>
+  <!-- 右卷轴：空卷（小轮毂 + 三齿） -->
+  <circle cx="354" cy="302" r="42" fill="url(#dkWell)" stroke="#C9A24B" stroke-width="4"/>
+  <circle cx="354" cy="302" r="16" fill="#C9A24B"/>
+  <circle cx="354" cy="302" r="5" fill="#1E2528"/>
+  <path d="M 354 286 L 354 291 M 340 310 L 344 307 M 368 310 L 364 307"
+        stroke="#1E2528" stroke-width="3" stroke-linecap="round"/>
 
   <!-- 底部定位孔与中央卡口 -->
-  <rect x="140" y="348" width="26" height="12" rx="4" fill="#242A28" opacity="0.78"/>
-  <rect x="346" y="348" width="26" height="12" rx="4" fill="#242A28" opacity="0.78"/>
-  <path d="M 232 352 L 280 352 L 264 366 L 248 366 Z" fill="#242A28" opacity="0.78"/>
+  <rect x="122" y="368" width="28" height="14" rx="4" fill="#1E2528" opacity="0.8"/>
+  <rect x="362" y="368" width="28" height="14" rx="4" fill="#1E2528" opacity="0.8"/>
+  <path d="M 228 370 L 284 370 L 268 386 L 244 386 Z" fill="#1E2528" opacity="0.8"/>
 
   <!-- 四角螺钉 -->
-  <circle cx="92" cy="166" r="4" fill="#9A6B1F" opacity="0.7"/>
-  <circle cx="420" cy="166" r="4" fill="#9A6B1F" opacity="0.7"/>
-  <circle cx="92" cy="354" r="4" fill="#9A6B1F" opacity="0.7"/>
-  <circle cx="420" cy="354" r="4" fill="#9A6B1F" opacity="0.7"/>
+  <circle cx="76" cy="142" r="5" fill="#1E2528" opacity="0.55"/>
+  <circle cx="436" cy="142" r="5" fill="#1E2528" opacity="0.55"/>
+  <circle cx="76" cy="370" r="5" fill="#1E2528" opacity="0.55"/>
+  <circle cx="436" cy="370" r="5" fill="#1E2528" opacity="0.55"/>
 </svg>
