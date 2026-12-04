@@ -1922,6 +1922,10 @@ details[open] #dir-advanced-arrow {
   margin-bottom: 12px;
 }
 .unified-box { max-width: 100%; }
+/* MD3 触控区：统一入口是主操作，按钮放大到 40px（全站通用 32px 不改，
+   避免大范围回归），直角风格沿用 token */
+.unified-box .search-btn { width: 40px; height: 40px; border-radius: var(--radius-sm); }
+.unified-box .search-clear { width: 28px; height: 28px; }
 .unified-hint {
   margin-top: 8px;
   font-size: 12px;
