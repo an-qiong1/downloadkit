@@ -90,7 +90,7 @@ function renderState(state) {
     $("workProgress").style.display = "none";
     // 预览即自动入列，提示文案确认（正常情况下这条已在清单里）
     const inQueue = queueItems.some((q) => q.awemeId === preview.awemeId);
-    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "停留3秒自动加入";
+    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "停留2秒自动加入";
   } else {
     secP.style.display = "none";
   }
@@ -130,7 +130,7 @@ async function loadQueueAndRender() {
   const pv = lastState && lastState.preview;
   if (pv && pv.awemeId) {
     const inQueue = queueItems.some((q) => q.awemeId === pv.awemeId);
-    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "停留3秒自动加入";
+    $("autoQueueHint").textContent = inQueue ? "✓ 已自动加入清单" : "停留2秒自动加入";
   }
 }
 

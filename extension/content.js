@@ -317,7 +317,7 @@
     // 悬停停留判定：记录候选卡片的「屏幕矩形 + 鼠标物理坐标」，只靠坐标判断停留。
     // 不用 mouseout/elementFromPoint —— 抖音卡片浮层/动画会让 DOM 命中抖动，
     // 误判「划走」反复取消计时，导致停着也加不上（用户实测偶发漏加）。
-    let hoverCandidate = null;          // { work, since, rect }
+    let hoverCandidate = null;          // { work, since, rect, el }
     let mousePos = { x: -1, y: -1 };
 
     document.addEventListener("mousemove", (e) => {
@@ -340,8 +340,18 @@
       }
       return null;
     }
-    const inRect = (p, r) => r && p.x >= r.x - 4 && p.x <= r.x + r.w + 4 &&
-                             p.y >= r.y - 4 && p.y <= r.y + r.h + 4;
+    const inRect = (p, r, pad) => r && p.x >= r.x - pad && p.x <= r.x + r.w + pad &&
+                                  p.y >= r.y - pad && p.y <= r.y + r.h + pad;
+    // 判定前从锚点元素实时重取矩形：抖音卡片浮层/滚动会移动卡片，
+    // 缓存的旧矩形和鼠标坐标对不上会让停留判定反复清空重来（实测微动/滚动偶发加不上）。
+    // 元素失效（SPA 切页/虚拟列表回收）时仍退回缓存矩形。
+    function freshRectOf(cand) {
+      if (cand.el && cand.el.isConnected) {
+        const r = cardRectOf(cand.el);
+        if (r) return r;
+      }
+      return cand.rect;
+    }
 
     document.addEventListener(
       "mouseover",
@@ -360,28 +370,32 @@
         lastBroadcast = { awemeId: work.awemeId, ts: now };
         if (work.awemeId !== (lastPreview && lastPreview.awemeId)) {
           lastPreview = { ...work, ts: now };
-          hoverCandidate = { work: { ...work, ts: now }, since: now, rect };
+          hoverCandidate = { work: { ...work, ts: now }, since: now, rect, el };
           broadcastState("preview"); // 只更新「最近预览」显示，不入列
         } else if (hoverCandidate && hoverCandidate.work.awemeId === work.awemeId) {
-          // 同一卡片内微动，刷新矩形（应对浮层展开导致尺寸变化），但不动计时起点
+          // 同一卡片内微动，刷新锚点元素（矩形在计时判定时实时重取），不动计时起点
+          hoverCandidate.el = el;
           hoverCandidate.rect = rect;
         }
       },
       { passive: true }
     );
 
-    // 停留检查：每 500ms 看一次——鼠标物理坐标仍在候选矩形内且够 3 秒 → 确认入列。
+    // 停留检查：每 250ms 看一次——鼠标物理坐标仍在候选卡片内且够 2 秒 → 确认入列。
+    // 矩形实时重取（freshRectOf）+ 8px 容差，抗浮层/滚动漂移；轮询加密降耗时抖动。
+    const DWELL_MS = 2000;
+    const RECT_PAD = 8;
     setInterval(() => {
       if (!hoverCandidate) return;
-      if (Date.now() - hoverCandidate.since < 3000) return;
-      if (inRect(mousePos, hoverCandidate.rect)) {
+      if (Date.now() - hoverCandidate.since < DWELL_MS) return;
+      if (inRect(mousePos, freshRectOf(hoverCandidate), RECT_PAD)) {
         lastPreview = { ...hoverCandidate.work, ts: Date.now() };
         broadcastState("hoverdwell"); // background 收到直接入列
         hoverCandidate = null;
       } else {
         hoverCandidate = null; // 鼠标已离开卡片区域
       }
-    }, 500);
+    }, 250);
 
     // 作品页/弹层：停留即视为预览（syncAutoPreview 统一处理，含 SPA 切页）
     syncAutoPreview();
