@@ -2353,9 +2353,11 @@ async def _browser_download_pending(
     logger.info(f"[Download:browser] 开始下载 {content.item_id}")
 
     def _on_progress(done: int, total: int):
-        if total <= 0:
-            return
-        ratio = min(done / total, 1.0)
+        # 抖音流常不给 Content-Range，total 会是 0。以前这里直接 return，
+        # 前端拿不到任何进度 → 一直显示 0% / 速度 --。现在即使总长未知，
+        # 也把「已下载字节」报上去：progress 保持 0（交给前端显示体积），
+        # 但 downloaded_size 有了，前端就能显示「已下 XX MB」+ 速度。
+        ratio = min(done / total, 1.0) if total > 0 else 0.0
         if progress_callback:
             progress_callback(ratio)
         if task_id:

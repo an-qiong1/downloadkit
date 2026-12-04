@@ -64,7 +64,10 @@
         '<div class="queue-item-error" style="display:none"></div>' +
       '</div>' +
       '<div class="queue-item-actions"></div>';
-    lucide.createIcons({ nodes: [el] });
+    // lucide 的 createIcons() 只认 {icons} 配置，没有 nodes 参数；
+    // 传 {nodes} 会被忽略，动态插入的 <i data-lucide> 永远不转 svg
+    // （表现就是操作按钮变成两个空心圆）。全局调用一次，幂等。
+    lucide.createIcons();
 
     return {
       el: el,
@@ -112,7 +115,7 @@
               '<i data-lucide="' + m[0] + '"></i></button>';
     });
     row.actions.innerHTML = html;
-    lucide.createIcons({ nodes: [row.actions] });
+    lucide.createIcons();
 
     if (row.actionHandler) row.actions.removeEventListener('click', row.actionHandler);
     if (!want.length) return;
@@ -147,7 +150,9 @@
   function updateQueueRow(row, task) {
     var progress = Math.round((task.progress || 0) * 100);
     var isDone = task.status === 'completed';
-    var unknownSize = !isDone && task.progress === 0 && task.downloaded_size > 0;
+    // 总大小未知 / 还没收到第一次进度回调时，别显示假的 0%：
+    // 有已下字节就显示体积，完全没有就显示「准备中」，进度条走流动动画。
+    var unknownSize = !isDone && (task.progress === 0 || !task.file_size);
 
     if (row.sig.status !== task.status) {
       row.sig.status = task.status;
@@ -158,11 +163,35 @@
         downloading: 'download', pending: 'clock', completed: 'check',
         failed: 'alert-circle', paused: 'pause', cancelled: 'x',
       }[task.status] || 'clock';
-      row.iconI.setAttribute('data-lucide', iconName);
-      lucide.createIcons({ nodes: [row.icon] });
+      // createIcons 会把 <i> 替换成 <svg>，旧引用会脱离 DOM，
+      // 所以每次换图标都重建 innerHTML 再重新渲染，别改旧节点属性。
+      row.icon.innerHTML = '<i data-lucide="' + iconName + '"></i>';
+      lucide.createIcons();
     }
 
-    var title = task.title || '未知任务';
+    // 标题：视频任务 title 常是「douyin - https://...」占位，真实文件名
+    // 在 filename（完成时才写入）。下载中就先用 url 的文件名部分兜底，
+    // 完成后优先显示 filename 去掉扩展名 —— 不再只显示链接。
+    var title = '';
+    if (task.filename) {
+      title = task.filename.replace(/\.[^.]+$/, '');
+    } else {
+      // 没 filename：从 url 取末段；没 url 字段就从 title 里抠 http 链接
+      var link = task.url || '';
+      if (!link && task.title) {
+        var m = task.title.match(/https?:\/\/[^\s]+/);
+        link = m ? m[0] : '';
+      }
+      if (link) {
+        try {
+          var u = new URL(link.trim().replace(/[，。！？、；："'）】》]+$/, ''));
+          var seg = u.pathname.split('/').filter(Boolean).pop() || u.hostname;
+          title = decodeURIComponent(seg).slice(0, 60);
+        } catch (_) { title = task.title || '下载任务'; }
+      } else {
+        title = task.title || '下载任务';
+      }
+    }
     if (row.sig.title !== title) {
       row.sig.title = title;
       row.title.textContent = title;
@@ -170,7 +199,9 @@
     }
 
     var metaText = (task.platform || '') + ' · ' +
-                   (unknownSize ? fmtSize(task.downloaded_size) : progress + '%');
+      (unknownSize
+        ? (task.downloaded_size > 0 ? '已下 ' + fmtSize(task.downloaded_size) : '准备中…')
+        : progress + '%');
     if (row.sig.meta !== metaText) {
       row.sig.meta = metaText;
       row.meta.textContent = metaText;
@@ -325,6 +356,10 @@
         _queueOrderKey = orderKey;
         listEl.textContent = '';
         listEl.appendChild(frag);
+        // 关键：createIcons 只扫 document 里已挂载的节点。行是在 frag
+        // （未挂载）里创建的，之前的调用扫不到 → 按钮只剩空心圆。
+        // 挂载后再统一渲染一次，所有 <i data-lucide> 才变成 svg。
+        lucide.createIcons();
       }
     }).catch(function(err) {
       console.error('获取队列状态失败:', err);
