@@ -353,8 +353,12 @@ async def api_download(req: DownloadRequest):
     _downloads[task_id] = {
         "status": "downloading",
         "filename": sanitize_filename(f"{song.title} - {song.artist}.mp3"),
+        "title": f"{song.title} - {song.artist}",
         "url": req.song_id,
-        "platform": req.platform
+        "platform": req.platform,
+        "progress": 0.0,
+        "downloaded_size": 0,
+        "file_size": 0,
     }
 
     # 定义下载函数，接收 DownloadTask 参数
@@ -368,22 +372,38 @@ async def api_download(req: DownloadRequest):
                 task.progress = 1.0
                 task.filename = result.name
                 
-                # 同步到 _downloads 字典
-                _downloads[task_id] = {"status": "done", "filename": result.name}
+                # 同步到 _downloads：用 update 保留初始 url/platform/title，
+                # 否则失败任务重试分支读不到 url（server.py retry 分支）
+                _downloads[task_id].update({
+                    "status": "done", "filename": result.name,
+                    "progress": 1.0,
+                    "downloaded_size": task.downloaded_size or task.file_size,
+                    "file_size": task.file_size,
+                })
             else:
                 task.status = TaskStatus.FAILED
                 task.error = "Download failed"
-                _downloads[task_id] = {"status": "failed", "error": "Download failed"}
+                _downloads[task_id].update({
+                    "status": "failed", "error": "Download failed",
+                    "progress": task.progress,
+                })
         except CancelException:
-            _downloads[task_id] = {"status": "cancelled"}
+            _downloads[task_id].update({
+                "status": "cancelled", "progress": task.progress,
+            })
             raise
         except PauseException:
-            _downloads[task_id] = {"status": "paused"}
+            _downloads[task_id].update({
+                "status": "paused", "progress": task.progress,
+            })
             raise
         except Exception as e:
             task.status = TaskStatus.FAILED
             task.error = str(e)
-            _downloads[task_id] = {"status": "failed", "error": str(e)}
+            _downloads[task_id].update({
+                "status": "failed", "error": str(e),
+                "progress": task.progress,
+            })
             raise
 
     # 通过队列管理任务
@@ -1380,7 +1400,12 @@ async def api_video_download(req: VideoDownloadRequest):
         raise HTTPException(400, "不支持的平台链接")
     
     task_id = f"video_{platform}_{int(time.time())}_{id(req)}"
-    _downloads[task_id] = {"status": "downloading", "filename": "", "files": []}
+    _downloads[task_id] = {
+        "status": "downloading", "filename": "", "files": [],
+        "title": f"{platform} - {url[:50]}...",
+        "url": url, "platform": platform,
+        "progress": 0.0, "downloaded_size": 0, "file_size": 0,
+    }
     
     # 定义下载函数，接收 DownloadTask 参数
     async def _download_func(task: DownloadTask):
@@ -1447,12 +1472,16 @@ async def api_video_download(req: VideoDownloadRequest):
             task.progress = 1.0
             task.filename = filenames[0] if filenames else ""
             
-            # 同步到 _downloads 字典
-            _downloads[task_id] = {
+            # 同步到 _downloads：用 update 保留初始 url/platform/title，
+            # 否则失败任务重试分支读不到 url、队列页把 platform 猜成 douyin
+            _downloads[task_id].update({
                 "status": "done",
                 "filename": filenames[0] if filenames else "",
-                "files": filenames
-            }
+                "files": filenames,
+                "progress": 1.0,
+                "downloaded_size": task.downloaded_size or task.file_size,
+                "file_size": task.file_size,
+            })
             
             # 记录下载历史
             try:
@@ -1499,14 +1528,25 @@ async def api_video_download(req: VideoDownloadRequest):
             # （generic 抛 AbortDownload），类型不统一。
             if download_queue.is_cancelled(task_id):
                 task.status = TaskStatus.CANCELLED
-                _downloads[task_id] = {"status": "cancelled", "error": str(e)}
+                _downloads[task_id].update({
+                    "status": "cancelled", "error": str(e),
+                    "progress": task.progress,
+                })
             elif download_queue.is_paused(task_id):
                 task.status = TaskStatus.PAUSED
-                _downloads[task_id] = {"status": "paused", "error": str(e)}
+                _downloads[task_id].update({
+                    "status": "paused", "error": str(e),
+                    "progress": task.progress,
+                })
             else:
                 task.status = TaskStatus.FAILED
                 task.error = str(e)
-                _downloads[task_id] = {"status": "failed", "error": str(e)}
+                _downloads[task_id].update({
+                    "status": "failed", "error": str(e),
+                    "progress": task.progress,
+                    "downloaded_size": task.downloaded_size,
+                    "file_size": task.file_size,
+                })
             raise
     
     # 通过队列管理任务
@@ -2158,16 +2198,34 @@ async def api_queue_status():
             }
             status = status_map.get(info.get("status", ""), "pending")
             
+            # M1：孤儿任务（实体已被 cleanup 清掉）的进度/体积/platform/title
+            # 优先取 _downloads 里存的真实值 —— 终态写回时已保留这些字段。
+            # 旧值一律 0 + 猜 platform 的实现会让队列页显示 0%、速度 --，
+            # 还把 bilibili/youtube 的任务全猜成 music/douyin。
+            # 同时优先用 active_tasks 里的真实值（任务若仍在队列但不在
+            # queue_status.tasks，比如状态刚翻转）。
+            live = download_queue.active_tasks.get(task_id)
             task_info = {
                 "task_id": task_id,
-                "title": info.get("filename", "").replace(".mp3", "").replace(".mp4", ""),
-                "platform": "douyin" if "video_douyin" in task_id else "music",
+                "title": info.get("title") or (
+                    info.get("filename", "").replace(".mp3", "").replace(".mp4", "")
+                ),
+                "platform": info.get("platform") or (
+                    live.platform if live else
+                    ("douyin" if "video_douyin" in task_id else "music")
+                ),
                 "status": status,
-                "progress": 1.0 if status == "completed" else 0.0,
+                "progress": (
+                    info.get("progress") if info.get("progress") is not None
+                    else (live.progress if live else (1.0 if status == "completed" else 0.0))
+                ),
                 "filename": info.get("filename", ""),
-                "file_size": 0,
-                "downloaded_size": 0,
-                "error": info.get("error", "")
+                "file_size": info.get("file_size") or (live.file_size if live else 0),
+                "downloaded_size": info.get("downloaded_size") or (
+                    live.downloaded_size if live else 0
+                ),
+                "error": info.get("error", ""),
+                "url": info.get("url", ""),
             }
             queue_status["tasks"].append(task_info)
             
