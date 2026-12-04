@@ -89,16 +89,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const oldest = tabStates.keys().next().value;
       tabStates.delete(oldest);
     }
-    // 入列判定：
-    //   hoverdwell = content 主动确认鼠标停够 3 秒 → 入列（防误触，唯一悬停入口）
-    //   auto/init/modal-meta = 单作品页/弹层打开，明确要看 → 直接入列
-    //   preview/tick = 仅更新最近预览显示，不单独入列（避免划过/残留反复入列）
+    // 入列判定（v0.4.1 收窄）：**只有 hoverdwell 自动入列**。
+    //   hoverdwell = content 确认鼠标在主页卡片上停够 2 秒 → 入列（唯一自动入口）
+    //   其余 reason 一律只更新预览显示，不动清单：
+    //     auto/init/modal-meta = 打开单作品页/切全屏播放/弹层 → 用户是"看"，不是"要存"
+    //     preview/tick = 悬停中间态/定时心跳
+    //   用户诉求：播放页看过的视频不要自动塞进待下载列表；
+    //   想存的话播放页预览卡上有「加入待下载」按钮，走 queueAdd 显式加。
     if (msg.preview && msg.preview.awemeId) {
-      if (msg.reason === "hoverdwell" ||
-          ["auto", "init", "modal-meta"].includes(msg.reason)) {
+      if (msg.reason === "hoverdwell") {
         // 带上直链缓存，B 兜底（服务不可用时浏览器直下图片）才拿得到图
         const withImgs = { ...msg.preview, imageUrls: msg.imageUrls || [] };
         queueAutoAdd(withImgs).catch(() => {});
+      } else {
+        // 已入列项封面迟到时补一次（全屏页封面常晚 1~2 秒渲染，S3）
+        backfillQueueCover(msg.preview).catch(() => {});
       }
     }
     // 主动广播新状态给已打开的 popup（悬停/切页实时刷新）
@@ -442,6 +447,22 @@ async function queueAutoAdd(item) {
   return true;
 }
 
+/** 已入列作品的封面补写（S3）：播放页封面常晚 1~2 秒才渲染，
+ *  首次入列时拿到空封面就会一直空着。
+ *  **只补已有项、绝不新增**——所以播放页不会因为这条路被塞进列表。
+ *  封面没变则一次 storage 读写都不做（每次 tick 都会调，必须便宜）。
+ */
+async function backfillQueueCover(preview) {
+  if (!preview || !preview.awemeId || !preview.cover) return false;
+  const queue = await loadQueue();
+  const rec = queue[preview.awemeId];
+  if (!rec) return false;              // 不在清单里 → 什么都不做（关键）
+  if (rec.cover === preview.cover) return false; // 封面没变 → 不写
+  queue[preview.awemeId] = { ...rec, cover: preview.cover };
+  await saveQueue(queue);
+  return true;
+}
+
 /** 从清单移除一个作品 */
 async function queueRemove(awemeId) {
   const queue = await loadQueue();
@@ -599,4 +620,5 @@ globalThis.__dlk = {
   findService, ensureService, submitDownload, queryTask, cancelTask, getStateForTab,
   registerTask, listTasks, pollTasks, retryTask, downloadImagesDirect,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
+  backfillQueueCover,
 };

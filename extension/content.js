@@ -68,6 +68,12 @@
 
   /** 最近一次预览到的作品（内存 + 广播）。 */
   let lastPreview = null;
+  /** 用户最后一次"主动悬停卡片"的时刻。
+   *  syncPlayingPreview 会从播放器 DOM 读当前在播作品并覆盖预览；
+   *  但在作品页/推荐流里，用户悬停侧栏卡片时页面主视频仍可见，
+   *  它会立刻把预览抢回页面视频（表现为"悬停 A 却读到页面视频"）。
+   *  用它做「谁更新不让步」判断：悬停比播放器同步更近 → 播放器让路。 */
+  let lastHoverAt = 0;
 
   /** 尝试从元素或其所在卡片解析作品 ID。
    *  支持三种卡片形态：
@@ -382,9 +388,23 @@
    *  只在检测到可见播放器的 video_<id> 时生效；首页静态卡无可见 video，不会误触发。
    */
   function syncPlayingPreview() {
+    // 用户刚悬停过卡片 → 播放器同步让路，别把悬停预览抢回页面视频。
+    // 5 秒 = 2s 停留阈值 + 3s 观察余量；再长会让页面自己切视频时预览跟不上。
+    if (lastHoverAt && Date.now() - lastHoverAt < 5000) return;
     const playing = detectPlayingWork();
     if (!playing) return;
-    if (lastPreview && lastPreview.awemeId === playing.id) return; // 同一作品，不重复入列
+    if (lastPreview && lastPreview.awemeId === playing.id) {
+      // 同一作品：封面/标题可能晚渲染（全屏页封面常晚 1~2 秒），补一次。
+      // reason 用 "cover"——background 只认 hoverdwell 入列，
+      // 这条路绝不会把播放页作品塞进清单，只会给已在清单的项补封面。
+      const changed = {};
+      if (playing.cover && playing.cover !== lastPreview.cover) changed.cover = playing.cover;
+      if (playing.title && playing.title !== lastPreview.title) changed.title = playing.title;
+      if (!Object.keys(changed).length) return;
+      lastPreview = { ...lastPreview, ...changed, ts: Date.now() };
+      broadcastState("cover");
+      return;
+    }
     lastUrlWorkKey = "player:" + playing.id; // 防止 syncAutoPreview 用旧 URL 键抢回去
     lastPreview = {
       awemeId: playing.id,
@@ -488,6 +508,7 @@
         if (work.awemeId !== (lastPreview && lastPreview.awemeId)) {
           lastPreview = { ...work, ts: now };
           hoverCandidate = { work: { ...work, ts: now }, since: now, rect, el };
+          lastHoverAt = now;
           broadcastState("preview"); // 只更新「最近预览」显示，不入列
         } else if (hoverCandidate && hoverCandidate.work.awemeId === work.awemeId) {
           // 同一卡片内微动，刷新锚点元素（矩形在计时判定时实时重取），不动计时起点
@@ -507,6 +528,7 @@
       if (Date.now() - hoverCandidate.since < DWELL_MS) return;
       if (inRect(mousePos, freshRectOf(hoverCandidate), RECT_PAD)) {
         lastPreview = { ...hoverCandidate.work, ts: Date.now() };
+        lastHoverAt = Date.now();
         broadcastState("hoverdwell"); // background 收到直接入列
         hoverCandidate = null;
       } else {

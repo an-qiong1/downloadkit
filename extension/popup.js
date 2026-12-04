@@ -665,8 +665,9 @@ chrome.runtime.onMessage.addListener((msg) => {
     const tab = msg.state || null;
     if (tab && tab.page) renderState(tab);
     // 唯一自动入列入口：主页悬停停够 2 秒（hoverdwell）→ 立刻刷列表。
-    // 打开作品页/切全屏播放不再自动入列（M6 起生效），所以这里不再按 preview 变化刷。
-    if (tab && tab.reason === "hoverdwell") {
+    // 打开作品页/切全屏播放不再自动入列，所以这里不按 preview 变化刷。
+    // cover = 播放页封面迟到补写，若该项已在清单里则刷新缩略图。
+    if (tab && (tab.reason === "hoverdwell" || tab.reason === "cover")) {
       loadQueueAndRender();
     }
   }
