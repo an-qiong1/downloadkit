@@ -437,7 +437,13 @@
   function syncAutoPreview() {
     // 实时播放器预览优先：URL 往往滞后（切作品后 modal_id/video id 才更新），
     // 若放任 URL 分支覆盖，会把刚切到的新视频抢回「上一条」。
-    if (lastPreview && lastPreview.fromPage === "player") return;
+    // 但离开播放页后（detectPlayingWork 检测不到视频）必须解锁，让 URL 接管，
+    // 否则预览永久卡在上一个 player 作品 —— SPA 无刷新切页时尤其会发生。
+    if (lastPreview && lastPreview.fromPage === "player") {
+      if (detectPlayingWork()) return;
+      // 已不在播放器：放弃 player 标记，交给下面的 URL 分支
+      lastPreview = null;
+    }
     const key = currentUrlWorkKey();
     if (key === lastUrlWorkKey) return;
     lastUrlWorkKey = key;
@@ -518,7 +524,10 @@
    *  而弹层 kind/标题可能在同 URL 下晚渲染，需要本函数补一次）。
    */
   function refreshModalMeta() {
-    if (lastPreview && lastPreview.fromPage === "player") return;
+    if (lastPreview && lastPreview.fromPage === "player") {
+      if (detectPlayingWork()) return;
+      lastPreview = null; // 离开播放器，解锁让 URL/弹层分支接管
+    }
     const m = parseModalWork();
     if (!m || !lastPreview || lastPreview.awemeId !== m.id) return;
     const kind = detectModalKind();

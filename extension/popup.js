@@ -654,18 +654,29 @@ $("btnQueueAll").addEventListener("click", async () => {
     const resp = await chrome.runtime.sendMessage({ type: "queueDownloadAll" });
     if (!resp || !resp.ok) throw new Error((resp && resp.error) || "提交失败");
     const list = resp.submitted || [];
-    const okN = list.filter((x) => x.taskId).length;
-    const errN = list.filter((x) => x.error).length;
+    let okN = 0, errN = 0, directImgs = 0;
+    for (const x of list) {
+      if (x.error) { errN++; continue; }
+      if (x.direct) {
+        // 浏览器直下：失败数按 failed 计，成功张数累计
+        if (x.failed) errN++; else { okN++; directImgs += (x.count || 0); }
+      } else {
+        okN++;
+      }
+    }
     await refreshTasksAndQueue();
+    const detail = directImgs ? `（含直下 ${directImgs} 张图片）` : "";
     showResult(
       $("queueResult"),
-      `已提交 ${okN} 个下载任务${errN ? `，${errN} 个失败` : ""}`,
+      `已提交 ${okN} 个下载任务${detail}${errN ? `，${errN} 个失败` : ""}`,
       errN ? "err" : "ok"
     );
   } catch (e) {
     showResult($("queueResult"), `全部下载失败：${e.message}`, "err");
   } finally {
-    btn.disabled = false;
+    // 不要用 btn.disabled=false：批量提交期间服务/清单可能已变，
+    // 统一交给门禁按当前状态重新计算（与其它下载入口一致）。
+    applyServiceGate();
   }
 });
 

@@ -160,16 +160,6 @@ async function getStateForTab(senderTabId) {
  * @returns {Promise<{taskId:string, kind:string, status:string}>}
  */
 async function submitDownload(input, opts = {}) {
-  const svc = (await findService()) || (await ensureService() && await findService());
-  if (!svc) {
-    // B 兜底：服务彻底不可用（host 未装/拉起失败）时，图文作品若有直链，
-    // 直接在浏览器里下载（chrome.downloads）；视频没有直链必须靠服务。
-    if (opts.imageUrls && opts.imageUrls.length) {
-      return downloadImagesDirect(opts.imageUrls, opts);
-    }
-    throw new Error("DownloadKit 服务未启动，请先打开 DownloadKit");
-  }
-
   const body = {
     input,
     kind: "auto",
@@ -182,11 +172,20 @@ async function submitDownload(input, opts = {}) {
     body.options.merge_motion_photo = opts.merge_motion_photo;
   }
 
-  const resp = await fetch(`${svc.url}/api/agent/download`, {
+  const got = await fetchServiceApi("/api/agent/download", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (!got) {
+    // B 兜底：服务彻底不可用（host 未装/拉起失败）时，图文作品若有直链，
+    // 直接在浏览器里下载（chrome.downloads）；视频没有直链必须靠服务。
+    if (opts.imageUrls && opts.imageUrls.length) {
+      return downloadImagesDirect(opts.imageUrls, opts);
+    }
+    throw new Error("DownloadKit 服务未启动，请先打开 DownloadKit");
+  }
+  const resp = got.resp;
   if (!resp.ok) {
     const text = await resp.text();
     throw new Error(`任务提交失败 HTTP ${resp.status}: ${text.slice(0, 200)}`);
@@ -198,21 +197,34 @@ async function submitDownload(input, opts = {}) {
 
 /** 查询任务状态。 */
 async function queryTask(taskId) {
-  const svc = (await findService()) || (await ensureService() && await findService());
-  if (!svc) throw new Error("DownloadKit 服务未启动");
-  const resp = await fetch(`${svc.url}/api/agent/tasks/${taskId}`);
+  const got = await fetchServiceApi(`/api/agent/tasks/${taskId}`);
+  if (!got) throw new Error("DownloadKit 服务未启动");
+  const resp = got.resp;
   if (!resp.ok) throw new Error(`查询失败 HTTP ${resp.status}`);
   return resp.json();
 }
 
+/** 带缓存失效的 fetch：缓存地址若已失效，清缓存重扫/拉起后再试一次。
+ *  避免"服务中途关掉后 30 秒内仍打旧地址、B 兜底被绕过"。 */
+async function fetchServiceApi(path, init) {
+  let svc = (await findService()) || (await ensureService() && await findService());
+  if (!svc) return null; // 调用方走 B 兜底
+  try {
+    return { resp: await fetch(`${svc.url}${path}`, init), svc };
+  } catch (_) {
+    // 缓存地址打字——清缓存重扫（可能换了端口），必要时拉起，再试一次
+    clearServiceCache();
+    svc = (await findService()) || (await ensureService() && await findService());
+    if (!svc) return null;
+    return { resp: await fetch(`${svc.url}${path}`, init), svc };
+  }
+}
+
 /** 取消任务。 */
 async function cancelTask(taskId) {
-  const svc = (await findService()) || (await ensureService() && await findService());
-  if (!svc) throw new Error("DownloadKit 服务未启动");
-  const resp = await fetch(`${svc.url}/api/agent/tasks/${taskId}/cancel`, {
-    method: "POST",
-  });
-  return resp.ok;
+  const got = await fetchServiceApi(`/api/agent/tasks/${taskId}/cancel`, { method: "POST" });
+  if (!got) throw new Error("DownloadKit 服务未启动");
+  return got.resp.ok;
 }
 
 // ── popup 消息入口 ────────────────────────────────────────────────
