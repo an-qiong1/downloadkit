@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "C1_previewHasCover",
+      "ok": true,
+      "awemeId": "7712737964660477224",
+      "coverHead": "https://p3-pc-sign.douyinpic.com/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq"
+    },
+    {
+      "step": "C2_coverLoadsAndNotAvatar",
+      "ok": true,
+      "natural": [
+        440,
+        330
+      ],
+      "w": 440,
+      "h": 330
+    },
+    {
+      "step": "C3_popupThumbPresent",
+      "ok": true,
+      "exists": true,
+      "hidden": false,
+      "src": "https://p3-pc-sign.douyinpic.com/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg?biz_tag=pcweb_cover&from=327834062&lk3s=138a59ce&s=PackSourceEnum_WEBPC_RELATED_AWEME&sc=cover&se=false&x-expires=2111727600&x-signature=T8CFKMkslV1LsbLBwfxC9Z97RUo%3D",
+      "naturalW": 440,
+      "naturalH": 330,
+      "previewShown": true,
+      "title": "奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙"
+    },
+    {
+      "step": "C4_popupThumbDecoded",
+      "ok": true,
+      "natural": [
+        440,
+        330
+      ]
+    },
+    {
+      "step": "C5_previewSectionShown",
+      "ok": true,
+      "exists": true,
+      "hidden": false,
+      "src": "https://p3-pc-sign.douyinpic.com/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg?biz_tag=pcweb_cover&from=327834062&lk3s=138a59ce&s=PackSourceEnum_WEBPC_RELATED_AWEME&sc=cover&se=false&x-expires=2111727600&x-signature=T8CFKMkslV1LsbLBwfxC9Z97RUo%3D",
+      "naturalW": 440,
+      "naturalH": 330,
+      "previewShown": true,
+      "title": "奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音精选app抽象俱乐部 #抖音精选app次元季 #轻漫计划 #奶龙"
+    },
+    {
+      "step": "C6_previewTitleIsReal",
+      "ok": true,
+      "previewTitleFromContent": "奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音",
+      "shownInPopup": "奶龙落子无悔想赢也不怕输 @暴暴龙Bombloong 一局棋的胜负只是当下，跳出棋盘，我们的地盘可不止这一方格子！#抖音"
+    }
+  ]
+}

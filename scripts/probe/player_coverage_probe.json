@@ -13,18 +13,18 @@
       "target": {
         "x": 355.6000061035156,
         "y": 249.52500915527344,
-        "id": "7705806268132298018"
+        "id": "7711756792593780003"
       }
     },
     {
       "step": "P2_modal_recognized",
       "ok": true,
-      "expectId": "7705806268132298018",
-      "previewId": "7705806268132298018",
+      "expectId": "7711756792593780003",
+      "previewId": "7711756792593780003",
       "fromPage": "work",
       "queue": [],
       "diag": {
-        "url": "https://www.douyin.com/video/7705806268132298018",
+        "url": "https://www.douyin.com/video/7711756792593780003",
         "search": "",
         "visibleVideos": 1,
         "modalPresent": false
@@ -36,7 +36,7 @@
       "ok": true,
       "detail": {
         "ok": true,
-        "newClass": "wgoQOERl dfr1ZVT2 video_7712737964660477224 video-detail-container newVideoPlayer isDanmuPlayer detailNotFullScreen"
+        "newClass": "wgoQOERl dfr1ZVT2 video_7712737964660477224 video-detail-container newVideoPlayer isDanmuPlayer detailNotFullScreen aAW0"
       }
     },
     {

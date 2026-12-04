@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "samples": [
+    {
+      "i": 0,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    },
+    {
+      "i": 1,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    },
+    {
+      "i": 2,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    },
+    {
+      "i": 3,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    },
+    {
+      "i": 4,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    },
+    {
+      "i": 5,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    },
+    {
+      "i": 6,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    },
+    {
+      "i": 7,
+      "path": "/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg",
+      "fullLen": 290
+    }
+  ],
+  "uniqueFull": 1,
+  "uniquePath": 1,
+  "sameImage": true,
+  "conclusion": "路径唯一 → 同一张图，url 参数若每次变只需按路径比较即可避免重载"
+}

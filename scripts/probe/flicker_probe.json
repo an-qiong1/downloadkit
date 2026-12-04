@@ -1,0 +1,67 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "F1_listNotRebuilt",
+      "ok": true,
+      "sameLen": true,
+      "sameRef": true,
+      "len": 2,
+      "nameSame": true,
+      "nameNodeSame": true,
+      "dispSame": true
+    },
+    {
+      "step": "F2_creatorNameNotReassigned",
+      "ok": true,
+      "sameLen": true,
+      "sameRef": true,
+      "len": 2,
+      "nameSame": true,
+      "nameNodeSame": true,
+      "dispSame": true
+    },
+    {
+      "step": "F3_displayNotTouched",
+      "ok": true,
+      "sameLen": true,
+      "sameRef": true,
+      "len": 2,
+      "nameSame": true,
+      "nameNodeSame": true,
+      "dispSame": true
+    },
+    {
+      "step": "F5_noRebuildOnTick",
+      "ok": true,
+      "rebuilds": 0
+    },
+    {
+      "step": "F4_rebuildOnRealChange",
+      "ok": true,
+      "grew": true,
+      "len": 3
+    },
+    {
+      "step": "F7_previewThumbStable",
+      "ok": true,
+      "shown1": true,
+      "first": "https://p3.douyinpic.com/a/cover.jpeg?sig=AAA",
+      "second": "https://p3.douyinpic.com/a/cover.jpeg?sig=AAA",
+      "third": "https://p3.douyinpic.com/b/other.jpeg",
+      "sameAfterSigChange": true,
+      "updatedOnRealChange": true
+    },
+    {
+      "step": "F8_thumbHiddenWhenNoCover",
+      "ok": true,
+      "hidden": true
+    },
+    {
+      "step": "F6_creatorSwitchResets",
+      "ok": true,
+      "name": "另一个作者",
+      "uid": "SEC_OTHER"
+    }
+  ]
+}

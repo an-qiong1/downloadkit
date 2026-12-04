@@ -1,0 +1,23 @@
+{
+  "plugin_cover": "https://p3-pc-sign.douyinpic.com/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg?biz_tag=pcweb_cover&from=327834062&lk3s=138a59ce&s=PackSourceEnum_WEBPC_RELATED_AWEME&sc=cover&se=false&x-expires=2111727600&x-signature=T8CFKMkslV1LsbLBwfxC9Z97RUo%3D",
+  "og_cover": "https://p3-pc-sign.douyinpic.com/image-cut-tos-priv/3e376113eb81cfc04dfd475dbdca5563~tplv-dy-resize-origshort-autoq-75:330.jpeg?bi",
+  "checks": [
+    {
+      "ok": true,
+      "w": 440,
+      "h": 330,
+      "ms": 98,
+      "name": "plugin_cover",
+      "url": "https://p3-pc-sign.douyinpic.com/image-cut-tos/1bf67b4e8fef71724baca674364a9617~tplv-dy-resize-origshort-autoq-75:330.jpeg?biz_tag=pcweb_cover&from=32"
+    },
+    {
+      "ok": false,
+      "w": 0,
+      "h": 0,
+      "ms": 301,
+      "name": "og_cover",
+      "url": "https://p3-pc-sign.douyinpic.com/image-cut-tos-priv/3e376113eb81cfc04dfd475dbdca5563~tplv-dy-resize-origshort-autoq-75:330.jpeg?bi"
+    }
+  ],
+  "ok": true
+}
