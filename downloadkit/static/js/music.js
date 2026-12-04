@@ -134,7 +134,7 @@
       }
       renderResults();
     }).catch(function(err) {
-      st.innerHTML = '搜索失败：' + err.message;
+      st.innerHTML = '搜索失败：' + escHtml(err.message);
       st.className = 'status-msg error';
     }).finally(function() { 
       btn.disabled = false; 
@@ -160,7 +160,7 @@
       st.style.display = 'none';
       showPlaylistPreview(data);
     }).catch(function(err) {
-      st.innerHTML = '解析失败：' + err.message;
+      st.innerHTML = '解析失败：' + escHtml(err.message);
       st.className = 'status-msg error';
     }).finally(function() { 
       btn.disabled = false; 
@@ -195,7 +195,7 @@
       renderResults();
       toast('解析成功，点击下载按钮下载', 'success');
     }).catch(function(err) {
-      st.innerHTML = '解析失败：' + err.message;
+      st.innerHTML = '解析失败：' + escHtml(err.message);
       st.className = 'status-msg error';
     }).finally(function() { 
       btn.disabled = false; 

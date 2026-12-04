@@ -172,7 +172,7 @@
       st.style.display = 'none';
       showInlineBatchResults(data.results || [], tgt.preview);
     }).catch(function(err) {
-      st.innerHTML = '解析失败：' + err.message;
+      st.innerHTML = '解析失败：' + escHtml(err.message);
       st.className = 'status-msg error';
     }).finally(function() {
       btn.disabled = false;
@@ -1078,7 +1078,7 @@
         if ((r.streams || []).length > 1) {
           html += '<select class="probe-stream-sel" data-idx="' + idx + '" title="选择下载哪条流">';
           r.streams.forEach(function(su) {
-            html += '<option value="' + escHtml(su) + '">' + escHtml(streamShortLabel(su)) + '</option>';
+            html += '<option value="' + escAttr(su) + '">' + escHtml(streamShortLabel(su)) + '</option>';
           });
           html += '</select>';
         }

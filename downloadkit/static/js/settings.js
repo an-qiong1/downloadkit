@@ -100,13 +100,13 @@
         } else {
           var msg = (typeof info.message === 'string') ? info.message : (info.message && (info.message.error || info.message.detail)) || '不可用';
           var tip = (typeof info.message === 'string') ? info.message : JSON.stringify(info.message || '');
-          statusEl.innerHTML = '<span style="color:var(--error)" title="' + tip.replace(/"/g, '&quot;') + '">✗ ' + msg + '</span>';
+          statusEl.innerHTML = '<span style="color:var(--error)" title="' + escAttr(tip) + '">✗ ' + escHtml(msg) + '</span>';
         }
       })
       .catch(function(err) {
         actualEl.textContent = '(检查失败)';
         var errMsg = (err && err.message) ? err.message : String(err);
-        statusEl.innerHTML = '<span style="color:var(--error)">✗ ' + errMsg + '</span>';
+        statusEl.innerHTML = '<span style="color:var(--error)">✗ ' + escHtml(errMsg) + '</span>';
       });
   }
 

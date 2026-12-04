@@ -86,9 +86,11 @@ function fmtSize(bytes) {
 }
 
 function escHtml(s) {
-  var div = document.createElement('div');
-  div.textContent = s || '';
-  return div.innerHTML;
+  // 字符映射完整转义 & < > " '，可用于文本节点与带引号的属性值。
+  // 旧实现用 div.innerHTML 只转义 & < >，漏掉引号导致属性注入（第三轮审查 P1）。
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function escAttr(s) {
