@@ -49,24 +49,34 @@ def as_exe(monkeypatch):
 
 # ---------- 可用性判定 ----------
 
-def test_source_mode_is_unavailable():
-    """源码运行时不该有可自启的程序，也绝不能去写注册表。"""
+def test_source_mode_is_available():
+    """源码运行时也能自启：指向 .venv 的 pythonw.exe 跑 run.py --headless，
+    绝不直接在 Run 键里塞一个没有意义的 exe。"""
     st = autostart.get_status(TEMP_KEY, "T")
-    assert st["available"] is False
+    assert st["available"] is True
     assert st["enabled"] is False
-    assert st["path"] is None
-    assert "exe" in st["reason"]
+    assert st["path"] is not None
+    assert st["reason"] == ""
+    # 自启命令必须是 pythonw + run.py --headless（无控制台、后台常驻）
+    cmd = autostart._command()
+    assert cmd is not None
+    assert "pythonw.exe" in cmd
+    assert "run.py" in cmd
+    assert cmd.rstrip().endswith("--headless")
 
 
-def test_source_mode_set_enabled_refuses():
-    """源码模式调 set_enabled 要返回 ok=False 并说明原因，不能抛异常。"""
+def test_source_mode_set_enabled_works():
+    """源码模式调 set_enabled 能正常写注册表，而且是 headless 自启命令。"""
     res = autostart.set_enabled(True, TEMP_KEY, "T")
-    assert res["ok"] is False
-    assert res["available"] is False
-    assert res["message"]
-    # 关键：没写成注册表
+    assert res["ok"] is True
+    assert res["available"] is True
+    assert res["enabled"] is True
+    assert "已设置" in res["message"]
+    # 确实落进了注册表，且命令是 headless 自启形态
     st = autostart.get_status(TEMP_KEY, "T")
-    assert st["enabled"] is False
+    assert st["enabled"] is True
+    assert "pythonw.exe" in autostart._command()
+    assert "run.py" in autostart._command()
 
 
 def test_command_quotes_path_with_space(as_exe):
