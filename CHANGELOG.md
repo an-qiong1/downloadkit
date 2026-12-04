@@ -7,6 +7,31 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-05 第三轮审查：前端注入 / 并发资源 / 部署凭据）
+
+第三轮换角度审查（前端注入、异步并发资源、部署凭据打包），修掉以下真问题：
+
+**前端注入**
+- `escHtml()` 旧实现漏转义引号，且有一处把结果放进带引号的 HTML 属性 → 属性注入 XSS。改为完整转义 `& < > " '`，该处属性改用 `escAttr()`。
+- 4 处 `err.message` 未转义直接进 `innerHTML`（music.js×3、resource.js×1）→ 统一 `escHtml()`。
+- settings.js 目录检查的 `msg`/`errMsg` 未转义进 `innerHTML` → 补转义。
+
+**并发 / 资源泄漏**
+- 后台任务 fire-and-forget，shutdown 不 cancel/await → 关服务时协程被强杀、留半截 .part 和孤儿子进程。加 `_track_task` 登记表，shutdown 统一 cancel + gather。
+- ffprobe 两处超时不 kill 子进程 → 僵尸进程累积。补 kill+wait。
+- yt-dlp 无整体超时、取消不清理 → 死链挂死下载槽、孤儿进程。补 900s 整体超时 + 超时/取消 kill+wait。
+- 批量下载多个作品共用 `pages[0]`，`page.evaluate` 交错导致 XHR 串任务、下错作品 → `_download_once` 改独占页 + finally 关闭。
+- 登录窗口关闭在取消传导时可能失败、profile 锁不释放 → close 用 `asyncio.shield`。
+
+**部署 / 凭据 / 打包**
+- `install_host.bat` 用 echo 拼 native host JSON，Windows 路径单反斜杠未转义 → 浏览器无法解析、插件自动拉起静默失效。改用 `make_manifest.py` 以 `json.dump` 生成合法 JSON。
+- native host 死认 8765 + 纯 TCP 探测，与 run.py 的 8765→8800 顺延冲突 → 改读 `service.json` 真实端口 + HTTP 健康探测。
+- `install_extension.py` 会把扩展私钥 `key.pem` 复制出开发目录 → 显式跳过 `key.pem`/`key_pub.b64`。
+- httpx INFO 访问日志把 msToken/a_bogus/webid 写盘 → 压到 WARNING。
+- **安全**：`scripts/probe/save_netease_credential.py` 曾硬编码真实网易云 MUSIC_U 并推到公开仓库（已泄露）。本轮把源码改为从环境变量 `DLK_MUSIC_U` 读取、不留明文。**注意：旧 token 仍在 Git 历史与 GitHub 上，需用户本人去网易云作废旧 token 并（按需）清理历史。**
+
+验证：全量 pytest 1733 passed / 7 skipped（75s）；新增 `xss_fix_probe.py`、`concurrency_fix_probe.py` 全绿；相关 .py py_compile 过、JS node --check 过。
+
 ### 修复（2026-12-05 第二轮审查：上一批修复自身引入的 bug）
 
 对上一批 5 笔提交再做一轮逐行审查，发现并修掉 8 个新引入/未闭环的问题：
