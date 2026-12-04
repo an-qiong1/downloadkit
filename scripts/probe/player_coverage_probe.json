@@ -13,25 +13,30 @@
       "target": {
         "x": 355.6000061035156,
         "y": 249.52500915527344,
-        "id": "7708957594752273683"
+        "id": "7705806268132298018"
       }
     },
     {
       "step": "P2_modal_recognized",
       "ok": true,
-      "expectId": "7708957594752273683",
-      "previewId": "7708957594752273683",
-      "fromPage": "other",
-      "queue": [
-        "7708957594752273683"
-      ]
+      "expectId": "7705806268132298018",
+      "previewId": "7705806268132298018",
+      "fromPage": "work",
+      "queue": [],
+      "diag": {
+        "url": "https://www.douyin.com/video/7705806268132298018",
+        "search": "",
+        "visibleVideos": 1,
+        "modalPresent": false
+      },
+      "note": "preview 要识别到当前作品；清单保持空（M6：播放页不自动入列）"
     },
     {
       "step": "P3_class_mutated",
       "ok": true,
       "detail": {
         "ok": true,
-        "newClass": "NhEiLku8 video_7712737964660477224 sliderVideo y65SoqsA side-card-typography-scope celP7Xjg Sqo3SkC7 relatedUiAdapter"
+        "newClass": "wgoQOERl dfr1ZVT2 video_7712737964660477224 video-detail-container newVideoPlayer isDanmuPlayer detailNotFullScreen"
       }
     },
     {
@@ -40,11 +45,8 @@
       "expectId": "7712737964660477224",
       "previewId": "7712737964660477224",
       "fromPage": "player",
-      "queue": [
-        "7712737964660477224",
-        "7708957594752273683"
-      ],
-      "note": "URL 未变，仅播放器 DOM class 的 video_<id> 变了，插件应跟上"
+      "queue": [],
+      "note": "URL 未变，仅播放器 DOM class 的 video_<id> 变了，preview 要跟上；清单仍不得出现该作品（M6）"
     }
   ]
 }

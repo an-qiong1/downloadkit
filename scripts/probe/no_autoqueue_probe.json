@@ -1,0 +1,62 @@
+{
+  "ok": true,
+  "version": "v0.4.1 M6",
+  "steps": [
+    {
+      "step": "R1_workPageNoAutoQueue",
+      "ok": true,
+      "queueCount": 0,
+      "queue": [],
+      "note": "打开作品页只等不 hover，清单必须为空"
+    },
+    {
+      "step": "R2_previewStillWorks",
+      "ok": true,
+      "previewId": "7712737964660477224",
+      "fromPage": "work",
+      "note": "不进列表，但预览卡仍要能显示"
+    },
+    {
+      "step": "R3_manualAddWorks",
+      "ok": true,
+      "addResult": {
+        "ok": true,
+        "id": "7712737964660477224"
+      },
+      "queue": [
+        "7712737964660477224"
+      ],
+      "note": "播放页显式加入待下载必须能用"
+    },
+    {
+      "step": "R4_backfillNeverAdds",
+      "ok": true,
+      "added": false,
+      "ids": [],
+      "note": "不在清单里的作品，补封面绝不能把它加进列表"
+    },
+    {
+      "step": "R5_backfillUpdatesExisting",
+      "ok": true,
+      "added": true,
+      "beforeCover": "",
+      "afterCover": "https://x/cover.jpg",
+      "count": 1
+    },
+    {
+      "step": "R6_backfillCheap",
+      "ok": true,
+      "same": false,
+      "noCover": false,
+      "note": "封面没变 / 没封面时一次 storage 写都不做"
+    },
+    {
+      "step": "R7_hoverStillAutoAdds",
+      "ok": true,
+      "hovered": "7712737964660477224",
+      "queue": [
+        "7712737964660477224"
+      ]
+    }
+  ]
+}

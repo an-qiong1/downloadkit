@@ -92,8 +92,8 @@
     {
       "step": "U8_version",
       "ok": true,
-      "footer": "DownloadKit 下载助手 v0.4.0",
-      "manifest": "0.4.0"
+      "footer": "DownloadKit 下载助手 v0.4.1",
+      "manifest": "0.4.1"
     }
   ]
 }

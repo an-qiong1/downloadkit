@@ -24,6 +24,9 @@ CARDS_JS = """(currentId) => {
     if (seen.has(id)) return;
     const r = a.getBoundingClientRect();
     if (r.width < 60 || r.height < 60 || a.offsetParent === null) return;
+    // 视口外的卡片 mouse.move 打不到，会假失败（doc: 必须按 y 过滤）
+    if (r.top < 0 || r.top > window.innerHeight - 100) return;
+    if (r.left < 0 || r.left > window.innerWidth - 20) return;
     seen.add(id);
     out.push({id, href, x: r.x + r.width/2, y: r.y + r.height/2});
   });

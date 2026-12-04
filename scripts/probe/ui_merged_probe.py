@@ -212,8 +212,10 @@ async def main():
           footer: (document.getElementById('footerText')||{}).textContent || '',
           manifest: chrome.runtime.getManifest().version,
         })""")
+        # 版本号不写死具体值：只断言 footer 与 manifest 一致，且不是旧的 0.3.0
+        ver = u8["manifest"]
         step({"step": "U8_version",
-              "ok": "0.4.0" in u8["footer"] and u8["manifest"] == "0.4.0", **u8})
+              "ok": (ver in u8["footer"]) and ver != "0.3.0", **u8})
 
         await page.close()
         await ctx.close()
