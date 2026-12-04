@@ -44,7 +44,7 @@ def test_title_prefers_filename_then_url_segment():
 
 def test_progress_no_fake_zero():
     """总大小未知/无首帧时不显示 0%，改显示体积或准备中"""
-    assert "准备中" in QUEUE, "完全没数据时没有友好文案"
+    assert "解析链接中" in QUEUE, "完全没数据时没有友好文案"
     assert "已下 '" in QUEUE and "fmtSize(task.downloaded_size)" in QUEUE
     assert "unknownSize = !isDone && (task.progress === 0 || !task.file_size)" in QUEUE
 
