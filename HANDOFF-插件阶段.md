@@ -32,6 +32,10 @@
 | 弹层(modal)识别（视频/图文） | `detectModalKind` 首 video src 性质判据：blob/真实流→video，ies-music/.mp3→note；大图仅无视频时兜底（≥2 判 note）；拿不准返 null 由定时器补判 | `verify_coverage.py` 5/5 绿 + `modal_download_probe.py` 真下载 ✅ |
 | 预览清单（悬停自动攒，购物车） | background `dlkQueue`（awemeId 去重、上限 50）+ queueAutoAdd/Add/Remove/Clear/List/DownloadAll；**悬停停 3 秒才自动入列**（矩形坐标判定、防误触；单作品页/弹层直接入列），popup 没开也攒；清单区（移除/清空/全部下载），提交后自动轮询到终态 | `queue_flow_probe.py` 全链路绿 + `dwell_probe.py` 快速划过不入列/停够才入列 + `dwell_stability_probe.py` 连续悬停 4 卡无漏加 ✅ |
 | 清单项下载状态标注 | 每项按 URL 对照任务表显示 未下载/下载中/已下过 ✓/下载失败 四态彩色徽标；「全部下载 (N)」按待下数显示，全下过则禁用 | `scripts/probe/queue_status_probe.py` 四态/按钮计数/全下禁用全绿 ✅ |
+| **①插件独立（A主）**：服务后台拉起 | native host（`native-host/bridge_host.py`→PyInstaller 打包 exe）经 Native Messaging 被扩展调用，`pythonw run.py --headless` 静默拉起后台服务；HKCU 注册 Chrome+Edge host；扩展 ID 固定 `mnggeflphfhnlfjaolkjegmnokcbgeij`；服务不可用/在跑都能正确返回 | `probe-native.py` 7/7 绿（冷启动→ensureService→8765 就绪） |
+| **①插件独立（B兜底）**：服务不可用时浏览器直下 | content 提取图文大图直链随 pageState 上报；background `submitDownload` 服务拉起失败且带 imageUrls 时走 `chrome.downloads` 直下（`direct:true`）；popup 直接收尾不走轮询 | `probe-fallback.py` 7/7 绿（隐藏 host exe 模拟不可用→直下成功） |
+| **②待下载清单缩略图** | content 提取封面（img[alt]→video poster→douyinpic/byteimg 大图兜底）生成 40px 缩略图，加载失败自动隐藏 | 真机验证 ✅ |
+| **③移除提示文字** | popup「停留3秒自动加入」「预览清单」等提示全部移除，UI 只留必要操作 | 全局 grep 无残留 ✅ |
 
 **git 提交线**（自 `0e9b535c` 起）：
 - `a62f4827` fix(extension)：首页卡片 hover 识别 + 作者名 + 按钮反馈
@@ -61,22 +65,22 @@
 - `58b12fbb` fix(extension)：悬停入列改矩形坐标判定（修复偶发加不上）+ 新图标落地
 - `8959223d` probe：悬停入列稳定性验证（连续4卡带微动全入列无漏加）
 - `da6953e3` docs：PLAN R2-12 稳定性修复章节+进度条、HANDOFF 更新
+- `e119fa20` feat(extension)：插件独立（①A native host 自动拉起后台服务）+ 清单缩略图（②）+ 移除提示文字（③）
+- `7af3f167` feat(extension)：B兜底（服务不可用时图文浏览器直下）
+- `a5537f39` probe：native host 自动拉起 E2E + B 兜底直下 E2E
 
 ---
 
 ## 三、下一步：插件抖音解析（新窗口任务建议顺序）
 
-### ★ 最高优先级：用户 2026-12-04 00:18 交接前刚提的两个悬停体验问题（还没动手，新窗口先做）
+### ★ 已结案：2026-12-04 00:18 交接的两个悬停体验问题（e119fa20 已完成）
 
-> 用户原话：「三秒有点长了，而且感觉有些不止三秒才添加上，算了这个上下文有点长了，写交接文档吧」
-> 也就是说本轮**只写了交接、没改代码**，这两个问题原封不动留给新窗口。
+> 原话：「三秒有点长了，而且感觉有些不止三秒才添加上」。两个问题均已处理，见 e119fa20：
+> - **待办 A（停留 3 秒太慢）→ 已改为 2 秒**：`content.js` `setupPreviewTracking()` 现用 `DWELL_MS=2000`（content.js 第 503 行附近）。配套文案同步：popup 提示文字全部移除（③），header 精简为「待下载」，footer 版本 v0.3.0。
+> - **待办 B（有时超过 3 秒才加）→ 根因已加固**：矩形判定从「缓存矩形」改为**每 250ms 实时重取**（`freshRectOf`）+ **8px 容差**（`RECT_PAD=8`），抗抖音卡片浮层/滚动导致的矩形漂移（旧逻辑缓存旧矩形和鼠标坐标对不上会反复清空重来，正是用户体感的「明显不止 3 秒」）。轮询从 500ms 加密到 250ms 降耗时抖动。
+> - 未做专项「入列耗时计时 probe」，如后续用户仍反馈偶发延迟，再按旧待办 B 思路写计时 probe 复测。
 
-- **[待办 A] 停留时长从 3 秒调短**：当前 `content.js` 的 `setInterval` 判定用 `Date.now() - hoverCandidate.since < 3000`（约 content.js 第 353 行附近），用户嫌 3 秒太久，建议调到 1.5~2 秒（可先 2 秒试）。改完文案同步：`popup.html` 的「停留3秒自动加入」、清单标题「预览清单（停留3秒自动加入）」、footer 版本号（当前 v0.1.3 → v0.1.4）。
-- **[待办 B] 查「有时超过 3 秒才加」**：用户实感有的作品停了不止 3 秒才入列。已知机制：判定是每 500ms 轮询一次 + 需连续停留；`parseWorkFromElement` 的 800ms 防抖（`DEBOUNCE_MS`）会延后 `hoverCandidate` 起点；抖音卡片浮层/滚动时矩形可能漂移导致 `inRect` 判定失效重来。排查方向：在 `content.js` 的 hover 判定处加临时日志（或写 probe 精确计时），量出「鼠标停住 → hoverdwell 发出」的真实耗时，定位是防抖延迟还是矩形漂移，再针对性修。相关 probe：`dwell_probe.py`（快划不入列/停够入列）、`dwell_stability_probe.py`（连续 4 卡无漏加）——**两个都是"是否入列"断言，没有测"入列耗时"，需要新写计时 probe**。
-- **代码位置**：判定全在 `content.js` 的 `setupPreviewTracking()`（矩形判定 `cardRectOf`/`inRect` + 500ms setInterval）；`background.js` 只认 `reason="hoverdwell"` 直接入列（判定已收口 content，别去 background 改计时）；popup 收到 hoverdwell 广播刷新清单。背景见 PLAN「R2-11 / R2-12」章节。
-- 改完照旧：verification probe → 三笔分提交（code / probe / docs）→ 升版本号让用户 reload 能确认。
-
-1. **识别覆盖面扩展**（当前已覆盖：首页精选 `/jingxuan` div 卡片、作者页、单作品页、**弹层 modal（视频/图文）**）
+**下一步方向**（新窗口可从这挑）：
    - 搜索页 `/search/`、关注页 `/follow`、视频页内推荐、直播页——先用 `scripts/probe/home_dom_diag.py` 同款 DOM 取证脚本摸清卡片结构，再改 `parseWorkFromElement`
    - 实况照片 `kind=live_photo` 的弹层判据未专项取证（当前按 video 处理，服务端会再校正）
 2. **实况图/视频差异化**（产品卖点）：确认服务端「实况照片合并下载直接能看」链路，插件侧展示 kind=live_photo 的合并产物
@@ -98,9 +102,11 @@
   - `POST /api/agent/tasks/{id}/cancel`；`/openapi.json` 健康探测
   - 端口 8765~8800 顺延；`~/.downloadkit/service.json` 原子写；`LocalOnlyMiddleware` 兜底
 - **BatchRunner 已支持 pause/resume/cancel**（服务端内部），但 API 只开了 cancel——做「暂停/继续」界面时要补接口（小活）
+- **native host 自动拉起（①A，新窗口必读）**：扩展固定 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（公式：sha256(SPKI DER) 字节 i//2 的 nibble，偶 i 取高 nibble、奇 i 取低 nibble，映射 `abcdefghijklmnop` 前 32 字符）。host 注册在 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge`（Edge 同理），manifest `allowed_origins` 必须含 `chrome-extension://<上ID>/`，manifest `path` 指向 `native-host\dist\bridge_host.exe`。**host 必须是真 exe**（PyInstaller onefile 打 `native-host/bridge_host.py`，`build_host.bat`），bat 在 CREATE_NO_WINDOW 下启动不了。**PyInstaller onefile 冻结后 `__file__` 在 _MEIPASS 临时目录**，找项目根要用 `sys.executable`（exe 在 `<root>/native-host/dist/` → 根 = parent×3）。bridge_host 拉起逻辑：`package.json` 不存在或 exe 模式直接 `[exe] --headless`，否则 `[pythonw] run.py --headless`（**绝不漏 `run.py`**——只传 `--headless` 会被 python 当脚本路径瞬间退出）；`createflags=CREATE_NEW_PROCESS_GROUP|DETACHED_PROCESS|CREATE_NO_WINDOW` + `start_new_session=True` + 全 DEVNULL，轮询 8765 最多 30s。`pythonw run.py --headless` 服务就绪约 1s。单实例 mutex `Local\DownloadKit_SingleInstance_v1` 下 headless 重复启动静默退出 0。
+- **B 兜底（①B）**：服务不可用（host 未装/拉起失败）时，图文作品的 `imageUrls` 直链（content 从弹层 DOM 提取的 douyinpic/byteimg 大图）走 `chrome.downloads.download` 直下（`background.js downloadImagesDirect`），返回 `direct:true` 同构结果；popup 遇 `direct` 直接收尾不轮询。视频无直链必须靠服务。两条探针：`probe-native.py`（冷启动→ensureService→8765 就绪 7/7）、`probe-fallback.py`（改名 host exe 模拟不可用→直下 7/7）。
 - **插件联调环境**：Playwright `launch_persistent_context(channel="msedge", headless=False, args=[--disable-extensions-except, --load-extension])` + 独立临时 profile；SW `evaluate` 返回的是 dict，**用 `.get()` 不用属性访问**；**hover 前必须先移除登录弹窗**（`document.querySelectorAll('[id^="login-full-panel"], [class*="login-cover"], .login-guide, [class*="LoginPanel"]').forEach(el=>el.remove())`），否则 Locator.hover 30s 超时
 - **验证脚本**：`scripts/probe/fix_verify.py`（页面识别 5 步）、`verify_v2.py`（批量升级 4 步）、`home_dom_diag.py`（DOM 取证）、`home_hover_repro.py`（hover 复现）——新增结构直接照抄
-- **悬停入列链路（R2-10~12，新窗口改停留务必读懂）**：`content.js` 的 `setupPreviewTracking()` 用 `mousemove` 记鼠标坐标、`mouseover` 记候选作品+卡片矩形（`cardRectOf`），500ms `setInterval` 判断「鼠标物理坐标仍在矩形内且停够 3 秒」→ `broadcastState("hoverdwell")` → background 收到 `reason=hoverdwell` 直接 `queueAutoAdd` 入列。判定已全部收口在 content，background 不做停留计时。单作品页/弹层（auto/init/modal-meta）直接入列；preview/tick 只更新最近预览显示不入列。清单持久化在 `chrome.storage.local` 的 `dlkQueue`。改停留时长/排查"超 3 秒"都改 content.js 这一处。
+- **悬停入列链路（R2-10~12，新窗口改停留务必读懂）**：`content.js` 的 `setupPreviewTracking()` 用 `mousemove` 记鼠标坐标、`mouseover` 记候选作品+卡片矩形（`cardRectOf`），**250ms** `setInterval` 判断「鼠标物理坐标仍在矩形内且停够 **2 秒**」→ `broadcastState("hoverdwell")` → background 收到 `reason=hoverdwell` 直接 `queueAutoAdd` 入列。矩形**每轮实时重取**（`freshRectOf`）+ **8px 容差**（`RECT_PAD=8`）抗浮层/滚动漂移。判定已全部收口在 content，background 不做停留计时。单作品页/弹层（auto/init/modal-meta）直接入列；preview/tick 只更新最近预览显示不入列。清单持久化在 `chrome.storage.local` 的 `dlkQueue`。改停留时长/排查"超 2 秒"都改 content.js 这一处。
 - **hover probe 踩坑**：隐藏 SEO `<a>` 的 `getBoundingClientRect` 全 0，必须取可见卡坐标（CARDS_JS 已过滤 `r.width>60 && offsetParent!==null`）；反复 `page.evaluate` 会让抖音页面崩溃，一次取坐标连续 hover 才稳；视口外卡片坐标 `mouse.move` 不触发 hover，probe 必须先按 `y < window.innerHeight` 过滤。
 
 ---
@@ -117,5 +123,5 @@
 
 ## 六、服务状态
 
-- 下载服务正跑在 `127.0.0.1:8765`（listen pid `23656`，截至 2026-12-04 00:18 仍在听）。`queue_flow_probe.py` 真下 3 作品用它跑绿。新窗口继续插件开发需要它时直接复用；不用时 `taskkill /F /PID 23656`（或 `taskkill /IM downloadkit.exe /F` 单斜杠）清理。重新拉起：`.venv/Scripts/python.exe run.py`（端口 8765，顺延 8765~8800）。
-- 交接时刻 HEAD=`da6953e3`、工作树干净（新图标已提交入库）。插件当前版本 v0.1.3，用户 reload 后底部应显示「v0.1.3 · 停留3秒入列版」。
+- 下载服务当前未运行（探针测试结束后已清理，8765 空闲）。需要时 `.venv/Scripts/python.exe run.py --headless` 后台拉起，或让扩展自动拉起（native host 已注册）。清理：`taskkill /F /PID <pid>` 或 `taskkill /IM downloadkit.exe /F`（单斜杠）。
+- 交接时刻 HEAD=`a5537f39`（`e119fa20` 插件独立 + `7af3f167` B兜底 + `a5537f39` 探针），工作树仅剩图标/构建产物待定脏文件。插件当前版本 v0.3.0，用户 reload 后底部应显示「DownloadKit 下载助手 v0.3.0」。
