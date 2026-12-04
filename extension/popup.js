@@ -408,9 +408,25 @@ $("btnDownload").addEventListener("click", async () => {
   try {
     const sub = await chrome.runtime.sendMessage({
       type: "submitDownload", input: preview.url,
-      opts: { skip_existing: true, merge_motion_photo: true },
+      opts: { skip_existing: true, merge_motion_photo: true, imageUrls: st.imageUrls || [] },
     });
     if (!sub || !sub.ok) throw new Error(sub && sub.error || "提交失败");
+    // B 兜底：服务不可用时浏览器直下（direct），无真实任务可轮询，直接收尾
+    if (sub.task && sub.task.direct) {
+      $("btnDownload").disabled = false;
+      loadTasksAndRender();
+      const t = sub.task;
+      const n = t.count || 0;
+      const fail = t.failed || 0;
+      showResult(
+        $("workResult"),
+        fail === 0
+          ? `已用浏览器下载 ${n} 张图片（服务未启动）`
+          : `已用浏览器下载 ${n - fail} 张，${fail} 张失败`,
+        fail === 0 ? "ok" : "err"
+      );
+      return;
+    }
     const taskId = sub.task.task_id;
 
     startPoll(
@@ -444,19 +460,30 @@ $("btnQueueAll").addEventListener("click", async () => {
     const resp = await chrome.runtime.sendMessage({ type: "queueDownloadAll" });
     if (!resp || !resp.ok) throw new Error(resp && resp.error || "提交失败");
     const submitted = resp.submitted || [];
-    const okN = submitted.filter((s) => !s.error).length;
     const errN = submitted.filter((s) => s.error).length;
-    const msg =
-      okN > 0 ? `已提交 ${okN} 个下载` : "没有新的可下载项";
-    if (errN > 0) {
-      showResult($("queueResult"), `${msg}，${errN} 个失败（服务未启动？）`, "err");
+    const directN = submitted.filter((s) => s.direct).length;
+    const taskN = submitted.filter((s) => !s.error && !s.direct).length;
+    let msg;
+    if (directN > 0 && taskN === 0) {
+      msg = `服务未启动，已用浏览器直接下载 ${directN} 个`;
+      showResult($("queueResult"), msg, "ok");
+    } else if (taskN > 0) {
+      const directTxt = directN > 0 ? `，${directN} 个已用浏览器直下` : "";
+      msg = `已提交 ${taskN} 个下载${directTxt}`;
+      if (errN > 0) {
+        showResult($("queueResult"), `${msg}，${errN} 个失败`, "err");
+      } else {
+        showResult($("queueResult"), `${msg}，去「最近下载」看进度`, "ok");
+      }
+    } else if (errN > 0) {
+      showResult($("queueResult"), `${errN} 个失败（服务未启动）`, "err");
     } else {
-      showResult($("queueResult"), `${msg}，去「最近下载」看进度`, "ok");
+      showResult($("queueResult"), "没有新的可下载项", "");
     }
     loadTasksAndRender();
     // 全下后自动轮询刷新任务列表，直到这批任务都到终态
-    if (okN > 0) {
-      const tids = new Set(submitted.filter((s) => !s.error).map((s) => s.taskId));
+    if (taskN > 0) {
+      const tids = new Set(submitted.filter((s) => !s.error && !s.direct).map((s) => s.taskId));
       let guard = 0;
       const timer = setInterval(async () => {
         guard += 1;

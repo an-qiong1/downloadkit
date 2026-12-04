@@ -96,7 +96,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.preview && msg.preview.awemeId) {
       if (msg.reason === "hoverdwell" ||
           ["auto", "init", "modal-meta"].includes(msg.reason)) {
-        queueAutoAdd(msg.preview).catch(() => {});
+        // 带上直链缓存，B 兜底（服务不可用时浏览器直下图片）才拿得到图
+        const withImgs = { ...msg.preview, imageUrls: msg.imageUrls || [] };
+        queueAutoAdd(withImgs).catch(() => {});
       }
     }
     // 主动广播新状态给已打开的 popup（悬停/切页实时刷新）
@@ -143,7 +145,14 @@ async function getStateForTab(senderTabId) {
  */
 async function submitDownload(input, opts = {}) {
   const svc = (await findService()) || (await ensureService() && await findService());
-  if (!svc) throw new Error("DownloadKit 服务未启动，请先打开 DownloadKit");
+  if (!svc) {
+    // B 兜底：服务彻底不可用（host 未装/拉起失败）时，图文作品若有直链，
+    // 直接在浏览器里下载（chrome.downloads）；视频没有直链必须靠服务。
+    if (opts.imageUrls && opts.imageUrls.length) {
+      return downloadImagesDirect(opts.imageUrls, opts);
+    }
+    throw new Error("DownloadKit 服务未启动，请先打开 DownloadKit");
+  }
 
   const body = {
     input,
@@ -392,6 +401,7 @@ async function queueAdd(item) {
     title: item.title || "",
     cover: item.cover || "",
     authorSecUid: item.authorSecUid || "",
+    imageUrls: Array.isArray(item.imageUrls) ? item.imageUrls.slice(0, 50) : [],
     addedAt: Date.now(),
   };
   queue[item.awemeId] = rec; // 同 id 覆盖，天然去重
@@ -417,6 +427,7 @@ async function queueAutoAdd(item) {
     title: item.title || "",
     cover: item.cover || "",
     authorSecUid: item.authorSecUid || "",
+    imageUrls: Array.isArray(item.imageUrls) ? item.imageUrls.slice(0, 50) : [],
     addedAt: Date.now(),
     auto: true,
   };
@@ -465,8 +476,17 @@ async function queueDownloadAll() {
       (t) => t.input === it.url && ["queued", "running"].includes(t.status));
     if (same) continue;
     try {
-      const opts = { skip_existing: true, merge_motion_photo: true };
+      const opts = {
+        skip_existing: true,
+        merge_motion_photo: true,
+        imageUrls: it.imageUrls || [],
+      };
       const d = await submitDownload(it.url, opts);
+      // B 兜底直下：不进任务表（无真实任务 Id），直接记为成功
+      if (d && d.direct) {
+        submitted.push({ taskId: d.task_id, awemeId: it.awemeId, input: it.url, direct: true, count: d.count || 0, failed: d.failed || 0 });
+        continue;
+      }
       await registerTask(d.task_id, {
         input: it.url,
         kind: d.kind || it.kind,
@@ -480,6 +500,38 @@ async function queueDownloadAll() {
     }
   }
   return submitted;
+}
+
+/** B 兜底：服务不可用时，用浏览器下载器直下图文图片。
+   *  返回与 submitDownload 同构的结果（kind: "note-direct", taskId）。
+   */
+async function downloadImagesDirect(urls, opts = {}) {
+  const taskId = "direct-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+  const results = [];
+  let failed = 0;
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i];
+    try {
+      const id = await chrome.downloads.download({
+        url,
+        conflictAction: "uniquify",
+        saveAs: false,
+      });
+      results.push({ url, id });
+    } catch (e) {
+      failed++;
+      results.push({ url, error: String(e) });
+    }
+  }
+  return {
+    task_id: taskId,
+    kind: "note-direct",
+    status: failed === results.length ? "failed" : "done",
+    direct: true,
+    count: results.length,
+    failed,
+    results,
+  };
 }
 
 function ensurePollAlarm() {
@@ -544,6 +596,6 @@ ensurePollAlarm();
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
 globalThis.__dlk = {
   findService, ensureService, submitDownload, queryTask, cancelTask, getStateForTab,
-  registerTask, listTasks, pollTasks, retryTask,
+  registerTask, listTasks, pollTasks, retryTask, downloadImagesDirect,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
 };

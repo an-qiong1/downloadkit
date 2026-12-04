@@ -195,6 +195,36 @@
     return "";
   }
 
+  /** 从当前作品 DOM 提取图文大图直链（B 兜底：服务不可用时浏览器直下）。
+   *  只收 douyinpic/byteimg 非头像大图（轮播图片），去重、去 blob/data。
+   *  拿不到返回空数组（不影响正常流程）。
+   */
+  function extractImageUrls() {
+    const box = document.querySelector('[data-e2e="modal-video-container"]');
+    const scope = box || document;
+    const seen = new Set();
+    const urls = [];
+    scope.querySelectorAll('img[src*="douyinpic"], img[src*="byteimg"]').forEach((img) => {
+      const src = img.getAttribute("src") || img.src || "";
+      if (!/^https?:/.test(src)) return;
+      if (/avatar|icon/i.test(src)) return;
+      if (seen.has(src)) return;
+      // 只收明显是正文大图（widthLarge 等 CDN 参数或足够大的 rect）
+      const r = img.getBoundingClientRect ? img.getBoundingClientRect() : null;
+      if (!r || (r.width < 200 && r.height < 200)) {
+        // 未渲染进视口的轮播图 rect 可能是 0，但还是正文候选；保留（服务端会再过滤）
+        if (r && r.width === 0 && r.height === 0) {
+          seen.add(src);
+          urls.push(src);
+        }
+        return;
+      }
+      seen.add(src);
+      urls.push(src);
+    });
+    return urls.slice(0, 50); // 上限 50 张，防刷屏
+  }
+
   // ── 事件监听 ────────────────────────────────────────────────────
 
   /** 防抖：同一作品短时间内不重复广播（快速扫过卡片也不刷屏）。 */
@@ -505,6 +535,7 @@
         page,
         creator,
         preview: lastPreview,
+        imageUrls: lastPreview && lastPreview.kind === "note" ? extractImageUrls() : [],
         reason: reason || "tick",
       },
       () => { chrome.runtime.lastError; /* popup 没开时忽略 */ }
@@ -534,7 +565,13 @@
       if (page.type === "creator" && page.secUid) {
         creator = { secUid: page.secUid, ...extractCreatorInfo() };
       }
-      sendResponse({ page, creator, preview: lastPreview, ts: Date.now() });
+      sendResponse({
+        page,
+        creator,
+        preview: lastPreview,
+        imageUrls: lastPreview && lastPreview.kind === "note" ? extractImageUrls() : [],
+        ts: Date.now(),
+      });
     }
     return true;
   });
