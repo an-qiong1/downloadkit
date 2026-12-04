@@ -115,7 +115,6 @@ var state = {
 var tabTitles = {
   'music': '音乐下载',
   'resource': '资源解析',
-  'movie': '影视解析',
   'subscriptions': '创作者订阅',
   'downloads': '下载',
   'collections': '我的歌单',

@@ -1,4 +1,22 @@
 // ========== 资源解析模块（智能识别） ==========
+  // 影视解析 tab 已移除，但书签/探测代码与资源页的「展开选集」共用，
+  // 不能直接删。为缺失的 bookmark DOM 元素建隐藏占位，让事件绑定在加载时
+  // 不因 null.addEventListener 崩溃；没有入口，用户碰不到这些占位。
+  (function() {
+    var GHOST_IDS = ['bookmark-pick','bookmark-file','bookmark-import-btn','bookmark-file-label',
+      'bookmark-status','bookmark-probe-bar','bookmark-tree-wrap','bookmark-total',
+      'bookmark-selected','bookmark-select-all','bookmark-clear','bookmark-probe-btn',
+      'bookmark-parse-btn','bookmark-tree','bookmark-results','bookmark-probe-stop-btn'];
+    GHOST_IDS.forEach(function(id) {
+      if (document.getElementById(id)) return;
+      var d = document.createElement('div');
+      d.id = id;
+      d.style.display = 'none';
+      d.value = '';
+      document.body.appendChild(d);
+    });
+  })();
+
   // 检测平台
   function detectPlatform(url) {
     if (url.includes('douyin.com') || url.includes('tiktok.com')) return 'douyin';
@@ -10,15 +28,10 @@
     return null;
   }
   
-  // 解析输入区容器组：资源解析 / 影视解析两个 Tab 各有一套 input/btn/
-  // status/preview，交互逻辑共用，结果渲染到各自容器互不串台。
+  // 解析输入区容器组（影视解析 tab 已移除，只留资源解析一套）
   var RESOURCE_TARGET = {
     input: '#resource-input', btn: '#resource-btn', clear: '#resource-clear',
     status: '#resource-status', preview: '#resource-preview'
-  };
-  var MOVIE_TARGET = {
-    input: '#movie-input', btn: '#movie-btn', clear: '#movie-clear',
-    status: '#movie-status', preview: '#movie-preview'
   };
 
   function autoResizeInput(el) {
@@ -54,7 +67,6 @@
     });
   }
   bindParseInput(RESOURCE_TARGET);
-  bindParseInput(MOVIE_TARGET);
   
   function handleResourceInput(tgt) {
     tgt = tgt || RESOURCE_TARGET;

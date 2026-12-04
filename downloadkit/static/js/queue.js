@@ -85,7 +85,8 @@
     } else if (task.status === 'paused') {
       want = ['resume', 'cancel'];
     } else if (task.status === 'failed') {
-      want = ['retry'];
+      // 失败任务：重试 + 删除（删掉这条失败记录，不再让失败卡堆在列表里）
+      want = ['retry', 'remove'];
     }
     var key = want.join(',');
     if (row.sig.actions === key) return;
@@ -96,6 +97,7 @@
       resume: ['play', '恢复', ''],
       cancel: ['x', '取消', ' danger'],
       retry: ['refresh-cw', '重试', ''],
+      remove: ['trash-2', '删除记录', ' danger'],
     };
     var html = '';
     want.forEach(function(a) {
@@ -132,6 +134,14 @@
         toast('任务已重新加入队列', 'success');
       }).catch(function(err) {
         toast('重试失败：' + err.message, 'error');
+      });
+    } else if (action === 'remove') {
+      if (!(await uiConfirm('删除这条失败记录？'))) return;
+      api('/api/queue/' + taskId + '/dismiss', { method: 'POST' }).then(function() {
+        refreshQueue();
+        toast('已删除失败记录', 'success');
+      }).catch(function(err) {
+        toast('删除失败：' + err.message, 'error');
       });
     }
   }

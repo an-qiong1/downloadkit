@@ -36,10 +36,6 @@
           <i data-lucide="link" class="nav-icon"></i>
           <span>资源解析</span>
         </a>
-        <a class="nav-item" data-tab="movie">
-          <i data-lucide="film" class="nav-icon"></i>
-          <span>影视解析</span>
-        </a>
         <a class="nav-item" data-tab="subscriptions">
           <i data-lucide="users" class="nav-icon"></i>
           <span>创作者订阅</span>
@@ -144,62 +140,6 @@
 
           <div id="resource-status" class="status-msg" style="display:none"></div>
           <div id="resource-preview" style="display:none"></div>
-        </div>
-      </div>
-
-      <!-- 影视解析面板（手动输入解析 + 书签导入批量） -->
-      <div class="tab-panel" id="panel-movie">
-        <!-- 手动输入解析（与资源解析同款交互：单行回车/多行批量） -->
-        <div class="search-section">
-          <div class="search-box search-box-multi">
-            <i data-lucide="film" class="search-icon"></i>
-            <textarea class="search-input search-textarea" id="movie-input" rows="2"
-                      placeholder="粘贴影视链接开始解析，支持播放页/聚合页...&#10;多个链接每行一个，自动批量解析"></textarea>
-            <button class="search-clear" id="movie-clear" title="清空"><i data-lucide="x"></i></button>
-            <button class="search-btn" id="movie-btn" title="解析"><i data-lucide="arrow-right"></i></button>
-          </div>
-          <div class="resource-hint">单行回车解析一条；多行每行一个链接，自动批量解析。解析失败可深度嗅探或展开选集</div>
-        </div>
-
-        <div id="movie-status" class="status-msg" style="display:none"></div>
-        <div id="movie-preview" style="display:none"></div>
-
-        <!-- 分节：以下为书签批量导入 -->
-        <div class="movie-section-divider"><span>或导入书签批量解析</span></div>
-
-        <div class="bookmark-mode" id="bookmark-mode">
-          <div class="search-section">
-            <div class="search-box bookmark-pick" id="bookmark-pick" title="点击选择书签 HTML 文件">
-              <i data-lucide="bookmark" class="search-icon"></i>
-              <input class="search-input" id="bookmark-file-label" type="text" readonly
-                     placeholder="点击选择浏览器导出的书签 HTML 文件...">
-              <button class="search-btn" id="bookmark-import-btn" title="导入"><i data-lucide="upload"></i></button>
-            </div>
-            <input type="file" id="bookmark-file" accept=".html,.htm,text/html" style="display:none">
-            <div class="resource-hint">导出方法：浏览器书签管理器 → 右上角 ⋮ → 导出书签；导入后可按文件夹勾选，一键解析并下载全部</div>
-          </div>
-
-          <div id="bookmark-status" class="status-msg" style="display:none"></div>
-
-          <!-- 批量探测进度（P3：三层降级 L0/L1/L2，边探测边出结果） -->
-          <div id="bookmark-probe-bar" class="probe-bar" style="display:none">
-            <span class="probe-text" id="probe-progress-text">已探测 0/0 · 命中 0</span>
-            <div class="probe-track"><div class="probe-fill" id="probe-fill"></div></div>
-            <button class="btn btn-secondary probe-stop-btn" id="bookmark-probe-stop-btn" style="padding:4px 12px;font-size:12px">停止</button>
-          </div>
-
-          <div id="bookmark-tree-wrap" style="display:none">
-            <div class="inline-batch-summary">
-              <span>共 <strong id="bookmark-total">0</strong> 条书签，已选 <strong id="bookmark-selected">0</strong> 条</span>
-              <button class="btn btn-secondary" id="bookmark-select-all" style="padding:6px 14px;font-size:12px">全选</button>
-              <button class="btn btn-secondary" id="bookmark-clear" style="padding:6px 14px;font-size:12px">清空</button>
-              <button class="btn btn-secondary" id="bookmark-probe-btn" style="padding:6px 14px;font-size:12px"><i data-lucide="layers" style="width:12px;height:12px;margin-right:4px"></i>探测选中</button>
-              <button class="btn btn-primary" id="bookmark-parse-btn" style="padding:6px 14px;font-size:12px"><i data-lucide="search" style="width:12px;height:12px;margin-right:4px"></i>解析选中</button>
-            </div>
-            <div id="bookmark-tree" class="bookmark-tree"></div>
-          </div>
-
-          <div id="bookmark-results" style="display:none"></div>
         </div>
       </div>
 
