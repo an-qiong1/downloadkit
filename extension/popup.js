@@ -342,7 +342,7 @@ $("btnBatch").addEventListener("click", async () => {
 
   try {
     const sub = await chrome.runtime.sendMessage({
-      type: "submitDownload", input, opts: { skip_existing: true },
+      type: "submitDownload", input, opts: { skip_existing: true, merge_motion_photo: true },
     });
     if (!sub || !sub.ok) throw new Error(sub && sub.error || "提交失败");
     const taskId = sub.task.task_id;
@@ -383,7 +383,7 @@ $("btnDownload").addEventListener("click", async () => {
   try {
     const sub = await chrome.runtime.sendMessage({
       type: "submitDownload", input: preview.url,
-      opts: { skip_existing: true },
+      opts: { skip_existing: true, merge_motion_photo: true },
     });
     if (!sub || !sub.ok) throw new Error(sub && sub.error || "提交失败");
     const taskId = sub.task.task_id;

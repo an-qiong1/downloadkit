@@ -165,12 +165,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg.type === "submitDownload") {
-    submitDownload(msg.input, msg.opts || {})
+    const opts = msg.opts || {};
+    submitDownload(msg.input, opts)
       .then((d) => {
         registerTask(d.task_id, {
           input: msg.input,
           kind: d.kind,
           label: msg.label || trimLabel(msg.input),
+          options: opts, // 原样存下载选项，重试时原样复用（含 merge_motion_photo）
         });
         sendResponse({ ok: true, task: d });
       })
@@ -268,6 +270,7 @@ async function registerTask(taskId, meta) {
     input: meta.input || "",
     kind: meta.kind || "",
     label: meta.label || "下载任务",
+    options: meta.options || {}, // 原提交选项（skip_existing/merge_motion_photo），重试复用
     status: "queued",
     progress: 0,
     summary: "",
@@ -297,16 +300,19 @@ async function updateTask(taskId, upd) {
   return tasks[taskId];
 }
 
-/** 重试失败任务：用原 input 重新提交（skip_existing 自动跳过已成功的）。 */
+/** 重试失败任务：用原 input + 原 options 重新提交（skip_existing 自动跳过已成功的）。 */
 async function retryTask(taskId) {
   const tasks = await loadTasks();
   const rec = tasks[taskId];
   if (!rec || !rec.input) throw new Error("找不到可重试的任务");
-  const d = await submitDownload(rec.input, { skip_existing: true });
+  // 复用登记时存的原选项（含 merge_motion_photo 等），避免重试丢配置
+  const opts = { skip_existing: true, ...(rec.options || {}) };
+  const d = await submitDownload(rec.input, opts);
   await registerTask(d.task_id, {
     input: rec.input,
     kind: d.kind || rec.kind,
     label: (rec.label || "下载任务") + "（重试）",
+    options: opts,
   });
   return d;
 }
@@ -408,11 +414,13 @@ async function queueDownloadAll() {
       (t) => t.input === it.url && ["queued", "running"].includes(t.status));
     if (same) continue;
     try {
-      const d = await submitDownload(it.url, { skip_existing: true });
+      const opts = { skip_existing: true, merge_motion_photo: true };
+      const d = await submitDownload(it.url, opts);
       await registerTask(d.task_id, {
         input: it.url,
         kind: d.kind || it.kind,
         label: it.title || "下载任务",
+        options: opts, // 清单批量也带上 merge_motion_photo（实况默认合成）
       });
       submitted.push({ taskId: d.task_id, awemeId: it.awemeId, input: it.url });
     } catch (e) {
@@ -485,6 +493,6 @@ ensurePollAlarm();
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
 globalThis.__dlk = {
   findService, submitDownload, queryTask, cancelTask, getStateForTab,
-  registerTask, listTasks, pollTasks,
+  registerTask, listTasks, pollTasks, retryTask,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
 };

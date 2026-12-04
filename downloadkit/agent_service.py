@@ -516,7 +516,7 @@ class AgentService:
         Args:
             input_text: 链接或分享文案
             kind: auto / douyin_work / douyin_creator / ...
-            options: {skip_existing, place_music, rename_strategy, ...}
+            options: {skip_existing, rename_strategy, ...}
 
         Returns:
             {"task_id": ..., "kind": ..., "status": "queued"}
