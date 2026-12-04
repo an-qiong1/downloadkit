@@ -1673,10 +1673,17 @@ _parser = OptimizedOfficialParser()
 def clear_cookie_cache():
     """清除抖音 Cookie 缓存（退出登录/扫码登录成功后调用）。
 
-    OptimizedOfficialParser._cookie_cache 是类变量，命中即直接返回，
-    不清理的话登录态变化后旧 cookie 会一直被复用。
+    注意：_load_user_cookies() 里用 self._cookie_cache = ... 写入，
+    Python 会在单例 _parser 上建**实例属性**覆盖类变量；所以这里既要
+    清类变量，也必须删掉实例属性，否则缓存命中（534 行）依旧返回旧值。
     """
     OptimizedOfficialParser._cookie_cache = None
+    # 关键：删掉单例上的实例属性，让读取回落到已清空的类变量
+    if hasattr(_parser, "_cookie_cache"):
+        try:
+            delattr(_parser, "_cookie_cache")
+        except AttributeError:
+            pass
     logger.info("[Cookie] 抖音 Cookie 缓存已清除")
 
 
@@ -2437,6 +2444,10 @@ async def fetch_content(input_text: str) -> DouyinContent:
     if use_browser:
         try:
             content = await _fetch_content_browser(input_text)
+            # 半开探测必须拿到真实内容才算成功：浏览器后端有多处以 return None
+            # 表示软失败（如未解析出 aweme_id / 图文 0 图），无异常≠恢复。
+            if browser_probe and content is None:
+                raise RuntimeError("浏览器后端未产出内容（软失败）")
             _browser_fail_count = 0  # 成功即清零
             if browser_probe:
                 # 半开探测成功 → 恢复浏览器后端
