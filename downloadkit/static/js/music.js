@@ -355,9 +355,18 @@
     });
   }
   
-  function pollDownload(id, btn) {
+  function pollDownload(id, btn, failCount) {
     var task = state.downloading[id];
     if (!task) return;
+    failCount = failCount || 0;
+    // 连续失败 10 次（~15s）判定网络中断：解锁按钮并提示，别永久转圈（第四轮 F3）
+    if (failCount >= 10) {
+      btn.disabled = false;
+      btn.classList.remove('dl-spin');
+      delete state.downloading[id];
+      toast('网络中断或服务重启，请重试下载', 'error');
+      return;
+    }
     
     var card = btn.closest('.song-card');
     
@@ -378,10 +387,10 @@
       } else if (info.status === 'failed') {
         toast('下载失败：' + (info.error || '未知错误'), 'error');
       } else if (info.status === 'downloading') {
-        setTimeout(function() { pollDownload(id, btn); }, 1500);
+        setTimeout(function() { pollDownload(id, btn, failCount + 1); }, 1500);
       }
     }).catch(function() {
-      setTimeout(function() { pollDownload(id, btn); }, 1500);
+      setTimeout(function() { pollDownload(id, btn, failCount + 1); }, 1500);
     });
   }
   

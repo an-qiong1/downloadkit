@@ -754,9 +754,12 @@
       } else if (info.status === 'failed') {
         toast('批量下载失败', 'error');
       } else {
-        // 更新进度
+        // 进度只在变化时提示（原来每 2s 弹一条、存活 3s，进度 toast 刷屏挡界面）
         var progress = info.completed + '/' + info.total;
-        toast('下载进度: ' + progress, 'info');
+        if (window.__dlkLastBatchProgress !== progress) {
+          window.__dlkLastBatchProgress = progress;
+          toast('下载进度: ' + progress, 'info');
+        }
         setTimeout(function() { pollBatchDownload(taskId); }, 2000);
       }
     }).catch(function() {

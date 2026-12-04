@@ -302,8 +302,12 @@
     var checked = this.checked;
     $$('.file-select').forEach(function(checkbox) {
       checkbox.checked = checked;
-      toggleFileSelect(checkbox.dataset.path, checked);
+      // 不再逐个 toggleFileSelect（每个都会重建工具栏+全文档扫图标，
+      // 上千文件点一次全选会卡住）：这里只改数据，循环外统一更新一次。
+      if (checked) selectedFiles[checkbox.dataset.path] = true;
+      else delete selectedFiles[checkbox.dataset.path];
     });
+    updateFilesToolbar();
   });
   
   // 批量删除选中文件

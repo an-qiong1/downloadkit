@@ -54,10 +54,8 @@
         '<div class="queue-item-error" style="display:none"></div>' +
       '</div>' +
       '<div class="queue-item-actions"></div>';
-    // lucide 的 createIcons() 只认 {icons} 配置，没有 nodes 参数；
-    // 传 {nodes} 会被忽略，动态插入的 <i data-lucide> 永远不转 svg
-    // （表现就是操作按钮变成两个空心圆）。全局调用一次，幂等。
-    lucide.createIcons();
+    // 图标在行挂载后由 renderQueue 统一 createIcons 一次即可；
+    // 这里逐行调用会对全文档扫描 N 次（1000 行=1000 次，第四轮 F1），纯浪费。
 
     return {
       el: el,
@@ -425,6 +423,9 @@
   function startQueueAutoRefresh() {
     if (queueRefreshTimer) clearInterval(queueRefreshTimer);
     function tick() {
+      // 页面切到后台（document.hidden）时停止轮询，省 CPU/流量；
+      // 切回来由 visibilitychange 立即补刷一次（第四轮 F1）。
+      if (document.hidden) return;
       // 轮询只在「下载页 + 进行中视图」跑（历史回归断言钉住这个条件）
       if (!(state.activeTab === 'downloads' && state.downloadView === 'queue')) return;
       refreshQueue().then(function(data) {
@@ -436,4 +437,13 @@
       });
     }
     queueRefreshTimer = setInterval(tick, _queueHadActive ? 500 : 2000);
+    // 切回前台立即补刷一次（后台期间暂停了轮询）
+    if (!window.__dlkVisBound) {
+      window.__dlkVisBound = true;
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden && state.activeTab === 'downloads' && state.downloadView === 'queue') {
+          refreshQueue();
+        }
+      });
+    }
   }
