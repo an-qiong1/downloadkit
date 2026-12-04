@@ -8,12 +8,14 @@ const $ = (id) => document.getElementById(id);
 const secTasks = $("secTasks");
 const taskList = $("taskList");
 
-let currentTaskId = null;   // 正在轮询的任务
-let pollTimer = null;
-let queueItems = [];        // 待下载清单（内存态，随消息同步）
-let lastState = null;       // 最近一次渲染的页面状态
-let lastPreviewId = null;   // 上一次预览的作品 id（用于触发清单自动刷新）
-let taskRows = [];          // 最近下载任务（用来给清单项标下载状态）
+let serviceOk = false;         // 服务是否已连接（S6：未连接时统一下载按钮禁用）
+const pollTimers = new Map();  // taskId -> timer：多个下载同时轮询，互不掐断（S1）
+let queueItems = [];           // 已选作品列表（内存态，随消息同步）
+let lastState = null;          // 最近一次渲染的页面状态
+let lastCreatorUid = "";       // 上一次渲染的作者 secUid（值没变就不碰 DOM，防闪烁）
+let lastQueueSig = "";         // 清单内容签名（没变就不重建 DOM，防闪烁）
+const queueBusy = new Set();   // 正在提交中的 awemeId（防重复点、按钮转圈）
+let taskRows = [];             // 最近下载任务（用来给清单项标下载状态）
 
 // ── 初始化 ────────────────────────────────────────────────────────
 
@@ -31,7 +33,8 @@ async function init() {
   renderState(resp.state);
   // 先读最近下载任务表（清单项状态要靠它判断），再渲染清单
   await loadTaskRows();
-  loadQueueAndRender();
+  await loadQueueAndRender();
+  applyServiceGate();
 }
 
 /** 只拉取任务表到 taskRows，不渲染任务区（供清单状态判断用）。 */
@@ -48,6 +51,8 @@ async function refreshServiceStatus() {
     // 服务不在跑，已让后台拉起：显示启动中，轮询直到就绪（最多 ~12 秒）
     dot.classList.remove("on");
     text.textContent = "正在启动服务…";
+    serviceOk = false;
+    applyServiceGate();
     let tried = 0;
     const t = setInterval(async () => {
       tried++;
@@ -56,9 +61,13 @@ async function refreshServiceStatus() {
         clearInterval(t);
         dot.classList.add("on");
         text.textContent = `已连接 ${r.service.port}`;
+        serviceOk = true;
+        applyServiceGate();
       } else if (tried >= 6) {
         clearInterval(t);
         text.textContent = "服务未启动";
+        serviceOk = false;
+        applyServiceGate();
       }
     }, 2000);
     return;
@@ -66,10 +75,32 @@ async function refreshServiceStatus() {
   if (resp && resp.ok && resp.service) {
     dot.classList.add("on");
     text.textContent = `已连接 ${resp.service.port}`;
+    serviceOk = true;
   } else {
     dot.classList.remove("on");
     text.textContent = "服务未启动";
+    serviceOk = false;
   }
+  applyServiceGate();
+}
+
+/** S6：服务没连上时禁用各下载入口，避免点了才报错。
+ *  注意 B 兜底（图文浏览器直下）不需要服务——只在有 imageUrls 时才放行，
+ *  这里保守处理：图文作品照常可点，视频作品禁用。 */
+function applyServiceGate() {
+  const batchBtn = $("btnBatch");
+  if (batchBtn) batchBtn.disabled = !serviceOk;
+
+  const dl = $("btnDownload");
+  if (dl) {
+    const pv = lastState && lastState.preview;
+    // 服务不在时，图文的直链浏览器直下仍可用
+    const canFallback = !!(pv && pv.kind === "note" && lastState.imageUrls
+      && lastState.imageUrls.length);
+    dl.disabled = !serviceOk && !canFallback;
+  }
+  // 清单项按钮由渲染/同步函数按 serviceOk 处理
+  if (queueItems.length) syncQueueBusyBtns();
 }
 
 // ── 渲染 ──────────────────────────────────────────────────────────
@@ -80,55 +111,79 @@ function renderState(state) {
   const preview = (state && state.preview) || null;
   const creator = (state && state.creator) || null;
 
-  // 作者主页区域
   const secC = $("secCreators");
   const secP = $("secPreview");
   const secN = $("secNone");
 
-  if (page && page.type === "creator" && page.secUid) {
-    secC.style.display = "";
-    $("creatorName").textContent = (creator && creator.nickname) || "未知作者";
-    $("creatorUid").textContent = page.secUid;
-    $("btnBatch").disabled = false;
-    $("batchResult").textContent = "";
-    $("batchProgress").style.display = "none";
+  // ── 作者主页区：secUid 没变就只更新昵称文本（不重设 display，不重赋 result），防闪烁 ──
+  const isCreator = !!(page && page.type === "creator" && page.secUid);
+  if (isCreator) {
+    if (page.secUid !== lastCreatorUid) {
+      // 换了作者：整块重置一次
+      lastCreatorUid = page.secUid;
+      secC.style.display = "";
+      $("creatorUid").textContent = page.secUid;
+      $("batchResult").textContent = "";
+      $("batchProgress").style.display = "none";
+      $("btnBatch").disabled = !serviceOk;
+    }
+    const nameEl = $("creatorName");
+    const name = (creator && creator.nickname) || "未知作者";
+    if (nameEl.textContent !== name) nameEl.textContent = name;
   } else {
-    secC.style.display = "none";
+    if (lastCreatorUid) lastCreatorUid = "";
+    if (secC.style.display !== "none") secC.style.display = "none";
   }
 
-  // 最近预览区域
-  if (preview && preview.awemeId) {
-    secP.style.display = "";
-    $("previewTitle").textContent =
-      preview.title || (preview.kind === "note" ? "图文作品" : "视频作品");
+  // ── 预览区：只有「播放器场景」才出（单作品页/全屏播放）。
+  //    主页悬停不再出预览卡——悬停结果直接进「已选作品」列表（R2/R4）。
+  const inPlayer = preview && preview.awemeId && (
+    (page && page.type === "work") ||
+    preview.fromPage === "player" ||
+    preview.fromPage === "modal"
+  );
+  if (inPlayer) {
+    if (secP.style.display === "none") secP.style.display = "";
+    const title = preview.title || (preview.kind === "note" ? "图文作品" : "视频作品");
+    const titleEl = $("previewTitle");
+    if (titleEl.textContent !== title) titleEl.textContent = title;
     const kindMap = { video: "视频", note: "图文", live_photo: "实况照片" };
-    $("previewMeta").textContent =
-      `${kindMap[preview.kind] || "作品"} · ${preview.awemeId}`;
-    $("btnDownload").disabled = false;
-    $("workResult").textContent = "";
-    $("workProgress").style.display = "none";
-    // 预览即自动入列，确认勾选状态（不显示说明文字）
-    const inQueue = queueItems.some((q) => q.awemeId === preview.awemeId);
-    $("autoQueueHint").textContent = inQueue ? "✓" : "";
+    const meta = `${kindMap[preview.kind] || "作品"} · ${preview.awemeId}`;
+    const metaEl = $("previewMeta");
+    if (metaEl.textContent !== meta) metaEl.textContent = meta;
+    // 「加入待下载」按是否已在列表里切换文案与可用态
+    syncPreviewAddBtn();
   } else {
-    secP.style.display = "none";
+    if (secP.style.display !== "none") secP.style.display = "none";
   }
 
-  // 待下载清单区域（放在空态判断之前，防止被空态盖掉）
-  const secQ = $("secQueue");
+  // ── 已选作品列表（唯一作品列表） ──
   if (queueItems.length) {
-    secQ.style.display = "";
+    if ($("secQueue").style.display === "none") $("secQueue").style.display = "";
     renderQueueList();
-  } else {
-    secQ.style.display = "none";
+  } else if ($("secQueue").style.display !== "none") {
+    $("secQueue").style.display = "none";
+    $("queueList").textContent = "";
+    lastQueueSig = "";
   }
 
-  // 都空 → 空态
-  if (secC.style.display === "none" && secP.style.display === "none") {
-    secN.style.display = "";
-  } else {
-    secN.style.display = "none";
-  }
+  // ── 都空 → 空态 ──
+  const bothEmpty = secC.style.display === "none" && secP.style.display === "none"
+    && !queueItems.length;
+  const wantNone = bothEmpty ? "" : "none";
+  if (secN.style.display !== wantNone) secN.style.display = wantNone;
+}
+
+/** 预览区「加入待下载」按钮：已在列表里就显示「已加入」并禁用。 */
+function syncPreviewAddBtn() {
+  const btn = $("btnQueueAdd");
+  if (!btn) return;
+  const pv = lastState && lastState.preview;
+  if (!pv || !pv.awemeId) { btn.textContent = "加入待下载"; btn.disabled = true; return; }
+  const inQueue = queueItems.some((q) => q.awemeId === pv.awemeId);
+  const want = inQueue ? "已加入" : "加入待下载";
+  if (btn.textContent !== want) btn.textContent = want;
+  btn.disabled = inQueue;
 }
 
 function showEmpty(text) {
@@ -145,12 +200,8 @@ async function loadQueueAndRender() {
   if (!resp || !resp.ok) return;
   queueItems = resp.items || [];
   renderQueueList();
-  // 同步「当前预览」的自动入列状态（只标已入列，不显示说明文字）
-  const pv = lastState && lastState.preview;
-  if (pv && pv.awemeId) {
-    const inQueue = queueItems.some((q) => q.awemeId === pv.awemeId);
-    $("autoQueueHint").textContent = inQueue ? "✓" : "";
-  }
+  // 预览区「加入待下载」按钮跟着列表状态走（已在列表里就变「已加入」）
+  syncPreviewAddBtn();
 }
 
 function renderQueueList() {
@@ -160,29 +211,46 @@ function renderQueueList() {
   if (!queueItems.length) {
     secQ.style.display = "none";
     list.textContent = "";
+    lastQueueSig = "";
     return;
   }
   secQ.style.display = "";
-  list.textContent = "";
+
+  // ── 内容没变就不重建（每 2s tick 重建整列 = 用户看到的闪烁）──
+  const sig = queueSignature();
+  if (sig === lastQueueSig && list.children.length) {
+    syncQueueBusyBtns();
+    return;
+  }
+  lastQueueSig = sig;
+
+  // 用 DocumentFragment 一次性替换，避免逐个 append 触发多次布局
+  const frag = document.createDocumentFragment();
   const kindMap = { video: "视频", note: "图文", live_photo: "实况照片" };
-  let pending = 0;
   for (const it of queueItems) {
     const item = document.createElement("div");
     item.className = "qitem";
+    item.dataset.awemeId = it.awemeId;
     const label = it.title || (it.kind === "note" ? "图文作品" : "视频作品") || "作品";
     const st = queueItemStatus(it);
-    if (st.key === "none" || st.key === "failed") pending += 1;
+    const busy = queueBusy.has(it.awemeId);
+    const canDownload = !busy && st.key !== "running" && itemDownloadable(it);
     item.innerHTML =
       `<img class="qthumb" data-thumb src="${escapeHtml(it.cover || "")}" alt=""${it.cover ? "" : " hidden"}>` +
       `<span class="qt" title="${escapeHtml(label)}">${escapeHtml(label)}</span>` +
       `<span class="qs ${st.key}">${escapeHtml(st.label)}</span>` +
       `<span class="qk">${kindMap[it.kind] || "作品"}</span>` +
+      `<button class="qdl" data-id="${escapeHtml(it.awemeId)}"${canDownload ? "" : " disabled"}>` +
+        `${busy ? "提交中" : (st.key === "done" ? "重新下载" : "下载")}</button>` +
       `<button class="qrm" data-id="${escapeHtml(it.awemeId)}">✕</button>`;
     const thumb = item.querySelector("img.qthumb");
     if (thumb) {
       // 加载失败退化成占位（隐藏），不阻塞清单
       thumb.addEventListener("error", () => { thumb.hidden = true; });
     }
+    item.querySelector(".qdl").addEventListener("click", (ev) => {
+      downloadQueueItem(ev.currentTarget.dataset.id);
+    });
     item.querySelector(".qrm").addEventListener("click", async (ev) => {
       const btn = ev.currentTarget;
       const resp = await chrome.runtime.sendMessage({
@@ -190,17 +258,110 @@ function renderQueueList() {
       });
       if (resp && resp.ok) await loadQueueAndRender();
     });
-    list.appendChild(item);
+    frag.appendChild(item);
   }
-  // 全部下载按钮：显示还有几个待下，全下过则禁用
-  const allBtn = $("btnQueueAll");
-  if (pending > 0) {
-    allBtn.textContent = `全部下载 (${pending})`;
-    allBtn.disabled = false;
-  } else {
-    allBtn.textContent = "都下过了";
-    allBtn.disabled = true;
+  list.textContent = "";
+  list.appendChild(frag);
+}
+
+/** 清单内容签名：任一项的 id/标题/封面/类型/状态变化都会变，用于判断是否要重建 DOM。 */
+function queueSignature() {
+  return queueItems.map((it) => {
+    const st = queueItemStatus(it);
+    return [it.awemeId, it.title || "", it.cover || "", it.kind || "", st.key].join("|");
+  }).join("\n");
+}
+
+/** 只同步「提交中/已下过」的按钮态，不重建整列（提交期间用）。 */
+function syncQueueBusyBtns() {
+  for (const el of $("queueList").querySelectorAll(".qitem")) {
+    const id = el.dataset.awemeId;
+    const btn = el.querySelector(".qdl");
+    if (!btn || !id) continue;
+    const busy = queueBusy.has(id);
+    const it = queueItems.find((q) => q.awemeId === id);
+    const st = it ? queueItemStatus(it) : { key: "none" };
+    let wantText = st.key === "done" ? "重新下载" : "下载";
+    if (busy) wantText = "提交中";
+    const wantDisabled = busy || st.key === "running" || !(it && itemDownloadable(it));
+    if (btn.textContent !== wantText) btn.textContent = wantText;
+    if (btn.disabled !== wantDisabled) btn.disabled = wantDisabled;
   }
+}
+
+/** 该项当前能不能点下载：提交中不能；服务不可用时只有图文（有直链可浏览器直下）能点。 */
+function itemDownloadable(it) {
+  if (!it) return false;
+  if (serviceOk) return true;
+  return it.kind === "note" && Array.isArray(it.imageUrls) && it.imageUrls.length > 0;
+}
+
+/** 单项下载（清单里每一项各自的「下载」按钮）。
+ *  提交后该项独立轮询到终态，不阻塞其他项（S1 + R2）。 */
+async function downloadQueueItem(awemeId) {
+  const it = queueItems.find((q) => q.awemeId === awemeId);
+  if (!it) return;
+  if (queueBusy.has(awemeId)) return;
+  if (!it.url) {
+    showResult($("queueResult"), "这一项缺少作品链接，可能识别不完整，先在页面上重新悬停一下", "err");
+    return;
+  }
+  queueBusy.add(awemeId);
+  renderQueueList();
+  try {
+    const sub = await chrome.runtime.sendMessage({
+      type: "submitDownload",
+      input: it.url,
+      label: it.title || undefined,
+      opts: {
+        skip_existing: true,
+        merge_motion_photo: true,
+        imageUrls: it.imageUrls || [],
+      },
+    });
+    if (!sub || !sub.ok) throw new Error(sub && sub.error || "提交失败");
+    // B 兜底：服务不可用 → 浏览器直下，无任务可轮询
+    if (sub.task && sub.task.direct) {
+      const n = sub.task.count || 0;
+      const fail = sub.task.failed || 0;
+      showResult($("queueResult"),
+        fail === 0 ? `已用浏览器下载 ${n} 张图片（服务未启动）`
+                   : `已用浏览器下载 ${n - fail} 张，${fail} 张失败`,
+        fail === 0 ? "ok" : "err");
+      queueBusy.delete(awemeId);
+      await refreshTasksAndQueue();
+      return;
+    }
+    const taskId = sub.task.task_id;
+    const label = it.title || "作品";
+    showResult($("queueResult"), `「${label}」已提交，正在下载…`, "");
+    // 该项独立轮询：其他项的轮询不受影响
+    startPoll(
+      taskId,
+      () => { refreshTasksAndQueue(); },
+      (t, err) => {
+        queueBusy.delete(awemeId);
+        if (err) {
+          showResult($("queueResult"), `「${label}」失败：${err}`, "err");
+        } else if (t && t.status === "done") {
+          showResult($("queueResult"), `「${label}」下载完成`, "ok");
+        } else if (t) {
+          showResult($("queueResult"), `「${label}」${statusLabel(t.status)}`, "");
+        }
+        refreshTasksAndQueue();
+      }
+    );
+  } catch (e) {
+    queueBusy.delete(awemeId);
+    showResult($("queueResult"), `提交失败：${e.message}`, "err");
+    renderQueueList();
+  }
+}
+
+/** 任务表 + 清单一起刷新（清单项状态徽标依赖任务表）。 */
+async function refreshTasksAndQueue() {
+  await loadTaskRows();
+  await loadQueueAndRender();
 }
 
 // ── 最近下载区（任务登记 + 重试） ────────────────────────────────
@@ -279,23 +440,36 @@ function queueItemStatus(it) {
 
 // ── 任务提交与轮询 ────────────────────────────────────────────────
 
+/** 轮询一个任务到终态。按 taskId 各自一条定时器——多处同时下载互不干扰（S1）。
+ *  同 taskId 重复调用会先停掉旧的，不会叠加。 */
 function startPoll(taskId, onUpdate, onDone) {
-  currentTaskId = taskId;
-  clearInterval(pollTimer);
-  pollTimer = setInterval(async () => {
+  stopPoll(taskId);
+  const timer = setInterval(async () => {
     const resp = await chrome.runtime.sendMessage({ type: "queryTask", taskId });
     if (!resp || !resp.ok) {
-      clearInterval(pollTimer);
+      stopPoll(taskId);
       onDone(null, resp && resp.error);
       return;
     }
     const t = resp.task;
     onUpdate(t);
     if (["done", "failed", "cancelled", "error"].includes(t.status)) {
-      clearInterval(pollTimer);
+      stopPoll(taskId);
       onDone(t, null);
     }
   }, 2500);
+  pollTimers.set(taskId, timer);
+}
+
+/** 停掉某任务（或全部）的轮询。 */
+function stopPoll(taskId) {
+  if (taskId === undefined) {
+    for (const t of pollTimers.values()) clearInterval(t);
+    pollTimers.clear();
+    return;
+  }
+  const t = pollTimers.get(taskId);
+  if (t) { clearInterval(t); pollTimers.delete(taskId); }
 }
 
 function renderProgress(el, task) {
@@ -376,7 +550,7 @@ $("btnBatch").addEventListener("click", async () => {
       taskId,
       (t) => renderProgress($("batchProgress"), t),
       (t, err) => {
-        $("btnBatch").disabled = false;
+        applyServiceGate();
         loadTasksAndRender();
         if (err) {
           showResult($("batchResult"), `失败：${err}`, "err");
@@ -387,7 +561,7 @@ $("btnBatch").addEventListener("click", async () => {
       }
     );
   } catch (e) {
-    $("btnBatch").disabled = false;
+    applyServiceGate();
     showResult($("batchResult"), `失败：${e.message}`, "err");
   }
 });
@@ -413,7 +587,7 @@ $("btnDownload").addEventListener("click", async () => {
     if (!sub || !sub.ok) throw new Error(sub && sub.error || "提交失败");
     // B 兜底：服务不可用时浏览器直下（direct），无真实任务可轮询，直接收尾
     if (sub.task && sub.task.direct) {
-      $("btnDownload").disabled = false;
+      applyServiceGate();
       loadTasksAndRender();
       const t = sub.task;
       const n = t.count || 0;
@@ -433,7 +607,7 @@ $("btnDownload").addEventListener("click", async () => {
       taskId,
       (t) => renderProgress($("workProgress"), t),
       (t, err) => {
-        $("btnDownload").disabled = false;
+        applyServiceGate();
         loadTasksAndRender();
         if (err) {
           showResult($("workResult"), `失败：${err}`, "err");
@@ -444,63 +618,36 @@ $("btnDownload").addEventListener("click", async () => {
       }
     );
   } catch (e) {
-    $("btnDownload").disabled = false;
+    applyServiceGate();
     showResult($("workResult"), `失败：${e.message}`, "err");
   }
 });
 
-// ── 待下载清单事件 ────────────────────────────────────────────────
+// ── 已选作品列表事件 ──────────────────────────────────────────────
 
-$("btnQueueAll").addEventListener("click", async () => {
-  if (!queueItems.length) return;
-  const btn = $("btnQueueAll");
+$("btnQueueAdd").addEventListener("click", async () => {
+  const pv = lastState && lastState.preview;
+  if (!pv || !pv.awemeId) return;
+  const btn = $("btnQueueAdd");
   btn.disabled = true;
-  $("queueResult").textContent = "";
-  try {
-    const resp = await chrome.runtime.sendMessage({ type: "queueDownloadAll" });
-    if (!resp || !resp.ok) throw new Error(resp && resp.error || "提交失败");
-    const submitted = resp.submitted || [];
-    const errN = submitted.filter((s) => s.error).length;
-    const directN = submitted.filter((s) => s.direct).length;
-    const taskN = submitted.filter((s) => !s.error && !s.direct).length;
-    let msg;
-    if (directN > 0 && taskN === 0) {
-      msg = `服务未启动，已用浏览器直接下载 ${directN} 个`;
-      showResult($("queueResult"), msg, "ok");
-    } else if (taskN > 0) {
-      const directTxt = directN > 0 ? `，${directN} 个已用浏览器直下` : "";
-      msg = `已提交 ${taskN} 个下载${directTxt}`;
-      if (errN > 0) {
-        showResult($("queueResult"), `${msg}，${errN} 个失败`, "err");
-      } else {
-        showResult($("queueResult"), `${msg}，去「最近下载」看进度`, "ok");
-      }
-    } else if (errN > 0) {
-      showResult($("queueResult"), `${errN} 个失败（服务未启动）`, "err");
-    } else {
-      showResult($("queueResult"), "没有新的可下载项", "");
-    }
-    loadTasksAndRender();
-    // 全下后自动轮询刷新任务列表，直到这批任务都到终态
-    if (taskN > 0) {
-      const tids = new Set(submitted.filter((s) => !s.error && !s.direct).map((s) => s.taskId));
-      let guard = 0;
-      const timer = setInterval(async () => {
-        guard += 1;
-        if (guard > 100) { clearInterval(timer); return; } // ~4分钟上限
-        const tresp = await chrome.runtime.sendMessage({ type: "getTasks" });
-        const tasks = tresp && tresp.ok ? (tresp.tasks || []) : [];
-        const pending = tasks.filter((t) => tids.has(t.taskId) &&
-          ["queued", "running"].includes(t.status));
-        loadTasksAndRender();
-        if (!pending.length) clearInterval(timer);
-      }, 2500);
-    }
-  } catch (e) {
-    showResult($("queueResult"), `失败：${e.message}`, "err");
-  } finally {
+  const resp = await chrome.runtime.sendMessage({
+    type: "queueAdd",
+    item: {
+      awemeId: pv.awemeId,
+      url: pv.url || "",
+      kind: pv.kind || "",
+      title: pv.title || "",
+      cover: pv.cover || "",
+      imageUrls: (lastState.imageUrls || []),
+    },
+  });
+  if (!resp || !resp.ok) {
+    showResult($("queueResult"), `加入失败：${(resp && resp.error) || "未知错误"}`, "err");
     btn.disabled = false;
+    return;
   }
+  await loadQueueAndRender();
+  showResult($("queueResult"), "已加入待下载", "ok");
 });
 
 $("btnQueueClear").addEventListener("click", async () => {
@@ -517,18 +664,10 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg && msg.type === "tabStateChanged") {
     const tab = msg.state || null;
     if (tab && tab.page) renderState(tab);
-    // 停够 3 秒确认入列（hoverdwell）→ 立刻刷新清单
+    // 唯一自动入列入口：主页悬停停够 2 秒（hoverdwell）→ 立刻刷列表。
+    // 打开作品页/切全屏播放不再自动入列（M6 起生效），所以这里不再按 preview 变化刷。
     if (tab && tab.reason === "hoverdwell") {
       loadQueueAndRender();
-      return;
-    }
-    // 预览到新作品也在 background 自动入列（单作品页/弹层）→ 刷新清单
-    if (tab && tab.preview && tab.preview.awemeId) {
-      const pid = tab.preview.awemeId;
-      if (pid !== lastPreviewId) {
-        lastPreviewId = pid;
-        loadQueueAndRender();
-      }
     }
   }
 });

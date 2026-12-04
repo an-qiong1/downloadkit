@@ -378,6 +378,15 @@ async function retryTask(taskId) {
 // ── 待下载清单（queue）：预览加入 → 攒批 → 全下 ─────────────────────
 
 const QUEUE_KEY = "dlkQueue";
+const QUEUE_MAX = 100; // 清单上限（超了淘汰最旧）
+
+/** 淘汰超出上限的最旧项（就地修改传入对象）。 */
+function pruneQueue(queue) {
+  const keys = Object.keys(queue);
+  if (keys.length <= QUEUE_MAX) return;
+  keys.sort((a, b) => (queue[a].addedAt || 0) - (queue[b].addedAt || 0));
+  for (const old of keys.slice(0, keys.length - QUEUE_MAX)) delete queue[old];
+}
 
 async function loadQueue() {
   try {
@@ -405,12 +414,8 @@ async function queueAdd(item) {
     addedAt: Date.now(),
   };
   queue[item.awemeId] = rec; // 同 id 覆盖，天然去重
-  // 只保留最近 50 个
-  const keys = Object.keys(queue);
-  if (keys.length > 50) {
-    keys.sort((a, b) => (queue[a].addedAt || 0) - (queue[b].addedAt || 0));
-    for (const old of keys.slice(0, keys.length - 50)) delete queue[old];
-  }
+  // 只保留最近 100 个（合并成唯一列表后入列机会变多，S5）
+  pruneQueue(queue);
   await saveQueue(queue);
   return rec;
 }
@@ -432,11 +437,7 @@ async function queueAutoAdd(item) {
     auto: true,
   };
   queue[item.awemeId] = rec;
-  const keys = Object.keys(queue);
-  if (keys.length > 50) {
-    keys.sort((a, b) => (queue[a].addedAt || 0) - (queue[b].addedAt || 0));
-    for (const old of keys.slice(0, keys.length - 50)) delete queue[old];
-  }
+  pruneQueue(queue);
   await saveQueue(queue);
   return true;
 }

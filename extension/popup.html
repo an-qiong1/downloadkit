@@ -29,7 +29,7 @@
     padding: 10px 14px;
     border-bottom: 1px solid var(--line);
   }
-  header .logo { width: 22px; height: 22px; border-radius: 6px; }
+  header .logo { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
   header h1 { font-size: 14px; font-weight: 600; flex: 1; }
   header .status {
     font-size: 11px; color: var(--muted);
@@ -67,10 +67,6 @@
   }
   button.ghost:hover { background: #f3f4f6; }
   button:disabled { opacity: .5; cursor: not-allowed; }
-  .auto-hint {
-    flex: 1; align-self: center; font-size: 11px;
-    color: var(--ok); white-space: nowrap;
-  }
   .mono { font-family: Consolas, monospace; font-size: 11px; }
   .empty { color: var(--muted); padding: 6px 0; font-size: 12px; }
   .progress { margin-top: 8px; font-size: 12px; color: var(--text); }
@@ -136,6 +132,14 @@
   .qitem .qs.running { color: #b45309; border-color: #fcd34d; background: #fffbeb; }
   .qitem .qs.done { color: var(--ok); border-color: var(--ok); }
   .qitem .qs.failed { color: var(--err); border-color: var(--err); }
+  .qitem .qdl {
+    flex: 0 0 auto; border: 1px solid var(--accent); background: #fff;
+    color: var(--accent); font-size: 11px; padding: 2px 8px;
+    border-radius: 4px; cursor: pointer;
+  }
+  .qitem .qdl:hover { background: var(--accent); color: #fff; }
+  .qitem .qdl:disabled { opacity: .45; cursor: not-allowed; }
+  .qitem .qdl:disabled:hover { background: #fff; color: var(--accent); }
   .qitem .qrm {
     flex: 0 0 auto; border: none; background: transparent;
     color: var(--err); font-size: 12px; padding: 2px 4px; cursor: pointer;
@@ -147,7 +151,7 @@
 </head>
 <body>
 <header>
-  <div class="logo" style="background:linear-gradient(135deg,#2563eb,#7c3aed);"></div>
+  <img class="logo" id="hdrLogo" src="icons/icon128.png" alt="">
   <h1>DownloadKit</h1>
   <div class="status" id="svcStatus"><span class="dot" id="svcDot"></span><span id="svcText">检测中…</span></div>
 </header>
@@ -171,7 +175,7 @@
     <div class="t" id="previewTitle">…</div>
     <div class="s" id="previewMeta"></div>
     <div class="row">
-      <span id="autoQueueHint" class="auto-hint"></span>
+      <button id="btnQueueAdd" class="ghost">加入待下载</button>
       <button id="btnDownload">下载这个作品</button>
     </div>
     <div class="progress" id="workProgress" style="display:none;"></div>
@@ -180,11 +184,10 @@
 </section>
 
 <section id="secQueue" style="display:none;">
-  <div class="sec-title">待下载</div>
+  <div class="sec-title">已选作品</div>
   <div class="qbar">
     <span class="qcount" id="queueCount">0 个作品</span>
     <button id="btnQueueClear" class="ghost">清空</button>
-    <button id="btnQueueAll">全部下载</button>
   </div>
   <div class="qlist" id="queueList"></div>
   <div class="result" id="queueResult"></div>
@@ -201,7 +204,7 @@
 </section>
 
 <footer>
-  <span id="footerText">DownloadKit 下载助手 v0.3.0</span>
+  <span id="footerText">DownloadKit 下载助手 v0.4.0</span>
 </footer>
 
 <script src="popup.js"></script>
