@@ -1,0 +1,136 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "Q1_initialDoneHidden",
+      "ok": true,
+      "rows": [
+        {
+          "id": "111",
+          "cls": "qitem done-hidden",
+          "hiddenByClass": true,
+          "visible": false,
+          "status": "已下过 ✓"
+        },
+        {
+          "id": "222",
+          "cls": "qitem",
+          "hiddenByClass": false,
+          "visible": true,
+          "status": "下载失败"
+        },
+        {
+          "id": "333",
+          "cls": "qitem",
+          "hiddenByClass": false,
+          "visible": true,
+          "status": "未下载"
+        }
+      ],
+      "count": "2 个作品（已隐藏 1 个已下过）",
+      "btn": "显示已下过"
+    },
+    {
+      "step": "Q2_clickShowsDone",
+      "ok": true,
+      "rows": [
+        {
+          "id": "111",
+          "cls": "qitem",
+          "hiddenByClass": false,
+          "visible": true,
+          "status": "已下过 ✓"
+        },
+        {
+          "id": "222",
+          "cls": "qitem",
+          "hiddenByClass": false,
+          "visible": true,
+          "status": "下载失败"
+        },
+        {
+          "id": "333",
+          "cls": "qitem",
+          "hiddenByClass": false,
+          "visible": true,
+          "status": "未下载"
+        }
+      ],
+      "count": "3 个作品",
+      "btn": "隐藏已下过"
+    },
+    {
+      "step": "Q3_clickHidesDone",
+      "ok": true,
+      "rows": [
+        {
+          "id": "111",
+          "cls": "qitem done-hidden",
+          "hiddenByClass": true,
+          "visible": false,
+          "status": "已下过 ✓"
+        },
+        {
+          "id": "222",
+          "cls": "qitem",
+          "hiddenByClass": false,
+          "visible": true,
+          "status": "下载失败"
+        },
+        {
+          "id": "333",
+          "cls": "qitem",
+          "hiddenByClass": false,
+          "visible": true,
+          "status": "未下载"
+        }
+      ],
+      "count": "2 个作品（已隐藏 1 个已下过）",
+      "btn": "显示已下过"
+    },
+    {
+      "step": "Q4_toggleFiveTimes",
+      "ok": true,
+      "seq": [
+        {
+          "btn": "隐藏已下过",
+          "hidden": 0
+        },
+        {
+          "btn": "显示已下过",
+          "hidden": 1
+        },
+        {
+          "btn": "隐藏已下过",
+          "hidden": 0
+        },
+        {
+          "btn": "显示已下过",
+          "hidden": 1
+        },
+        {
+          "btn": "隐藏已下过",
+          "hidden": 0
+        }
+      ]
+    },
+    {
+      "step": "Q5_otherRowsAlwaysVisible",
+      "ok": true,
+      "bad": []
+    },
+    {
+      "step": "Q6_sigCoversHideDone",
+      "ok": true,
+      "rebuilds": 0,
+      "rebuilt": true
+    },
+    {
+      "step": "Q7_emptyQueueSafe",
+      "ok": true,
+      "err": "",
+      "secHidden": true,
+      "rows": 0
+    }
+  ]
+}

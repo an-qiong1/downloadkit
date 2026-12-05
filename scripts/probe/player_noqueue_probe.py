@@ -61,7 +61,8 @@ async def submit_download(sw):
         "    const d = await globalThis.__dlk.submitDownload(p.url,"
         "      {skip_existing:true, merge_motion_photo:true, imageUrls:[]});"
         "    return {ok:true, direct:!!(d&&d.direct), taskId: d && d.task_id};"
-        "  } catch (e) { return {ok:false, error:String(e)}; }", VIDEO_ID)
+        "  } catch (e) { return {ok:false, error:String(e)}; }"
+        "}", VIDEO_ID)
 
 
 async def main():
@@ -143,17 +144,19 @@ async def main():
                          wait_until="domcontentloaded", timeout=45000)
         await page2.wait_for_timeout(10000)
         try:
-            await page2.evaluate(
-                "() => { document.querySelectorAll('[id^=\\\\'login-full-panel\\\\'],"
-                " [class*=\\\\'login-cover\\\\'], .login-guide, [class*=\\\\'LoginPanel\\\\']')"
-                " .forEach(el => el.remove()); }")
+            await page2.evaluate("""() => {
+              document.querySelectorAll(
+                '[id^="login-full-panel"], [class*="login-cover"],'
+                + ' .login-guide, [class*="LoginPanel"]'
+              ).forEach(el => el.remove());
+            }""")
         except Exception:
             pass
         cards = await page2.evaluate("""() => {
           const seen = new Set(); const out = [];
           document.querySelectorAll("[data-aweme-id]").forEach(el => {
             const id = el.getAttribute("data-aweme-id") || "";
-            if (!/^\\\\d{15,20}$/.test(id) || seen.has(id)) return;
+            if (!/^[0-9]{15,20}$/.test(id) || seen.has(id)) return;
             const r = el.getBoundingClientRect();
             if (r.width < 60 || r.height < 60 || el.offsetParent === null) return;
             if (r.top < 0 || r.top > window.innerHeight - 100) return;

@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "P1_modalBox_by_id",
+      "ok": true,
+      "got": "dy-modal-video-container-waterFall"
+    },
+    {
+      "name": "P2_feed_to_modal",
+      "ok": true,
+      "got": {
+        "fromPage": "modal",
+        "sent": 1
+      }
+    },
+    {
+      "name": "P3_no_broadcast_storm",
+      "ok": true,
+      "got": {
+        "sent": 0
+      }
+    },
+    {
+      "name": "P4_no_upgrade_when_closed",
+      "ok": true,
+      "got": {
+        "fromPage": "feed",
+        "isOpen": false
+      }
+    },
+    {
+      "name": "P5_modal_to_player",
+      "ok": true,
+      "got": {
+        "fromPage": "player",
+        "sent": 1
+      }
+    },
+    {
+      "name": "P6_no_repeat_player",
+      "ok": true,
+      "got": {
+        "sent": 0
+      }
+    },
+    {
+      "name": "P7_creator_untouched",
+      "ok": true,
+      "got": {
+        "fromPage": "creator",
+        "awemeId": "7700000000000000009"
+      }
+    }
+  ],
+  "nodeError": ""
+}
