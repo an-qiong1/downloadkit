@@ -51,6 +51,22 @@
         "preview": null,
         "sent": 0
       }
+    },
+    {
+      "name": "H7_card_preview_not_recognized_as_playing",
+      "ok": true,
+      "got": {
+        "preview": null,
+        "sent": 0
+      }
+    },
+    {
+      "name": "H8_main_player_recognized",
+      "ok": true,
+      "got": {
+        "id": "7700000000000000001",
+        "fromPage": "player"
+      }
     }
   ],
   "nodeError": ""

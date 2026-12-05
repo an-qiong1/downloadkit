@@ -11,6 +11,8 @@
   H3 作品页（work）刚悬停过 → 仍让路，不抢悬停预览（非主页行为不回退）
   H4 主页播放视频切到新 id → 预览跟着走
   H5 主页无可见视频 → 不误识别（保持空）
+  H7 卡片内悬停预览小播放器（带卡片特征类）→ 不算「正在播放」，不识别
+  H8 主页主播放器（无卡片特征）→ 正常识别为「正在播放」
   H6 popup 预览卡标题为「正在播放」，不再叫「当前预览」
 """
 import json
@@ -82,6 +84,26 @@ function setPlaying(id) {
   holder.parentElement = el({ tagName: 'BODY' });
   const video = el({ tagName: 'VIDEO', getBoundingClientRect: () => ({width: 500, height: 400}),
                      parentElement: holder });
+  setDocument((sel) => (sel === 'video' ? [video] : []));
+}
+/** 造一个"卡片内悬停预览小播放器"：祖先链带卡片特征类 + video_<id>。
+ *  真实主页悬停结构：video → xg-video-container → xgplayer →
+ *  basePlayerContainer(video_<id>) → videoImage → waterfall-videoCardContainer
+ *  → discover-video-card-item。 */
+function setCardPreview(id) {
+  const card = el({ className: 'OeaWUf2h discover-video-card-item wsHpfZHO',
+                    id: id,
+                    getAttribute: (a) => (a === 'data-aweme-id' ? id : null),
+                    parentElement: null });
+  card.parentElement = el({ tagName: 'BODY' });
+  const holder = el({ className: 'xgpUb0ay basePlayerContainer HsIk8rbj video_' + id + ' NCFy9xCi',
+                      getAttribute: () => null, parentElement: card });
+  const player = el({ className: 'xgplayer xgplayer-pc xgplayer-playing',
+                      getAttribute: () => null, parentElement: holder });
+  const container = el({ tagName: 'XG-VIDEO-CONTAINER', className: 'xg-video-container',
+                         getAttribute: () => null, parentElement: player });
+  const video = el({ tagName: 'VIDEO', getBoundingClientRect: () => ({width: 343, height: 193}),
+                     currentSrc: 'blob:https://www.douyin.com/abc', parentElement: container });
   setDocument((sel) => (sel === 'video' ? [video] : []));
 }
 function noVideo() { setDocument(() => []); }
@@ -156,6 +178,29 @@ p = F.getLastPreview();
 check('H5_feed_no_video_no_false_positive',
       p === null && msgsSince(n0).length === 0,
       {preview: p, sent: msgsSince(n0).length});
+
+// ── H7 卡片内悬停预览播放器 ≠ 正在播放（核心：不能把预览当主视频）──
+setLocation('/jingxuan', '');
+setCardPreview(AID1);
+F.setLastPreview(null);
+F.setLastHoverAt(0);
+n0 = globalThis.__MSGS.length;
+F.syncPlayingPreview();
+p = F.getLastPreview();
+check('H7_card_preview_not_recognized_as_playing',
+      p === null && msgsSince(n0).length === 0,
+      {preview: p, sent: msgsSince(n0).length});
+
+// ── H8 主页主播放器（无卡片特征）正常识别 ───────────────────────
+setLocation('/jingxuan', '');
+setPlaying(AID1);
+F.setLastPreview(null);
+F.setLastHoverAt(0);
+F.syncPlayingPreview();
+p = F.getLastPreview();
+check('H8_main_player_recognized',
+      p && p.awemeId === AID1 && p.fromPage === 'player',
+      p && {id: p.awemeId, fromPage: p.fromPage});
 
 console.log('RESULT=' + JSON.stringify(results));
 '''

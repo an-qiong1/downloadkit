@@ -1,0 +1,208 @@
+{
+  "sw": true,
+  "stateA_noHover": {
+    "videos": [
+      {
+        "i": 0,
+        "w": 1280,
+        "h": 0,
+        "x": 0,
+        "y": 720,
+        "src": "",
+        "chain": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "FyMDtTPg LivePlayer_PreCreatePlayer douyin-player douyin-player-controls-autohide douyin-player-pause douyin-player-isloading douyin-player-inactive",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "__pre_create_player__",
+            "id": "",
+            "aweme": ""
+          }
+        ]
+      }
+    ],
+    "playerCandidates": [],
+    "url": "https://www.douyin.com/jingxuan"
+  },
+  "stateA_preview": null,
+  "hoverCard": {
+    "x": 355.6000061035156,
+    "y": 249.52500915527344
+  },
+  "stateB_hover": {
+    "videos": [
+      {
+        "i": 0,
+        "w": 343,
+        "h": 193,
+        "x": 184,
+        "y": 108,
+        "src": "blob:https://www.douyin.com/0277a742-d06f-44a1-a8ba-b15059678b1c",
+        "chain": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "XG-VIDEO-CONTAINER",
+            "cls": "xg-video-container",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "xgplayer xgplayer-pc xgplayer-playing xgplayer-inactive",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "xgpUb0ay basePlayerContainer HsIk8rbj video_7682318651353042228 NCFy9xCi",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "MVEmDJ0t",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "qZOOK9od THR_9AUt videoImage",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "ZH8C4ExR",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "Y9bbSP12 Yhcama3d waterfall-videoCardContainer jingxuanVideoCard jxBorderRadiusOptimize isSmallCard Lc758leV",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+            "id": "7682318651353042228",
+            "aweme": "7682318651353042228"
+          },
+          {
+            "tag": "DIV",
+            "cls": "vg6ZqNFG",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "ny627FHf jingxuan-scroll-element",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "bnAnKmj1 jingxuanFeedList",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "_bpJj4nI",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "YVnauB2P",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "semi-tabs-pane-motion-overlay",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "semi-tabs-pane-active semi-tabs-pane",
+            "id": "semiTabPanel0",
+            "aweme": ""
+          }
+        ]
+      },
+      {
+        "i": 1,
+        "w": 1280,
+        "h": 0,
+        "x": 0,
+        "y": 720,
+        "src": "",
+        "chain": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "FyMDtTPg LivePlayer_PreCreatePlayer douyin-player douyin-player-controls-autohide douyin-player-pause douyin-player-isloading douyin-player-inactive",
+            "id": "",
+            "aweme": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "__pre_create_player__",
+            "id": "",
+            "aweme": ""
+          }
+        ]
+      }
+    ],
+    "playerCandidates": [
+      {
+        "tag": "DIV",
+        "cls": "xgpUb0ay basePlayerContainer HsIk8rbj video_7682318651353042228 NCFy9xCi",
+        "id": "",
+        "aweme": "",
+        "w": 343,
+        "h": 193
+      }
+    ],
+    "url": "https://www.douyin.com/jingxuan"
+  },
+  "stateB_preview": {
+    "page": {
+      "type": "feed",
+      "feed": "jingxuan",
+      "url": "https://www.douyin.com/jingxuan"
+    },
+    "preview": {
+      "awemeId": "7682318651353042228",
+      "kind": "video",
+      "url": "https://www.douyin.com/video/7682318651353042228",
+      "title": "知否放大镜110｜低头，才能看见水里，映着天 #知否知否应是绿肥红瘦 #知否知否 #知否放大镜 #飞奔啊蜗牛 #知否解说",
+      "cover": "https://p3-pc-sign.douyinpic.com/image-cut-tos/dp_073b7800c209c439e1cc681d8fadd076~tplv-dy-resize-walign-adapt-aq:540:q75.jpeg?biz_tag=aweme_video&from=1189464143&lk3s=46e5c84f&s=PackSourceEnum_DOUYIN_WEB_NEW_PAGE&sc=cover&se=false&x-expires=1797674400&x-signature=zyLzSYLFsS7RgGq9guOv8wyt4KE%3D",
+      "authorSecUid": "",
+      "fromPage": "feed",
+      "ts": 1796466581241
+    }
+  }
+}
