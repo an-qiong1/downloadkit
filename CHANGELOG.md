@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-05 第五轮：登录态「假成功」）
+
+- B站：落盘 cookie 名字齐全就判「已登录」，但 cookie 过期/被踢后名字还在 → 假成功。改为必须用 `/x/web-interface/nav` 接口确认 `code==0 && isLogin==true` 才算登录；加 30s TTL 缓存避免前端轮询频繁打接口；接口超时/异常一律保守判未登录；退出登录时清缓存。
+- 网易云：`is_logged_in` 只看 `credential_present`（有没有 MUSIC_U），凭据失效时仍报已登录 → 改为必须同时 `authenticated==true`。
+- 顺手修网易云登录失败文案乱码「见过主页使」→「见主页说明」。
+- 新增 `tests/test_login_state_probe.py`（13 例：B站假成功/真登录/缺 cookie 短路/nav 四种响应/TTL 缓存/网易云四种凭据态/乱码文案）。
+
 ### 优化（2026-12-05 第五轮：批量解析并发）
 
 把 `/api/video/batch-parse` 从「for 循环逐个 await」改成 `Semaphore(4) + gather` 并发：
