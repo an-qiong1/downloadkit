@@ -62,6 +62,17 @@
       "ok": true,
       "name": "另一个作者",
       "uid": "SEC_OTHER"
+    },
+    {
+      "step": "F9_secUidHiddenNoOverflow",
+      "ok": true,
+      "uidDisplay": "none",
+      "uidHasHidden": true,
+      "uidVisible": false,
+      "itemOverflow": false,
+      "itemWidth": 312,
+      "popWidth": 340,
+      "name": "测试作者"
     }
   ]
 }

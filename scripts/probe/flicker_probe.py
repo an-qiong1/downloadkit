@@ -56,7 +56,8 @@ async def main():
         if sw is None:
             step({"step": "sw", "ok": False, "error": "SW 未启动"})
             await ctx.close()
-            OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+            OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2),
+                           encoding="utf-8", newline="\n")
             print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
             return
 
@@ -180,12 +181,40 @@ async def main():
         step({"step": "F6_creatorSwitchResets",
               "ok": f6["name"] == "另一个作者" and f6["uid"] == "SEC_OTHER", **f6})
 
+        # ── F9 作者名下面那串原始 secUid 不显示、不撑破卡片（新问题 2）──
+        # 真机现象：插件在「当前作者主页」名称下面显示一长串乱码并超出卡片。
+        # 根因：渲染的是原始 secUid（MS4wLjABAAAA…），无换行/溢出规则。
+        # 修复：节点保留但 hidden 不参与布局，并给 .item .s 加断行兜底。
+        f9 = await page.evaluate("""() => {
+          lastState = {page:{type:'creator', secUid:'MS4wLjABAAAAV3EXAMPLE-VERY-LONG-SEC-UID-STRING-0123456789'},
+                       creator:{nickname:'测试作者', secUid:'MS4wLjABAAAAV3EXAMPLE-VERY-LONG-SEC-UID-STRING-0123456789'},
+                       preview:null};
+          renderState(lastState);
+          const uid = document.getElementById('creatorUid');
+          const cs = window.getComputedStyle(uid);
+          const item = document.querySelector('#secCreators .item').getBoundingClientRect();
+          const pop = document.documentElement.getBoundingClientRect();
+          return {
+            uidDisplay: cs.display,
+            uidHasHidden: uid.hasAttribute('hidden'),
+            uidVisible: uid.getBoundingClientRect().width > 0,
+            itemOverflow: Math.round(item.width) > Math.round(pop.width) + 1,
+            itemWidth: Math.round(item.width),
+            popWidth: Math.round(pop.width),
+            name: document.getElementById('creatorName').textContent,
+          };
+        }""")
+        step({"step": "F9_secUidHiddenNoOverflow",
+              "ok": (f9["uidDisplay"] == 'none' and f9["uidHasHidden"]
+                     and not f9["uidVisible"] and not f9["itemOverflow"]
+                     and f9["name"] == '测试作者'), **f9})
+
         await page.close()
         await ctx.close()
 
     result["ok"] = bool(result["steps"]) and all(s["ok"] for s in result["steps"])
     OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str),
-                   encoding="utf-8")
+                   encoding="utf-8", newline="\n")
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str), flush=True)
 
 
