@@ -385,10 +385,18 @@ async function listTasks() {
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 }
 
-/** 提交成功后登记任务元数据（label 供 popup 展示；storage 持久化，重开弹窗可恢复）。 */
-async function registerTask(taskId, meta) {
-  const tasks = await loadTasks();
-  tasks[taskId] = {
+/** 只保留最近 N 条任务（就地修改传入对象）。抽出来供单条登记与批量共用。 */
+function pruneTasks(tasks, max = 20) {
+  const ids = Object.keys(tasks);
+  if (ids.length <= max) return;
+  ids.sort((a, b) => (tasks[a].createdAt || 0) - (tasks[b].createdAt || 0));
+  for (const old of ids.slice(0, ids.length - max)) delete tasks[old];
+}
+
+/** 构造一条任务登记记录（纯函数，不碰 storage；批量登记靠它避免每项读写）。 */
+function makeTaskRecord(taskId, meta) {
+  const now = Date.now();
+  return {
     taskId,
     input: meta.input || "",
     kind: meta.kind || "",
@@ -400,16 +408,17 @@ async function registerTask(taskId, meta) {
     errors: [],
     paths: [],
     outputDirs: [],
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+    createdAt: now,
+    updatedAt: now,
     notified: false,
   };
-  // 只保留最近 20 条
-  const ids = Object.keys(tasks);
-  if (ids.length > 20) {
-    ids.sort((a, b) => (tasks[a].createdAt || 0) - (tasks[b].createdAt || 0));
-    for (const old of ids.slice(0, ids.length - 20)) delete tasks[old];
-  }
+}
+
+/** 提交成功后登记任务元数据（label 供 popup 展示；storage 持久化，重开弹窗可恢复）。 */
+async function registerTask(taskId, meta) {
+  const tasks = await loadTasks();
+  tasks[taskId] = makeTaskRecord(taskId, meta);
+  pruneTasks(tasks);
   await saveTasks(tasks);
   ensurePollAlarm();
   return tasks[taskId];
@@ -544,44 +553,86 @@ async function queueList() {
     .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 }
 
-/** 全部下载：对清单里还没在下的逐个提交，返回本次提交的任务 id 列表。
- *  已提交过（任务表存在相同 input 且非终态）的自动跳过，避免重复下。 */
+/** 全部下载：对清单里还没在下的提交任务，返回与本次提交项一一对应的结果列表。
+ *
+ * 2026-12-05 方向 B（M4 剩下的另一半）：
+ *   旧实现循环里每项都 await registerTask，而 registerTask 每次 loadTasks+saveTasks
+ *   （storage 全量读写），N 项 = 2N 次读写；submitDownload 也串行。批量下几百个
+ *   作品时慢且长时间占住 Service Worker。
+ *   现在：一次 loadQueue + 一次 loadTasks → 筛出待提交项 → 并发上限 3 提交 →
+ *   新任务攒进内存对象 → 一次 saveTasks 落盘。storage 读写从 O(N) 降到 O(1)。
+ *
+ * 守住的既有语义（改的是性能，不是行为）：
+ *   · 每项独立终态：results 用固定下标写入，严格对应 pending 顺序，单条异常只占自己那格
+ *   · 批内/跨批去重：claimed 集合含持久化未终态任务 + 本批已占位 url，同 input 不重复提交
+ *   · B 兜底 direct 项不进任务表，直接记为成功
+ *   · 不改变 popup 消费的返回结构（taskId/awemeId/input/direct/count/failed/error）
+ */
+const QUEUE_CONCURRENCY = 3;  // 并发提交上限：太高会打爆 Service Worker / 服务
+
 async function queueDownloadAll() {
-  const queue = await loadQueue();
-  const tasks = await loadTasks();
+  const [queue, persistedTasks] = await Promise.all([loadQueue(), loadTasks()]);
   const items = Object.values(queue).sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
-  const submitted = [];
+
+  // 已占用的 input：持久化里未终态的 + 本批即将提交的，避免重复下
+  const claimed = new Set(
+    Object.values(persistedTasks)
+      .filter((t) => ["queued", "running", "paused"].includes(t.status))
+      .map((t) => t.input)
+  );
+  const pending = [];
   for (const it of items) {
-    if (!it.url) continue;
-    // 查任务表是否已有同 input 的任务在跑/已完成
-    const same = Object.values(tasks).find(
-      (t) => t.input === it.url && ["queued", "running"].includes(t.status));
-    if (same) continue;
-    try {
-      const opts = {
-        skip_existing: true,
-        merge_motion_photo: true,
-        imageUrls: it.imageUrls || [],
-      };
-      const d = await submitDownload(it.url, opts);
-      // B 兜底直下：不进任务表（无真实任务 Id），直接记为成功
-      if (d && d.direct) {
-        submitted.push({ taskId: d.task_id, awemeId: it.awemeId, input: it.url, direct: true, count: d.count || 0, failed: d.failed || 0 });
-        continue;
+    if (!it.url || claimed.has(it.url)) continue;
+    claimed.add(it.url);   // 提前占位，批内后续同 url 跳过
+    pending.push(it);
+  }
+
+  const newTasks = {};                     // 本批新登记任务，最后一次性写盘
+  const results = new Array(pending.length); // 固定下标 → 严格保序、每项独立终态
+  let cursor = 0;
+  async function worker() {
+    while (cursor < pending.length) {
+      const idx = cursor++;
+      const it = pending[idx];
+      try {
+        const opts = {
+          skip_existing: true,
+          merge_motion_photo: true,
+          imageUrls: it.imageUrls || [],
+        };
+        const d = await submitDownload(it.url, opts);
+        // B 兜底直下：不进任务表（无真实任务 Id），直接记为成功
+        if (d && d.direct) {
+          results[idx] = { taskId: d.task_id, awemeId: it.awemeId, input: it.url, direct: true, count: d.count || 0, failed: d.failed || 0 };
+          continue;
+        }
+        newTasks[d.task_id] = makeTaskRecord(d.task_id, {
+          input: it.url,
+          kind: d.kind || it.kind,
+          label: it.title || "下载任务",
+          options: opts, // 清单批量也带上 merge_motion_photo（实况默认合成）
+        });
+        results[idx] = { taskId: d.task_id, awemeId: it.awemeId, input: it.url };
+      } catch (e) {
+        // 单个失败不阻塞整批；只占自己那一格
+        results[idx] = { awemeId: it.awemeId, input: it.url, error: String(e) };
       }
-      await registerTask(d.task_id, {
-        input: it.url,
-        kind: d.kind || it.kind,
-        label: it.title || "下载任务",
-        options: opts, // 清单批量也带上 merge_motion_photo（实况默认合成）
-      });
-      submitted.push({ taskId: d.task_id, awemeId: it.awemeId, input: it.url });
-    } catch (e) {
-      // 单个失败不阻塞整批；记到返回里由 popup 展示
-      submitted.push({ awemeId: it.awemeId, input: it.url, error: String(e) });
     }
   }
-  return submitted;
+
+  const n = Math.min(QUEUE_CONCURRENCY, pending.length);
+  await Promise.all(Array.from({ length: n }, () => worker()));
+
+  // 一次写盘：并发 await 期间其它下载可能也登记了任务，重新读一次再合并，
+  // 避免用开头的快照覆盖掉它们的写入（MV3 SW 单线程但 await 点会交错）。
+  if (Object.keys(newTasks).length) {
+    const latest = await loadTasks();
+    const tasks = { ...latest, ...newTasks };
+    pruneTasks(tasks);
+    await saveTasks(tasks);
+    ensurePollAlarm();
+  }
+  return results;
 }
 
 /** B 兜底：服务不可用时，用浏览器下载器直下图文图片。
@@ -678,7 +729,7 @@ ensurePollAlarm();
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
 globalThis.__dlk = {
   findService, clearServiceCache, ensureService, submitDownload, queryTask, cancelTask, pauseTask, resumeTask, getStateForTab,
-  registerTask, listTasks, pollTasks, retryTask, downloadImagesDirect,
+  registerTask, listTasks, pollTasks, retryTask, downloadImagesDirect, makeTaskRecord, pruneTasks,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
   backfillQueueCover,
 };
