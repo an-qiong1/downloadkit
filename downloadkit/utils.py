@@ -13,6 +13,18 @@ from .logger import get_logger
 
 _log = get_logger("utils")
 
+# ── 配置进程内缓存（第五轮待办4）──────────────────────────────────
+# 批量场景里 load_config 被高频调用（proxy/yt-dlp/订阅…每次都读盘），
+# 这里按 (mtime_ns, size) 缓存解析结果；文件被外部改动后 mtime/size 变化
+# 自动失效。返回给调用方的必须是副本，避免调用方改到缓存污染全局。
+_config_cache: dict = {"key": None, "data": None}
+
+
+def clear_config_cache() -> None:
+    """清掉配置缓存（save_config 写盘后、测试隔离时调用）。"""
+    _config_cache.update(key=None, data=None)
+
+
 # Windows：GUI 进程（PyInstaller console=False）启动控制台子程序（yt-dlp / ffmpeg /
 # powershell）时，若不显式隐藏，系统会为子进程新开一个可见的命令行窗口 —— 批量
 # 下载时表现为"连续弹出黑框"。所有 create_subprocess_exec / Popen 都该带上它。
@@ -415,6 +427,19 @@ def _migrate_config(config: dict) -> dict:
 
 def load_config() -> dict:
     path = _config_path()
+
+    # ── 进程内缓存（第五轮待办4）────────────────────────────────────────
+    # 批量场景高频调用，先按 (mtime_ns, size) 判断是否可直接返回缓存副本。
+    # 注意必须 deepcopy 返回，防止调用方改到缓存对象污染后续调用。
+    try:
+        st = path.stat()
+        cache_key = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        cache_key = None
+    if cache_key is not None and _config_cache["key"] == cache_key:
+        import copy
+        return copy.deepcopy(_config_cache["data"])
+
     if not path.exists():
         return _normalize_config({})
 
@@ -451,6 +476,10 @@ def load_config() -> dict:
             # 落盘失败也无所谓，下次启动还会再尝试
             pass
 
+    # 存缓存（存副本，与返回给调用方的对象隔离）
+    if cache_key is not None:
+        import copy
+        _config_cache.update(key=cache_key, data=copy.deepcopy(config))
     return config
 
 
@@ -508,6 +537,8 @@ def save_config(config: dict) -> None:
 
         # 原子替换（Windows 上 os.replace 也是原子的）
         os.replace(tmp_path, path)
+        # 写盘后清缓存：让后续 load_config 立刻拿到新值（第五轮待办4）
+        clear_config_cache()
     except Exception:
         # 写失败时清理临时文件
         tmp_path.unlink(missing_ok=True)
