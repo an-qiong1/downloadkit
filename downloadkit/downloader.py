@@ -114,7 +114,10 @@ async def download_song(song: SongInfo, progress=None, task_id: str = None, outp
     if result and result.exists():
         try:
             enriched = await enrich_metadata(song)
-            write_tags(result, enriched)
+            # 打标签是同步 IO（mutagen 读写 MP3 + 内嵌封面），丢到线程避免
+            # 阻塞事件循环（第五轮待办6）。流式下载块写入不改：每块必写，
+            # to_thread 反而引入文件句柄竞态。
+            await asyncio.to_thread(write_tags, result, enriched)
         except Exception as e:
             logger.warning(f"[post] 打标签失败（不影响下载）: {e}")
 
