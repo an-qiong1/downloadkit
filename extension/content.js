@@ -364,12 +364,31 @@
     return "";
   }
 
+  /** 判断 video 是否属于「作品卡片内的悬停预览小播放器」。
+   *  主页悬停卡片时，卡片内会冒出 xgplayer 小播放器（带 video_<id>），
+   *  但它只是悬停预览，不是页面真正在播的主视频——把它当「正在播放」会把
+   *  真正的主视频挤掉（用户实测：悬停预览被识别成正在播放，真正在播识别不到）。
+   *  卡片特征类：discover-video-card-item / waterfall-videoCardContainer /
+   *  jingxuanVideoCard / isSmallCard（主页卡片容器，主播放器不会带这些）。 */
+  function isCardPreviewVideo(v) {
+    let n = v;
+    for (let i = 0; i < 14 && n && n.tagName !== "BODY"; i++) {
+      const cls = (n.className || "").toString();
+      if (/discover-video-card-item|waterfall-videoCardContainer|jingxuanVideoCard|isSmallCard/.test(cls)) {
+        return true;
+      }
+      n = n.parentElement;
+    }
+    return false;
+  }
+
   /** 从页面 DOM 读当前正在播放/浏览的作品 id。
    *  信号按可靠性排序（只认「可见视频 + 它的祖先链」，绝不用弹层容器里第一个
    *  data-aweme-id——那个常是推荐卡/相邻视频，会把预览抢成上一条）：
    *   1. 可见 video 祖先链上的 video_<id> class（弹层/作品页有效）
    *   2. 可见 video 祖先链上的 data-aweme-id 属性（前端改版后 class 可能变）
    *   3. 可见 video 的 src 含 aweme_id 参数（feed 小窗自动播放兜底）
+   *  卡片内的悬停预览小播放器（isCardPreviewVideo）直接跳过，不算「正在播放」。
    *  只在「有可见 video」时启用，首页静态卡（无 video）不会误触发。
    *  @returns {{id:string,kind:string,title:string}|null}
    */
@@ -379,6 +398,8 @@
       const r = v.getBoundingClientRect();
       // feed 里的小窗播放器可能只有 120px 高，放宽到「宽>=120 且高>=80」
       if (r.width < 120 || r.height < 80) continue;
+      // 卡片内的悬停预览小播放器不算「正在播放」——它是预览，不是主视频
+      if (isCardPreviewVideo(v)) continue;
       let n = v;
       for (let i = 0; i < 14 && n && n.tagName !== "BODY"; i++) {
         const cls = (n.className || "").toString();
