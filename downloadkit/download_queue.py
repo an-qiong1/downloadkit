@@ -273,6 +273,13 @@ class DownloadQueue:
         task.status = TaskStatus.PENDING
         task.error = ""
 
+        # 外部执行的任务（agent 链路）：它自己的协程还在跑，队列里没有
+        # download_func 可重新入队；把状态翻回「下载中」就好 —— 下载链的
+        # 暂停检查点看到 is_paused 变 False 会自己继续。
+        if getattr(task, "_external", False):
+            task.status = TaskStatus.DOWNLOADING
+            return
+
         # 关键守卫：如果任务正在 _process_task 里跑（status=DOWNLOADING 或
         # 已经取到额度在等信号量），不能再入队一份，否则两个协程写同一文件
         if getattr(task, "_inflight", False):
@@ -374,6 +381,9 @@ class DownloadQueue:
                     "downloaded_size": t.downloaded_size,
                     "error": t.error,
                     "lane": t.lane,
+                    # 外部执行（agent/插件链路）：前端据此不给失败行「重试」
+                    # 按钮 —— 本队列没有它的 download_func，点了也只会报错。
+                    "external": bool(getattr(t, "_external", False)),
                 }
                 for t in self.active_tasks.values()
             ]
@@ -406,6 +416,63 @@ class DownloadQueue:
         self._paused_tasks.discard(task_id)
         self._cancelled_tasks.discard(task_id)
         return existed
+
+    # ---------------- 外部执行的任务（agent 链路） ----------------
+    #
+    # 背景（新问题 1，2026-12-05 真机）：浏览器插件走 /api/agent/download，
+    # 由 agent_service 自己 await 下载链，从来不经过 add_task()。于是：
+    #   - active_tasks 里没有它 → /api/queue/status 看不到 → 软件「进行中」
+    #     列表整段时间空白，要等文件落盘后才在「已完成」里冒出来；
+    #   - download_queue.update_progress() 是 no-op（找不到 task_id）；
+    #   - 桌面端点暂停/取消也找不到人接。
+    # 这里只做「登记 + 收尾」：执行仍由 agent 自己的协程负责，不进本队列的
+    # _process_task，因此不占并发额度、不会被重复入队；但登记之后
+    # update_progress / set_filename / is_paused / is_cancelled 全都按
+    # task_id 命中它 —— 下载链里的进度回调和暂停取消检查点本来就是按
+    # task_id 查的，一行都不用改。
+
+    def register_external_task(self, task_id: str, url: str = "",
+                               platform: str = "", title: str = "") -> DownloadTask:
+        """登记一个外部协程正在执行的下载任务（让状态页可见、可控制）。"""
+        task = DownloadTask(
+            task_id=task_id,
+            url=url,
+            platform=platform,
+            title=title,
+            status=TaskStatus.DOWNLOADING,
+            download_func=None,   # 外部执行：本队列不负责重试/恢复
+            lane="",
+        )
+        # 标记「由外部协程执行」：resume_task 不能把它当普通任务重新入队，
+        # 前端也不该给失败行一个点了没反应的重试按钮。
+        task._external = True
+        self.active_tasks[task_id] = task
+        return task
+
+    def set_title(self, task_id: str, title: str):
+        """更新任务标题（解析出真实标题后回填，避免列表显示占位串）。"""
+        if task_id in self.active_tasks and title:
+            self.active_tasks[task_id].title = title
+
+    def finish_external_task(self, task_id: str, status: TaskStatus,
+                             filename: str = "", error: str = ""):
+        """外部任务收尾：落终态，交给 cleanup_completed 正常清理。
+
+        外部任务没有本队列的 download_func，桌面端失败行不提供「重试」
+        （前端据 task.external 只留「删除记录」），所以这里不接下载函数。
+        """
+        task = self.active_tasks.get(task_id)
+        if task is None:
+            return
+        task.status = status
+        if filename:
+            task.filename = filename
+        if error:
+            task.error = error
+        if status == TaskStatus.COMPLETED:
+            task.progress = 1.0
+        self._paused_tasks.discard(task_id)
+        self._cancelled_tasks.discard(task_id)
 
 
 # 全局实例

@@ -52,7 +52,9 @@
   }
   .item .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis;
              white-space: nowrap; max-width: 100%; }
-  .item .s { font-size: 12px; color: var(--muted); }
+  /* 长串（URL/ID）不换行会用 nowrap 撑破卡片，兜底允许任意位置断行 */
+  .item .s { font-size: 12px; color: var(--muted);
+             overflow-wrap: anywhere; word-break: break-word; }
   .row { display: flex; gap: 8px; margin-top: 6px; }
   button {
     flex: 1; padding: 8px 10px;
@@ -171,7 +173,9 @@
   <div class="sec-title">当前作者主页</div>
   <div class="item">
     <div class="t" id="creatorName">…</div>
-    <div class="s mono" id="creatorUid"></div>
+    <!-- secUid 是给后端用的长串（如 MS4wLjABAAAA…），对用户就是乱码且会
+         撑破卡片，所以不展示；节点保留给状态断言用，不参与布局。 -->
+    <div class="s mono" id="creatorUid" hidden></div>
     <div class="row">
       <button id="btnBatch" aria-label="下载当前作者全部作品，需要先打开某个作者主页">下载全部作品</button>
     </div>

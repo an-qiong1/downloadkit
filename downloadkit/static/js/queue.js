@@ -84,7 +84,9 @@
       want = ['resume', 'cancel'];
     } else if (task.status === 'failed') {
       // 失败任务：重试 + 删除（删掉这条失败记录，不再让失败卡堆在列表里）
-      want = ['retry', 'remove'];
+      // 外部执行（插件/agent 链路）的任务没有本队列的 download_func，
+      // 点重试只会报「无法重试」，所以只留删除记录。
+      want = task.external ? ['remove'] : ['retry', 'remove'];
     }
     var key = want.join(',');
     if (row.sig.actions === key) return;

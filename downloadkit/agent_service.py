@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from .batch_adapter import make_download_one, resolve_author_dir
+from .exceptions import CancelException, PauseException
 from .logger import get_logger
 
 logger = get_logger("agent_service")
@@ -351,31 +352,72 @@ async def _run_douyin_work(
 
     rec.status = "running"
     registry.update(rec.task_id, status="running")
+
+    # 登记进下载队列（新问题 1，2026-12-05 真机）：插件发起的单作品下载
+    # 由本协程自己 await 下载链，不经过 download_queue.add_task()，所以
+    # 软件「进行中」列表整段时间看不到它，要等文件落盘才在「已完成」冒出。
+    # 登记后：/api/queue/status 能看到、进度回调能命中、桌面端点暂停/取消
+    # 也能被下载链里的检查点接住（都按 task_id 查）。
+    from .download_queue import download_queue, TaskStatus
+    download_queue.register_external_task(
+        rec.task_id, url=url, platform="douyin",
+        title=meta.get("aweme_id") or "抖音作品")
+
+    def _finish(status: TaskStatus, error: str = "", filename: str = "") -> None:
+        download_queue.finish_external_task(
+            rec.task_id, status, filename=filename, error=error)
+
     try:
         info = await parse_url(url, referer="", title_hint="")
         rec.title = info.get("title") or aweme_id or ""
-        files = await download_parsed(
-            info,
-            task_id=rec.task_id,
-            rename_strategy=options.get("rename_strategy"),
-            merge_motion_photo=options.get("merge_motion_photo"),
-            apple_live_photo=bool(options.get("apple_live_photo", False)),
-        )
+        download_queue.set_title(rec.task_id, rec.title)
+        # 暂停/恢复：视频分块循环自己等；图文链在图片边界抛 PauseException，
+        # 这里等恢复后重跑（已下文件会跳过，不会重复下载）。
+        while True:
+            try:
+                files = await download_parsed(
+                    info,
+                    task_id=rec.task_id,
+                    rename_strategy=options.get("rename_strategy"),
+                    merge_motion_photo=options.get("merge_motion_photo"),
+                    apple_live_photo=bool(options.get("apple_live_photo", False)),
+                )
+                break
+            except PauseException:
+                download_queue.pause_task(rec.task_id)
+                while download_queue.is_paused(rec.task_id):
+                    await asyncio.sleep(0.3)
+                if download_queue.is_cancelled(rec.task_id):
+                    raise CancelException("任务已取消")
+        # 桌面端点「取消」时若正好在解析阶段（还没进分块循环），下载链
+        # 可能整段跑完都不抛异常 —— 这里补一刀，别让 UI 上已取消的任务
+        # 最后又翻回「已完成」。
+        if download_queue.is_cancelled(rec.task_id):
+            raise CancelException("任务已取消")
         rec.paths = [str(p) for p in (files or [])]
         rec.progress = 1.0
         if rec.paths:
+            _finish(TaskStatus.COMPLETED,
+                    filename=Path(rec.paths[0]).name)
             registry.finish(rec.task_id, "done")
         else:
             rec.errors = [{"aweme_id": aweme_id, "error":
                            "下载完成但未返回任何产物路径"}]
+            _finish(TaskStatus.FAILED, error="下载完成但未返回任何产物路径")
             registry.finish(rec.task_id, "failed", progress=1.0)
     except asyncio.CancelledError:
         rec.summary = "任务已取消"
+        _finish(TaskStatus.CANCELLED)
         registry.finish(rec.task_id, "cancelled")
         raise
+    except CancelException:
+        rec.summary = "任务已取消"
+        _finish(TaskStatus.CANCELLED)
+        registry.finish(rec.task_id, "cancelled")
     except Exception as e:
         rec.errors = [{"aweme_id": aweme_id,
                        "error": f"{type(e).__name__}: {e}"}]
+        _finish(TaskStatus.FAILED, error=f"{type(e).__name__}: {e}")
         registry.finish(rec.task_id, "failed", progress=0.0)
 
 
@@ -403,7 +445,7 @@ async def _run_douyin_creator(
     from .batch_runner import BatchRunner, RunOptions
     from .batch_download import plan_batch
     from .creator_collector import CreatorCollector
-    from .download_queue import download_queue
+    from .download_queue import download_queue, TaskStatus
     from .utils import get_download_dir
     from .work_index import WorkIndex
 
@@ -411,6 +453,21 @@ async def _run_douyin_creator(
     sec_uid = meta.get("sec_uid")
     rec.status = "running"
     registry.update(rec.task_id, status="running")
+
+    # 登记进下载队列（新问题 1，2026-12-05 真机）：作者批量同样由本协程
+    # 自己 await BatchRunner，不经过 download_queue.add_task()，不登记的话
+    # 软件「进行中」整段时间空白。批量只有一个批次 id，子任务共用一个
+    # 进度（按已完成/总数算），避免列表里刷出几十行。
+    download_queue.register_external_task(
+        rec.task_id, url=f"https://www.douyin.com/user/{sec_uid}",
+        platform="douyin", title=sec_uid or "作者主页批量")
+
+    def _finish_queue() -> None:
+        _map = {"done": TaskStatus.COMPLETED,
+                "cancelled": TaskStatus.CANCELLED}
+        download_queue.finish_external_task(
+            rec.task_id, _map.get(rec.status, TaskStatus.FAILED),
+            error=(rec.errors[0].get("error", "") if rec.errors else ""))
 
     # 全局默认索引（无参 = ~/.downloadkit/work_index.db）。重复提交同一
     # 作者时，done/downloading/pending 都会被 plan_batch 跳过（去重）。
@@ -445,6 +502,7 @@ async def _run_douyin_creator(
             return
 
         rec.title = coll.nickname or sec_uid
+        download_queue.set_title(rec.task_id, rec.title)
 
         # 落盘根：默认真实下载目录；测试注入 download_dir 避开真实磁盘
         download_root = Path(inject.get("download_dir")
@@ -485,6 +543,21 @@ async def _run_douyin_creator(
             apple_live_photo=bool(options.get("apple_live_photo", False)),
             rename_strategy=options.get("rename_strategy"),
         )
+
+        # 批次进度回填：子任务逐个下完就累加，软件「进行中」的进度条才动
+        # （BatchRunner 自己没有进度回调，包一层最省事）。
+        _total_items = max(len(plan.to_download), 1)
+        _done_items = {"n": 0}
+        _inner_download_one = download_one
+
+        async def download_one(work, task_id):  # noqa: F811
+            try:
+                return await _inner_download_one(work, task_id)
+            finally:
+                _done_items["n"] += 1
+                download_queue.update_progress(
+                    rec.task_id,
+                    min(_done_items["n"] / _total_items, 1.0))
 
         runner = BatchRunner(index, queue=download_queue)  # 同索引，取消可转发
         registry.set_runner(rec.task_id, runner)
@@ -529,6 +602,10 @@ async def _run_douyin_creator(
                 runner.cancel()
             except Exception:
                 pass
+    finally:
+        # 无论从哪条路出去，队列里那一行都要落终态 —— 否则软件「进行中」
+        # 会永远挂一条 0% 的僵尸任务（外部任务没人替它收尾）。
+        _finish_queue()
 
 
 # ----------------------------------------------------------------------
