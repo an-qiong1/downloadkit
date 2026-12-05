@@ -143,8 +143,8 @@ async def main():
 
         # ── U5 预览区「加入待下载」按钮 ──
         u5 = await page.evaluate("""() => {
-          const btn = document.getElementById('btnQueueAdd');
-          if (!btn) return {ok:false, why:'没有 btnQueueAdd'};
+          const btn = document.getElementById('btnQueuePreview');
+          if (!btn) return {ok:false, why:'没有 btnQueuePreview'};
           lastState = {page:{type:'work', id:'9'},
                        preview:{awemeId:'9', kind:'video', title:'正在看的视频',
                                 url:'https://www.douyin.com/video/9', fromPage:'player'}};
