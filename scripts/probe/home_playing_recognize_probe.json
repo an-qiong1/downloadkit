@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "H6_popup_title_is_playing",
+      "ok": true,
+      "got": "正在播放"
+    },
+    {
+      "name": "H1_feed_recent_hover_still_recognizes_playing",
+      "ok": true,
+      "got": {
+        "preview": {
+          "id": "7700000000000000001",
+          "fromPage": "player"
+        },
+        "sent": 1
+      }
+    },
+    {
+      "name": "H2_feed_no_hover_recognizes_playing",
+      "ok": true,
+      "got": {
+        "id": "7700000000000000001",
+        "fromPage": "player"
+      }
+    },
+    {
+      "name": "H3_work_recent_hover_yields",
+      "ok": true,
+      "got": {
+        "preview": {
+          "id": "7700000000000000009",
+          "fromPage": "feed"
+        },
+        "sent": 0
+      }
+    },
+    {
+      "name": "H4_feed_switch_follows_new_id",
+      "ok": true,
+      "got": {
+        "id": "7700000000000000002",
+        "fromPage": "player"
+      }
+    },
+    {
+      "name": "H5_feed_no_video_no_false_positive",
+      "ok": true,
+      "got": {
+        "preview": null,
+        "sent": 0
+      }
+    }
+  ],
+  "nodeError": ""
+}
