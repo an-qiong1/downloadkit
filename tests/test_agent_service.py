@@ -124,6 +124,16 @@ def test_lost_after_reload(tmp_path):
     assert "服务重启" in (reg2.get("t1").summary or "")
 
 
+def test_paused_after_reload_is_lost(tmp_path):
+    """重启后 paused 任务也置 lost：避免 UI 显示已暂停却点继续没反应。"""
+    reg = make_registry(tmp_path)
+    rec = AgentTaskRecord(task_id="p1", kind="douyin_creator", status="paused")
+    reg.add(rec)
+    del reg
+    reg2 = make_registry(tmp_path)
+    assert reg2.get("p1").status == "lost"
+
+
 def test_registry_cancel_missing_raises(tmp_path):
     reg = make_registry(tmp_path)
     with pytest.raises(KeyError):
@@ -400,6 +410,88 @@ async def test_empty_input_auto_rejected(tmp_path):
     res = await svc.submit("", kind="auto")
     assert res["status"] == "failed"
     assert "input 为空" in res["error"]
+
+
+# ----------------------------------------------------------------------
+# 暂停 / 恢复（仅批量任务；方向 A）
+# ----------------------------------------------------------------------
+
+async def test_registry_pause_terminal_is_noop(tmp_path):
+    """终态任务暂停：状态不变，不报错。"""
+    reg = make_registry(tmp_path)
+    for st in ("done", "failed", "cancelled", "lost"):
+        rec = AgentTaskRecord(task_id=f"t_{st}", kind="douyin_creator", status=st)
+        reg.add(rec)
+        assert reg.pause(f"t_{st}") == st
+    with pytest.raises(KeyError):
+        reg.pause("nope")
+
+
+async def test_registry_pause_single_work_unsupported(tmp_path):
+    """单作品任务（无 BatchRunner）暂停 → unsupported，不假装成功。"""
+    reg = make_registry(tmp_path)
+    reg.add(AgentTaskRecord(task_id="w1", kind="douyin_work", status="running"))
+    assert reg.pause("w1") == "unsupported"
+    assert reg.get("w1").status == "running"
+
+
+async def test_creator_pause_resume_continues(tmp_path):
+    """批量 pause→状态 paused→resume→继续下载到 done。"""
+    release = asyncio.Event()
+
+    def dl_factory(**kw):
+        async def dl_one(work, task_id):
+            await release.wait()   # 卡住，直到测试放行
+            p = tmp_path / f"{work.aweme_id}.mp4"
+            p.write_bytes(b"x")
+            return [p]
+        return dl_one
+
+    svc = AgentService(
+        registry=make_registry(tmp_path),
+        inject={
+            "collector_factory": fake_collector_factory(make_coll()),
+            "make_download_one_fn": dl_factory,
+            "index_factory": lambda: make_idx(tmp_path),
+            "download_dir": tmp_path / "dl",
+        },
+    )
+    res = await svc.submit(CREATOR_URL, kind="douyin_creator")
+    tid = res["task_id"]
+
+    # 等 runner 存进注册表（已进入下载阶段）
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        if svc.registry.get_runner(tid) is not None:
+            break
+        await asyncio.sleep(0.02)
+    runner = svc.registry.get_runner(tid)
+    assert runner is not None
+
+    pr = await svc.pause(tid)
+    assert pr["status"] == "paused"
+    assert runner.is_paused is True
+    assert (await svc.status(tid))["status"] == "paused"
+
+    rr = await svc.resume(tid)
+    assert rr["status"] == "running"
+    assert runner.is_paused is False
+
+    release.set()
+    rec = await wait_status(svc.registry, tid, "done")
+    assert rec.status == "done"
+    assert "成功 1" in rec.summary
+
+
+async def test_resume_non_paused_is_noop(tmp_path):
+    """非 paused 状态恢复：状态不变（running/done 都不动）。"""
+    reg = make_registry(tmp_path)
+    reg.add(AgentTaskRecord(task_id="r1", kind="douyin_creator", status="running"))
+    assert reg.resume("r1") == "running"
+    reg.update("r1", status="done")
+    assert reg.resume("r1") == "done"
+    with pytest.raises(KeyError):
+        reg.resume("nope")
 
 
 async def test_status_unknown_raises(tmp_path):

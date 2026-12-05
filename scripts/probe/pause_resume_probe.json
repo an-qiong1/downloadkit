@@ -1,0 +1,55 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "A1_server_routes",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A2_service_pause_resume",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A2_single_work_unsupported",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A2_paused_status",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A3_batch_runner_reuse",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A4_bg_functions",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A4_bg_message_handlers",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A5_popup_buttons",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A5_status_label",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "A6_poll_active",
+      "ok": true,
+      "got": "ok"
+    }
+  ]
+}
