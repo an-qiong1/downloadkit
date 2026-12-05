@@ -1,0 +1,70 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "R1_player_relinquish",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R1_both_guards",
+      "ok": true,
+      "got": 2
+    },
+    {
+      "name": "R2_fetch_failover",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R3_gate_on_finally",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R4_origin_extension",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R5_cookie_delattr",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R6_probe_none_fail",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R7_proxy_client_in_generator",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R8_ssrf_ipaddress",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "R9_ttl_timestamps",
+      "ok": true,
+      "got": 4
+    },
+    {
+      "name": "R4_behavior_ext_allowed",
+      "ok": true,
+      "got": 200
+    },
+    {
+      "name": "R4_behavior_null_allowed",
+      "ok": true,
+      "got": 200
+    },
+    {
+      "name": "R4_behavior_bad_blocked",
+      "ok": true,
+      "got": 403
+    }
+  ]
+}

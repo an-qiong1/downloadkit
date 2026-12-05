@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "P1_renderProgress_no_throw",
+      "ok": true,
+      "got": "<div class=\"ptext2\"></div><div class=\"bar\"><span></span></di"
+    },
+    {
+      "name": "P3_queue_all_button_removed_in_html",
+      "ok": true,
+      "got": "removed"
+    },
+    {
+      "name": "P3_no_queue_all_msg",
+      "ok": true,
+      "got": "none"
+    },
+    {
+      "name": "P4_service_cache",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "P4_no_double_reset",
+      "ok": true,
+      "got": "ok"
+    }
+  ],
+  "nodeError": ""
+}
