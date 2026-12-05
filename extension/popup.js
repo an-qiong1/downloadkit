@@ -138,8 +138,9 @@ function renderState(state) {
     if (secC.style.display !== "none") secC.style.display = "none";
   }
 
-  // ── 预览区：只有「播放器场景」才出（单作品页/全屏播放）。
-  //    主页悬停不再出预览卡——悬停结果直接进「已选作品」列表（R2/R4）。
+  // ── 预览区：只有「播放器场景」才出（单作品页/全屏播放、主页正在播放）。
+  //    主页悬停本身不出预览卡——悬停结果直接进「已选作品」列表（R2/R4）；
+  //    但主页「正在播放」的视频会走播放器识别，在这里显示成「正在播放」。
   const inPlayer = preview && preview.awemeId && (
     (page && page.type === "work") ||
     preview.fromPage === "player" ||

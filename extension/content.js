@@ -549,14 +549,17 @@
     broadcastState("auto");
   }
 
-  /** 全屏/沉浸播放页：从播放器 DOM 同步当前播放作品。
+  /** 从播放器 DOM 同步当前播放作品（主页 feed 与全屏/沉浸播放页都走这里）。
    *  独立于 URL key——切作品时 URL 的 modal_id 可能不变，必须靠 DOM 信号。
    *  只在检测到可见播放器的 video_<id> 时生效；首页静态卡无可见 video，不会误触发。
-   */
+   *  主页不做悬停让路，保证「正在播放」的视频能被识别。 */
   function syncPlayingPreview() {
-    // 用户刚悬停过卡片 → 播放器同步让路，别把悬停预览抢回页面视频。
-    // 5 秒 = 2s 停留阈值 + 3s 观察余量；再长会让页面自己切视频时预览跟不上。
-    if (lastHoverAt && Date.now() - lastHoverAt < 5000) return;
+    // 主页（feed）：以「正在播放」为准识别当前视频。主页浏览时鼠标常停在卡片上，
+    //   若沿用旧逻辑「刚悬停过就 5 秒让路」，播放识别会被悬停一直挡住，
+    //   主页在播的视频永远识别不到。所以主页不做悬停让路，直接认正在播的这条。
+    // 作品页/弹层（work/modal）：保留悬停让路，避免「悬停 A 却读到页面视频」。
+    const page = identifyPage();
+    if (page.type !== "feed" && lastHoverAt && Date.now() - lastHoverAt < 5000) return;
     const playing = detectPlayingWork();
     if (!playing) return;
     if (lastPreview && lastPreview.awemeId === playing.id) {
