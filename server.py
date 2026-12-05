@@ -1840,111 +1840,86 @@ async def api_batch_parse(req: BatchParseRequest):
         ]
     }
     """
-    results = []
+    # R10-batch-parse-concurrent: 并发解析，gather 天然保序（结果下标对齐输入）。
+    # 通用平台并发 4；抖音走全局共享 browser，必须串行拿 page 防串台（lock=1）。
+    sem_io = asyncio.Semaphore(4)
+    sem_douyin = asyncio.Semaphore(1)
 
-    # items（书签导入场景，带命名提示）优先；否则由 urls 构造
     work_items = req.items if req.items else [BatchItem(url=u) for u in req.urls]
 
-    for item in work_items:
+    async def parse_one(item) -> dict:
         url = item.url.strip()
         if not url:
-            continue
-        
+            return {"url": url, "status": "failed", "error": "空链接"}
+
         try:
             platform = detect_platform(url)
             if not platform:
-                results.append({
-                    "url": url,
-                    "status": "failed",
-                    "error": "不支持的平台"
-                })
-                continue
-            
-            # 解析视频
-            if platform == 'douyin':
-                content = await fetch_content(url)
-                results.append({
-                    "url": url,
-                    "platform": platform,
-                    "title": content.title,
-                    "author": content.author,
+                return {"url": url, "status": "failed", "error": "不支持的平台"}
+
+            # 抖音解析用全局共享 browser 的 page，必须串行
+            if platform == "douyin":
+                async with sem_douyin:
+                    content = await fetch_content(url)
+                return {
+                    "url": url, "platform": platform,
+                    "title": content.title, "author": content.author,
                     "cover": content.cover,
                     "content_type": content.content_type.value,
-                    "status": "success"
-                })
-            
-            elif platform == 'bilibili':
-                video = await parse_bilibili(url)
-                results.append({
-                    "url": url,
-                    "platform": platform,
-                    "title": video.title,
-                    "author": video.author,
-                    "cover": video.cover,
-                    "content_type": "video",
-                    "duration": video.duration,
-                    "quality": video.quality,
-                    "status": "success"
-                })
-            
-            elif platform == 'youtube':
-                video = await parse_youtube(url)
-                results.append({
-                    "url": url,
-                    "platform": platform,
-                    "title": video.title,
-                    "author": video.author,
-                    "cover": video.cover,
-                    "content_type": "video",
-                    "duration": video.duration,
-                    "status": "success"
-                })
-            
-            elif platform == 'xiaohongshu':
-                content = await parse_xiaohongshu(url)
-                results.append({
-                    "url": url,
-                    "platform": platform,
-                    "title": content.title,
-                    "author": content.author,
-                    "cover": content.cover,
-                    "content_type": content.content_type.value,
-                    "status": "success"
-                })
-            
-            elif platform == 'generic':
-                video = await parse_generic(url, referer=item.referer or None)
-                results.append({
-                    "url": url,
-                    "platform": platform,
-                    "title": video.title,
-                    "author": video.author,
-                    "cover": video.cover,
-                    "content_type": "video",
-                    "duration": video.duration,
-                    "is_playlist": video.is_playlist,
-                    "entry_count": video.entry_count,
-                    "suggested_name": build_file_stem(
-                        hint=item.title, title=video.title,
-                        page_title=video.page_title, url=url,
-                    ),
-                    "status": "success"
-                })
-            
-            else:
-                results.append({
-                    "url": url,
-                    "status": "failed",
-                    "error": "未实现的平台"
-                })
-        
+                    "status": "success",
+                }
+
+            # 其余平台：网络 IO，受 sem_io 限流并发
+            async with sem_io:
+                if platform == "bilibili":
+                    video = await parse_bilibili(url)
+                    return {
+                        "url": url, "platform": platform,
+                        "title": video.title, "author": video.author,
+                        "cover": video.cover, "content_type": "video",
+                        "duration": video.duration, "quality": video.quality,
+                        "status": "success",
+                    }
+                if platform == "youtube":
+                    video = await parse_youtube(url)
+                    return {
+                        "url": url, "platform": platform,
+                        "title": video.title, "author": video.author,
+                        "cover": video.cover, "content_type": "video",
+                        "duration": video.duration, "status": "success",
+                    }
+                if platform == "xiaohongshu":
+                    content = await parse_xiaohongshu(url)
+                    return {
+                        "url": url, "platform": platform,
+                        "title": content.title, "author": content.author,
+                        "cover": content.cover,
+                        "content_type": content.content_type.value,
+                        "status": "success",
+                    }
+                if platform == "generic":
+                    video = await parse_generic(url, referer=item.referer or None)
+                    return {
+                        "url": url, "platform": platform,
+                        "title": video.title, "author": video.author,
+                        "cover": video.cover, "content_type": "video",
+                        "duration": video.duration,
+                        "is_playlist": video.is_playlist,
+                        "entry_count": video.entry_count,
+                        "suggested_name": build_file_stem(
+                            hint=item.title, title=video.title,
+                            page_title=video.page_title, url=url,
+                        ),
+                        "status": "success",
+                    }
+                return {"url": url, "status": "failed", "error": "未实现的平台"}
         except Exception as e:
-            results.append({
-                "url": url,
-                "status": "failed",
-                "error": str(e)
-            })
-    
+            return {"url": url, "status": "failed", "error": str(e)}
+
+    # 空链接的条目原本被 continue 跳过（不出现在结果里），这里保持一致
+    tasks = [parse_one(item) for item in work_items if item.url.strip()]
+    results = await asyncio.gather(*tasks)
+
     return {"results": results}
 
 
