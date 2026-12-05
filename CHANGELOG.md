@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### 验证（2026-12-05 第五轮：yt-dlp 整体超时路径）
+
+- 交接文档第四节第 5 项：`downloader.py` 的 yt-dlp 900s 整体超时是「拍的值」，此前无测试。把阈值提取为模块常量 `YTDLP_TOTAL_TIMEOUT_SEC`（日志文案跟着变），便于测试用极小值快速触发。
+- 新增 `tests/test_ytdlp_timeout.py`（4 例：超时 kill+wait 无僵尸 / 取消 kill+wait 且 CancelledError 上抛 / 正常完成不 kill / 阈值可配）。
+- 配套更新 `scripts/probe/concurrency_fix_probe.py` 的 C3 检查：原先硬匹配 `timeout=900` 字符串，阈值提取为常量后按语义匹配（`timeout=YTDLP_TOTAL_TIMEOUT_SEC` + 常量定义 + 取消分支）。
+
 ### 优化（2026-12-05 第五轮：搜索结果合并 O(n²) → 分桶）
 
 - `group_songs` 旧实现对每条结果跟所有已有组比 `same_recording`，limit=100 时约 45 万次比较。注意 `same_recording` 第一条判据就是「标题归一化相等」，不同标题必然不合并 → 先按 `normalize_text(title)` 分桶，只在桶内比较，跨标题的 O(n²) 比较降为 0。
