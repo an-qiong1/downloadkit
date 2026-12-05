@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### 功能（2026-12-05 方向 A：批量任务暂停/继续）
+
+按 `PLAN-功能性优化方向评估-2026-12-05.md` 拍板结论落地，回到插件主线。
+
+- 后端：agent 任务路由补 `POST /api/agent/tasks/{id}/pause|resume`（原来只有 submit/status/cancel）。`agent_service` 加服务层 + 注册表层 pause/resume，复用 `BatchRunner` 现成的 pause/resume/is_paused，**没另写一套控制逻辑**。
+- 语义：仅批量任务（`douyin_creator`）支持暂停 —— 单作品没走 `download_queue`，暂停信号没人接，明确返回 `unsupported`，不假装成功。暂停后当前作品下完即停，resume 从断点继续。
+- 一致性：重启后 `paused` 状态一并置 `lost`（否则 UI 显示「已暂停」点继续却没反应）。
+- 插件：`background.js` 加 pauseTask/resumeTask + 消息处理，操作后立即同步本地状态（不用等 30s 轮询）；`pollTasks` 把 paused 当活跃态继续轮询。popup 任务条只对批量任务显示「暂停/继续」按钮，终态显示「重试」；清单项状态、statusLabel、进度条样式同步补 paused。
+- 验证：新增 `tests/test_agent_service.py` 暂停/恢复 5 例（终态 noop / 单作品 unsupported / pause→paused→resume→继续到 done / 非暂停 noop / 重启 lost），新增 `scripts/probe/pause_resume_probe.py`（11 项静态断言）。全量 pytest 1784 passed / 6 skipped；三套 JS `node --check` 过。
+
 ### 优化（2026-12-05 第五轮：async 路径同步 IO）
 
 - `download_song` 里打标签（mutagen 读写 MP3 + 内嵌封面，纯同步 IO）原先直接调用阻塞事件循环 → 改 `await asyncio.to_thread(write_tags, ...)`。
