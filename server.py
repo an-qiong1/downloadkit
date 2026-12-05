@@ -3548,6 +3548,26 @@ async def api_agent_task_cancel(task_id: str):
         raise HTTPException(404, "Task not found")
 
 
+@app.post("/api/agent/tasks/{task_id}/pause")
+async def api_agent_task_pause(task_id: str):
+    """暂停 agent 任务（仅批量任务有效）。"""
+    from downloadkit.agent_service import agent_service
+    try:
+        return await agent_service.pause(task_id)
+    except KeyError:
+        raise HTTPException(404, "Task not found")
+
+
+@app.post("/api/agent/tasks/{task_id}/resume")
+async def api_agent_task_resume(task_id: str):
+    """恢复被暂停的 agent 任务。"""
+    from downloadkit.agent_service import agent_service
+    try:
+        return await agent_service.resume(task_id)
+    except KeyError:
+        raise HTTPException(404, "Task not found")
+
+
 # --- 静态文件兜底：必须放在所有 API 路由之后 ---------------------------
 # StaticFiles(html=True) 挂载 "/" 是 catch-all 前缀匹配，注册顺序决定一切：
 # 若放在 API 路由之前，会吞掉之后注册的 POST /api/agent/download 等

@@ -58,7 +58,7 @@ class AgentTaskRecord:
     """单个任务在注册表里的元数据（可 JSON 落盘）。"""
     task_id: str = ""
     kind: str = ""                 # douyin_work / douyin_creator / ...
-    status: str = "queued"         # queued|running|done|failed|cancelled|lost
+    status: str = "queued"         # queued|running|paused|done|failed|cancelled|lost
     progress: float = 0.0          # 0~1（批量按已处理占比粗估）
     input: str = ""
     title: str = ""
@@ -104,8 +104,10 @@ class AgentTaskRegistry:
                     self._persist_path.read_text(encoding="utf-8"))
                 for tid, d in (raw.get("tasks") or {}).items():
                     rec = AgentTaskRecord.from_dict(d)
-                    # 重启后进程内对象已丢：未完成的任务置 lost
-                    if rec.status in ("queued", "running"):
+                    # 重启后进程内对象已丢：未完成的任务（含 paused）置 lost。
+                    # paused 尤其要置 lost —— 否则 UI 显示「已暂停」，点继续却
+                    # 因为 runner 已丢返回 lost，用户点了没反应。
+                    if rec.status in ("queued", "running", "paused"):
                         rec.status = "lost"
                         rec.summary = (rec.summary or "") + "；服务重启，状态丢失"
                     self._tasks[tid] = rec
@@ -183,6 +185,45 @@ class AgentTaskRegistry:
         rec.finished_at = time.time()
         self._save()
         return "cancelled"
+
+    def pause(self, task_id: str) -> str:
+        """暂停任务。只对批量（BatchRunner）生效；返回新状态。
+
+        单作品任务没有注册 download_queue（video_service 不经过队列），
+        暂停信号传下去没人接，点了也是假的 —— 明确拒绝，不假装成功。
+        终态任务、已暂停任务不重复操作。
+        """
+        rec = self._tasks.get(task_id)
+        if rec is None:
+            raise KeyError(task_id)
+        if rec.status in ("done", "failed", "cancelled", "lost", "paused"):
+            return rec.status
+
+        runner = self._runners.get(task_id)
+        if runner is not None and hasattr(runner, "pause"):
+            runner.pause()           # 批量：BatchRunner.pause()
+            rec.status = "paused"
+            self._save()
+            return "paused"
+        # 没有 BatchRunner = 单作品/未实现类型：不支持暂停
+        return "unsupported"
+
+    def resume(self, task_id: str) -> str:
+        """恢复被暂停的任务。只对批量生效；返回新状态。"""
+        rec = self._tasks.get(task_id)
+        if rec is None:
+            raise KeyError(task_id)
+        if rec.status != "paused":
+            return rec.status
+
+        runner = self._runners.get(task_id)
+        if runner is not None and hasattr(runner, "resume"):
+            runner.resume()          # 批量：BatchRunner.resume()
+            rec.status = "running"
+            self._save()
+            return "running"
+        # 暂停态却没有 runner（如重启后）：状态显示恢复，但无法真续跑
+        return "lost"
 
 
 # ----------------------------------------------------------------------
@@ -584,6 +625,34 @@ class AgentService:
             "status": new_status,
             "final_status": rec.status if rec else new_status,
             "message": ("已被取消" if new_status == "cancelling"
+                        else f"任务状态: {new_status}"),
+        }
+
+    async def pause(self, task_id: str) -> dict:
+        """暂停任务（仅批量）。"""
+        try:
+            new_status = self.registry.pause(task_id)
+        except KeyError:
+            raise KeyError(task_id)
+        return {
+            "task_id": task_id,
+            "status": new_status,
+            "message": ({
+                "paused": "已暂停，当前作品下完即停",
+                "unsupported": "单作品任务暂不支持暂停（仅批量任务可用）",
+            }.get(new_status, f"任务状态: {new_status}")),
+        }
+
+    async def resume(self, task_id: str) -> dict:
+        """恢复被暂停的任务（仅批量）。"""
+        try:
+            new_status = self.registry.resume(task_id)
+        except KeyError:
+            raise KeyError(task_id)
+        return {
+            "task_id": task_id,
+            "status": new_status,
+            "message": ("已恢复下载" if new_status == "running"
                         else f"任务状态: {new_status}"),
         }
 
