@@ -377,40 +377,65 @@ async function refreshTasksAndQueue() {
 
 // ── 最近下载区（任务登记 + 重试） ────────────────────────────────
 
-/** 把「最近下载」列表渲染成任务条：进行中显示进度，终态显示状态+重试。 */
+/** 把「最近下载」列表渲染成任务条：进行中显示进度+暂停，暂停显示继续，终态显示重试。 */
 function renderTaskList(tasks) {
   if (!tasks || !tasks.length) { secTasks.style.display = "none"; return; }
-  const active = tasks.filter((t) => ["queued", "running"].includes(t.status));
+  const active = tasks.filter((t) => ["queued", "running", "paused"].includes(t.status));
   if (tasks.length) secTasks.style.display = "";
   taskList.textContent = "";
   for (const t of tasks.slice(0, 5)) {
     const item = document.createElement("div");
     item.className = "task-item";
     const label = t.label || "下载任务";
+    // 暂停/继续只对批量任务有意义（单作品没走 download_queue，暂停是假的）
+    const isBatch = t.kind === "douyin_creator";
+    const canPause = isBatch && ["queued", "running"].includes(t.status);
+    const canResume = isBatch && t.status === "paused";
+    const canRetry = ["failed", "cancelled"].includes(t.status) && t.input;
+    let actionBtn = "";
+    if (canPause) {
+      actionBtn = `<button class="retry ghost" data-act="pause" data-task="${t.taskId}">暂停</button>`;
+    } else if (canResume) {
+      actionBtn = `<button class="retry ghost" data-act="resume" data-task="${t.taskId}">继续</button>`;
+    } else if (canRetry) {
+      actionBtn = `<button class="retry ghost" data-act="retry" data-task="${t.taskId}">重试</button>`;
+    }
     item.innerHTML =
       `<div class="t2">${escapeHtml(label)}</div>` +
       `<div class="row2">` +
       `<span class="st">${statusLabel(t.status)}${t.summary ? " · " + escapeHtml(String(t.summary).slice(0, 40)) : ""}</span>` +
-      ((["failed", "cancelled"].includes(t.status)) && t.input
-        ? `<button class="retry ghost" data-task="${t.taskId}">重试</button>`
-        : "") +
+      actionBtn +
       `</div>` +
-      (["queued", "running"].includes(t.status)
-        ? `<div class="mini"><span style="width:${Math.round((t.progress || 0) * 100)}%"></span></div>`
+      (["queued", "running", "paused"].includes(t.status)
+        ? `<div class="mini${t.status === "paused" ? " paused" : ""}"><span style="width:${Math.round((t.progress || 0) * 100)}%"></span></div>`
         : t.status === "done"
           ? `<div class="mini ok"><span style="width:100%"></span></div>`
           : `<div class="mini err"><span style="width:100%"></span></div>`);
     // 事件绑定
-    item.querySelector(".retry")?.addEventListener("click", async (ev) => {
+    const actBtn = item.querySelector(".retry");
+    actBtn?.addEventListener("click", async (ev) => {
       const btn = ev.currentTarget;
+      const act = btn.dataset.act;
       btn.disabled = true;
-      const resp = await chrome.runtime.sendMessage({ type: "retryTask", taskId: btn.dataset.task });
-      if (resp && resp.ok) {
-        btn.textContent = "已提交";
-        // 刷新列表
+      if (act === "retry") {
+        const resp = await chrome.runtime.sendMessage({ type: "retryTask", taskId: btn.dataset.task });
+        if (resp && resp.ok) {
+          btn.textContent = "已提交";
+          loadTasksAndRender();
+        } else {
+          btn.textContent = "失败";
+          btn.disabled = false;
+        }
+        return;
+      }
+      const msgType = act === "pause" ? "pauseTask" : "resumeTask";
+      const resp = await chrome.runtime.sendMessage({ type: msgType, taskId: btn.dataset.task });
+      if (resp && resp.ok && resp.status !== "unsupported") {
+        btn.textContent = act === "pause" ? "已暂停" : "已恢复";
         loadTasksAndRender();
       } else {
-        btn.textContent = "失败";
+        // unsupported：单作品不支持暂停，给出明确提示而不是静默失败
+        btn.textContent = resp && resp.status === "unsupported" ? "不支持" : "失败";
         btn.disabled = false;
       }
     });
@@ -442,6 +467,7 @@ function queueItemStatus(it) {
     return { key: "running", label: "下载中" };
   }
   const latest = matches.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+  if (latest.status === "paused") return { key: "paused", label: "已暂停" };
   if (latest.status === "done") return { key: "done", label: "已下过 ✓" };
   if (["failed", "cancelled", "error"].includes(latest.status)) {
     return { key: "failed", label: "下载失败" };
@@ -501,7 +527,7 @@ function renderProgress(el, task) {
 }
 
 function statusLabel(s) {
-  return { queued: "排队中", running: "下载中", done: "完成", failed: "失败",
+  return { queued: "排队中", running: "下载中", paused: "已暂停", done: "完成", failed: "失败",
            cancelled: "已取消", error: "出错" }[s] || s;
 }
 

@@ -227,6 +227,24 @@ async function cancelTask(taskId) {
   return got.resp.ok;
 }
 
+/** 暂停任务（仅批量）。返回后端状态：paused / unsupported / ... */
+async function pauseTask(taskId) {
+  const got = await fetchServiceApi(`/api/agent/tasks/${taskId}/pause`, { method: "POST" });
+  if (!got) throw new Error("DownloadKit 服务未启动");
+  if (!got.resp.ok) throw new Error(`暂停失败 HTTP ${got.resp.status}`);
+  const data = await got.resp.json();
+  return data.status;
+}
+
+/** 恢复被暂停的任务。 */
+async function resumeTask(taskId) {
+  const got = await fetchServiceApi(`/api/agent/tasks/${taskId}/resume`, { method: "POST" });
+  if (!got) throw new Error("DownloadKit 服务未启动");
+  if (!got.resp.ok) throw new Error(`恢复失败 HTTP ${got.resp.status}`);
+  const data = await got.resp.json();
+  return data.status;
+}
+
 // ── popup 消息入口 ────────────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -274,6 +292,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === "cancelTask") {
     cancelTask(msg.taskId)
       .then((ok) => sendResponse({ ok }))
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "pauseTask") {
+    pauseTask(msg.taskId)
+      .then((status) => {
+        // 立即同步本地状态，UI 不用等 30s 轮询就能把「暂停」切成「继续」
+        if (status === "paused") updateTask(msg.taskId, { status: "paused" });
+        sendResponse({ ok: true, status });
+      })
+      .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "resumeTask") {
+    resumeTask(msg.taskId)
+      .then((status) => {
+        if (status === "running") updateTask(msg.taskId, { status: "running" });
+        sendResponse({ ok: true, status });
+      })
       .catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
@@ -591,7 +628,7 @@ function ensurePollAlarm() {
 async function pollTasks() {
   const tasks = await loadTasks();
   const active = Object.values(tasks).filter(
-    (t) => ["queued", "running"].includes(t.status));
+    (t) => ["queued", "running", "paused"].includes(t.status));
   if (!active.length) return;
   for (const rec of active) {
     try {
@@ -640,7 +677,7 @@ ensurePollAlarm();
 
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
 globalThis.__dlk = {
-  findService, clearServiceCache, ensureService, submitDownload, queryTask, cancelTask, getStateForTab,
+  findService, clearServiceCache, ensureService, submitDownload, queryTask, cancelTask, pauseTask, resumeTask, getStateForTab,
   registerTask, listTasks, pollTasks, retryTask, downloadImagesDirect,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
   backfillQueueCover,
