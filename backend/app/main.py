@@ -12,6 +12,10 @@ from app.api.router import api_router
 async def lifespan(app: FastAPI):
     init_db()
     yield
+    # 关闭时取消并等待所有后台下载任务（对齐主线 server.py 的 P0 修复）：
+    # 让 run_download 走完 finally，释放文件句柄/子进程，避免协程被强杀。
+    from app.api.downloads import shutdown_background_tasks
+    await shutdown_background_tasks()
 
 
 app = FastAPI(

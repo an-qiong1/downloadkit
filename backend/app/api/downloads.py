@@ -16,6 +16,30 @@ from app.services.background import run_download
 
 router = APIRouter()
 
+# 后台任务登记表（对齐主线 server.py 的第三轮审查 P0 修复）：
+# fire-and-forget 的 create_task 全部登记，应用关闭时统一 cancel + await，
+# 避免 shutdown 时协程被强杀、留半截 .part 或孤儿子进程。
+_BACKGROUND_TASKS: set = set()
+
+
+def _track_task(coro, name: str = ""):
+    task = asyncio.create_task(coro, name=name)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task
+
+
+async def shutdown_background_tasks() -> int:
+    """取消并等待所有登记的后台任务退出，返回处理数量。"""
+    if not _BACKGROUND_TASKS:
+        return 0
+    pending = list(_BACKGROUND_TASKS)
+    for t in pending:
+        if not t.done():
+            t.cancel()
+    await asyncio.gather(*pending, return_exceptions=True)
+    return len(pending)
+
 
 @router.post("/parse", response_model=ParseURLResponse)
 async def parse_url(req: ParseURLRequest):
@@ -39,7 +63,7 @@ async def create_download(req: CreateDownloadRequest, db: Session = Depends(get_
     db.commit()
     db.refresh(task)
 
-    asyncio.create_task(run_download(task.id))
+    _track_task(run_download(task.id), name=f"download-{task.id}")
     await asyncio.sleep(0)  # 让后台任务立即开始调度
 
     return task
@@ -91,7 +115,7 @@ async def retry_download(task_id: str, db: Session = Depends(get_db)):
     task.error_message = ""
     db.commit()
 
-    asyncio.create_task(run_download(task.id))
+    _track_task(run_download(task.id), name=f"retry-{task.id}")
     await asyncio.sleep(0)  # 让后台任务立即开始调度
     return task
 
