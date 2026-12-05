@@ -156,6 +156,13 @@ function renderState(state) {
     // 封面：播放页的封面数据一直是有的，但以前这块从来没有 img 去接它，
     // 所以用户看到「播放页没有预览图」。现在补上（加载失败自动隐藏）。
     syncPreviewThumb(preview);
+
+    // ── 预览卡「加入待下载」联动：已在清单里就显示「已加入」且禁用 ──
+    const qBtn = $("btnQueuePreview");
+    const already = queueItems.some((q) => q.awemeId === preview.awemeId);
+    const wantText = already ? "已加入" : "加入待下载";
+    if (qBtn.textContent !== wantText) qBtn.textContent = wantText;
+    if (qBtn.disabled !== already) qBtn.disabled = already;
   } else {
     if (secP.style.display !== "none") secP.style.display = "none";
   }
@@ -666,6 +673,46 @@ $("btnDownload").addEventListener("click", async () => {
   } catch (e) {
     applyServiceGate();
     showResult($("workResult"), `失败：${e.message}`, "err");
+  }
+});
+
+/** 「加入待下载」：把当前预览作品显式加入清单（不直接下载）。
+ *  只在播放页/弹层预览卡显示；主页悬停不出预览卡，所以此处不碰主页。 */
+$("btnQueuePreview").addEventListener("click", async () => {
+  const st = await getActiveState();
+  const preview = st && st.preview;
+  if (!preview || !preview.awemeId) {
+    showResult($("workResult"), "还没有预览到作品，请先把鼠标移到某个作品卡片上", "err");
+    return;
+  }
+
+  const btn = $("btnQueuePreview");
+  const wasText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "加入中…";
+
+  try {
+    const resp = await chrome.runtime.sendMessage({
+      type: "queueAdd",
+      item: {
+        awemeId: preview.awemeId,
+        url: preview.url || "",
+        kind: preview.kind || "",
+        title: preview.title || "",
+        cover: preview.cover || "",
+        authorSecUid: preview.authorSecUid || "",
+        imageUrls: Array.isArray(st && st.imageUrls) ? st.imageUrls.slice(0, 50) : [],
+      },
+    });
+    if (!resp || !resp.ok) throw new Error(resp && resp.error || "加入失败");
+    btn.textContent = "已加入";
+    btn.disabled = false;
+    setTimeout(() => { btn.textContent = wasText; }, 1500);
+    await loadQueueAndRender();
+  } catch (e) {
+    btn.textContent = wasText;
+    btn.disabled = false;
+    showResult($("workResult"), `加入失败：${e.message}`, "err");
   }
 });
 
