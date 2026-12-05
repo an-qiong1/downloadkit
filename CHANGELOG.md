@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+> **插件版本口径（2026-12-05）**：界面重构计划 M5→M8 期间穿插了「批量暂停/继续」等功能，
+> `extension/manifest.json` 的实际版本已到 **0.4.4**（popup footer 同步显示 v0.4.4）。
+> 计划文档里写的 v0.4.0~v0.4.3 是里程碑规划时的预估版本号，仅作进度标识；
+> 以 manifest 的 0.4.4 为唯一实际版本，扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij` 与 native host 三处保持不变，不回退版本号。
+
 ### 优化（2026-12-05 方向 B：queueDownloadAll 串行 O(N²) → 批量）
 
 M4 剩下的另一半（findService 缓存已在第四轮做）。
