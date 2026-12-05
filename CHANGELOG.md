@@ -28,17 +28,21 @@
   `home_main_player_diag.json`）显示：主页未悬停时主播放器只是 `__pre_create_player__` 占位器
   （`h:0`、无 `src`、无 `video_<id>`）；悬停卡片时卡片内冒出 `xgplayer` 小播放器（343×193，
   带 `video_<id>`），`detectPlayingWork()` 把它认成「正在播放」，反而把真正在播的主视频挤掉。
-- **改法二**：新增 `isCardPreviewVideo()`，`detectPlayingWork()` 跳过祖先链带卡片特征类
-  （`discover-video-card-item` / `waterfall-videoCardContainer` / `jingxuanVideoCard` / `isSmallCard`）
-  的悬停预览小播放器，只认不在卡片里的主播放器。
+- **改法二**：新增 `isCardPreviewVideo()`，`detectPlayingWork()` 跳过预览播放，只认主播放器。
+  预览播放的判定信号（任一命中即排除）：① **`xgplayer` 播放器库 class**——预览专用，
+  主播放器（作品页 `video-detail-container` / 弹层 `sliderVideo` / 主页 `__pre_create_player__`）
+  都不用它，这是区分「正在播放」与「预览播放」最硬的信号；② 卡片容器特征类
+  （`discover-video-card-item` / `waterfall-videoCardContainer` / `jingxuanVideoCard` / `isSmallCard`）。
+  两条信号互补：卡片类缺失时 `xgplayer` 仍能兜住，主播放器两条都不带、不会被误排除。
 - **文案**：预览卡标题「当前预览」→「正在播放」，与识别口径一致。
 - **悬停入列不变**：`DWELL_MS = 2000`（悬停 2 秒入列）不动；悬停入列走独立的 `hoverCandidate`，
   与播放识别互不干扰——悬停 A 时预览卡显示在播的 B，停够 2 秒仍把 A 加入待下载。
-- **验证**：`scripts/probe/home_playing_recognize_probe.py`（Node + DOM mock，免登录，H1–H8）：
+- **验证**：`scripts/probe/home_playing_recognize_probe.py`（Node + DOM mock，免登录，H1–H9）：
   主页刚悬停仍识别在播、主页无悬停正常识别、作品页悬停仍让路、主页切作品跟新 id、
   主页无视频不误识别、**卡片内悬停预览不算正在播放**、**主页主播放器正常识别**、
-  popup 标题为「正在播放」。既有 `recognition_signals` / `switch_no_regress` / `from_page_upgrade` /
-  `player_coverage` / `no_autoqueue` / `player_noqueue` / `ui_merged` / `flicker` / `dwell_stability`
+  **只有 xgplayer、无卡片类的预览仍不算正在播放**、popup 标题为「正在播放」。既有
+  `recognition_signals` / `switch_no_regress` / `from_page_upgrade` / `player_coverage` /
+  `no_autoqueue` / `player_noqueue` / `ui_merged` / `flicker` / `dwell_stability`
   等探针全绿；三套 JS `node --check` 过。
 
 ### 修复（2026-12-05 真机测试第 2/3/4 项）
