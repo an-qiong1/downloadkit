@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### 优化（2026-12-05 方向 B：queueDownloadAll 串行 O(N²) → 批量）
+
+M4 剩下的另一半（findService 缓存已在第四轮做）。
+
+- 旧实现循环里每项都 `await registerTask`，后者每次 `loadTasks`+`saveTasks`（storage 全量读写），N 项 = 2N 次读写；`submitDownload` 也串行。批量下几百个作品时慢且长时间占住 Service Worker。
+- 拆出 `makeTaskRecord` / `pruneTasks` 纯函数；`queueDownloadAll` 改为一次 `loadQueue`+`loadTasks` → 筛待提交项 → **并发上限 3** 提交 → 新任务攒内存 → 一次 `saveTasks` 落盘。storage 读写从 O(N) 降到 O(1)。
+- 守住的既有语义：结果按固定下标写入严格保序、单条异常只占自己那格（每项独立终态）；`claimed` 集合含持久化未终态 + 本批占位，避免批内/跨批重复下；direct 项不进任务表；popup 消费的返回结构不变。
+- 并发安全：写盘前重新读一次 tasks 再合并，避免用开头快照覆盖 await 期间其它下载的登记。
+- 验证：新增 `scripts/probe/queue_batch_probe.py`（9 项静态断言）+ `queue_batch_behavior.js`（Node vm + mock chrome，跑真实代码 9 项：去重/保序/异常隔离/direct/并发上限/一次写盘/进表口径）。全量 pytest 通过；三套 JS `node --check` 过。
+
 ### 功能（2026-12-05 方向 A：批量任务暂停/继续）
 
 按 `PLAN-功能性优化方向评估-2026-12-05.md` 拍板结论落地，回到插件主线。
