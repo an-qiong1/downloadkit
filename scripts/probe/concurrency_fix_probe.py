@@ -27,9 +27,12 @@ def main():
     seg2 = dl[dl.index("async def probe_audio_bitrate"):dl.index("async def _", dl.index("async def probe_audio_bitrate")+20)]
     checks.append({"name": "C2_ffprobe_kill", "ok":
                    seg.count("proc.kill()") >= 1 and seg2.count("proc.kill()") >= 1, "got": (seg.count("proc.kill()"), seg2.count("proc.kill()"))})
+    # 第五轮：900 提取为 YTDLP_TOTAL_TIMEOUT_SEC 常量，探针改按语义匹配
+    import re as _re
+    m = _re.search(r"wait_for\(\s*proc\.communicate\(\),\s*timeout=YTDLP_TOTAL_TIMEOUT_SEC\s*\)", dl)
     checks.append({"name": "C3_ytdlp_timeout", "ok":
-                   "wait_for(proc.communicate(), timeout=900)" in dl and
-                   "except asyncio.CancelledError:" in dl[dl.index("timeout=900")-200:dl.index("timeout=900")+400], "got": "ok"})
+                   bool(m) and "YTDLP_TOTAL_TIMEOUT_SEC = 900" in dl and
+                   "except asyncio.CancelledError:" in dl[m.start():m.start()+400], "got": "ok"})
     # _download_once 独占页：1094 附近 + 对应 finally close
     seg3 = dy[dy.index("async def _download_once"):dy.index("async def download_picture")]
     checks.append({"name": "C4_page_isolation", "ok":
