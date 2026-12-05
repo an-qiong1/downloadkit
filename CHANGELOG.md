@@ -17,6 +17,16 @@ M4 剩下的另一半（findService 缓存已在第四轮做）。
 - 并发安全：写盘前重新读一次 tasks 再合并，避免用开头快照覆盖 await 期间其它下载的登记。
 - 验证：新增 `scripts/probe/queue_batch_probe.py`（9 项静态断言）+ `queue_batch_behavior.js`（Node vm + mock chrome，跑真实代码 9 项：去重/保序/异常隔离/direct/并发上限/一次写盘/进表口径）。全量 pytest 通过；三套 JS `node --check` 过。
 
+### 功能（2026-12-05 M6：入列规则改造 + 播放页/弹层两个按钮）
+
+M5 界面重构后续，直接回应用户四条拍板需求（悬停 2 秒入列 / 播放页不塞列表 / 弹层不自动入列 / 已在列表不动）。
+
+- `background.js` 入列判定收窄：**只有 `hoverdwell`（主页卡片停够 2 秒）自动入列**；`auto/init/modal-meta`（打开单作品页、切全屏、弹层）只更新预览显示，不动清单。`queueAdd` 保留作为显式入口（popup「加入待下载」走它）；`queueAutoAdd` 不再被自动触发，防止「看过的视频塞满列表」。
+- 播放页/弹层预览卡新增「加入待下载」按钮（走 `queueAdd`，显式入列，已在列表则覆盖刷封面，不重复加）；「下载这个作品」按钮保留（`submitDownload` 直接下，不进清单）。两个按钮只在播放器场景（work / player / 弹层）显示，主页悬停不出预览卡。
+- `content.js` `syncPlayingPreview()` 允许「同 id 但 cover/title 变了」再广播一次（S3 封面补播），全屏页封面晚渲染可补上；`backfillQueueCover`（已进清单的项补封面）保留。
+- 清单项「已在列表」状态维持现状，预览卡两个按钮不做「已加入」区分。
+- 验证：新增 `scripts/probe/player_noqueue_probe.py`（打开 /video/<id> 清单不增，点「加入待下载」后清单增，点「下载」出任务）+ `ui_merged_probe.py`（列表项逐项下载互不串、徽标四态正确、无主页预览区）。全量 pytest / probe / JS node --check 全绿。
+
 ### 功能（2026-12-05 方向 A：批量任务暂停/继续）
 
 按 `PLAN-功能性优化方向评估-2026-12-05.md` 拍板结论落地，回到插件主线。
