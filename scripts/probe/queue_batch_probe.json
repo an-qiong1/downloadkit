@@ -1,0 +1,48 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "B1_pure_helpers",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "B2_single_read",
+      "ok": true,
+      "got": [
+        2,
+        1
+      ]
+    },
+    {
+      "name": "B2_single_write",
+      "ok": true,
+      "got": 1
+    },
+    {
+      "name": "B2_no_per_item_register",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "B3_concurrency",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "B4_independent_terminal",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "B5_dedup",
+      "ok": true,
+      "got": "ok"
+    },
+    {
+      "name": "B6_contract",
+      "ok": true,
+      "got": "ok"
+    }
+  ]
+}
