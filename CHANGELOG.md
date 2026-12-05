@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+### 优化（2026-12-05 第五轮：配置缓存失效）
+
+- `load_config` 原先每次调用都读盘解析（批量场景 proxy/yt-dlp/订阅等高频调用，重复读盘）→ 加进程内缓存，按 `(路径, mtime_ns, size)` 命中，命中时返回深拷贝（防调用方改到缓存污染全局）；文件被外部改动后自动失效。
+- `save_config` 写盘成功后清缓存，后续 `load_config` 立即拿到新值。
+- 损坏/缺失文件降级行为不变；暴露 `clear_config_cache()` 供测试隔离。
+- 新增 `tests/test_config_cache.py`（8 例：单次读盘 / 返回副本 / mtime 变化 / size 变化 / 写后失效 / 多段保留 / 缺失 / 损坏降级）。
+
 ### 修复（2026-12-05 第五轮：backend 遗留版后台任务关闭泄漏）
 
 - `backend/app/api/downloads.py`（原 media-fetch NAS 多容器版）两处裸 `asyncio.create_task(run_download(...))` 在应用关闭时不 cancel/await → 协程被强杀、留半截文件/孤儿子进程。照抄主线 `server.py` 的 `_track_task` 范式：加 `_BACKGROUND_TASKS` 登记表 + `shutdown_background_tasks()`，create/retry 两处都改走 `_track_task`。
