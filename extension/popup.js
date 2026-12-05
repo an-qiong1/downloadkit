@@ -287,9 +287,15 @@ function renderQueueList() {
   list.appendChild(frag);
 }
 
-/** 清单内容签名：任一项的 id/标题/封面/类型/状态变化都会变，用于判断是否要重建 DOM。 */
+/** 清单内容签名：任一项的 id/标题/封面/类型/状态变化都会变，用于判断是否要重建 DOM。
+ *  hideDone 也必须进签名——行的 done-hidden 类是按它算的。
+ *  漏了它的后果（真机问题4，2026-12-05）：点「显示/隐藏已下过」时
+ *  queueItems 没变 → sig 没变 → renderQueueList 提前 return → 行的显隐永远不更新，
+ *  用户看到的是「按钮点了没反应，某个作品一直挂着已下载」。
+ */
 function queueSignature() {
-  return queueItems.map((it) => {
+  const head = hideDone ? "hide:1" : "hide:0";
+  return head + "\n" + queueItems.map((it) => {
     const st = queueItemStatus(it);
     return [it.awemeId, it.title || "", it.cover || "", it.kind || "", st.key].join("|");
   }).join("\n");

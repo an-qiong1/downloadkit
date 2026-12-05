@@ -228,7 +228,7 @@
    *  拿不到返回空数组（不影响正常流程）。
    */
   function extractImageUrls() {
-    const box = document.querySelector('[data-e2e="modal-video-container"]');
+    const box = modalBox();
     const scope = box || document;
     const seen = new Set();
     const urls = [];
@@ -264,6 +264,20 @@
 
   // ── 弹层 / URL 作品形态 ─────────────────────────────────────────
 
+  /** 弹层播放容器（全站唯一入口）。
+   *  抖音真实 DOM（2026-12-05 真机取证）：
+   *    <div id="dy-modal-video-container-waterFall" class="... modal-video-container ...">
+   *  即 data-e2e 属性**不存在**，只有 id/class 里带 modal-video-container。
+   *  以前 5 处调用点各自写死 `[data-e2e="modal-video-container"]`，全站取到 null，
+   *  导致封面/kind/图文直链静默失效（只有 parseModalWork 一处带了 fallback）。
+   *  现在统一走这里，改版只需要改一个字符串。
+   */
+  function modalBox() {
+    return document.querySelector(
+      '[data-e2e="modal-video-container"], [id*="modal-video-container"], [class*="modal-video-container"]'
+    );
+  }
+
   /** 解析弹层作品 id：先 URL query，再弹层容器 DOM 兜底。
    *  例：https://www.douyin.com/jingxuan?modal_id=<aweme_id>
    *  真实点击有时不写 modal_id，改为从 modal-video-container 里读
@@ -272,7 +286,7 @@
   function parseModalWork() {
     const m = (location.search || "").match(/[?&]modal_id=(\d{15,20})/);
     if (m) return { id: m[1] };
-    const box = document.querySelector('[data-e2e="modal-video-container"], [id*="modal-video-container"]');
+    const box = modalBox();
     const domId = box ? findWorkIdIn(box) : "";
     return domId ? { id: domId } : null;
   }
@@ -288,7 +302,7 @@
    *   拿不准时返回 null，由 refreshModalMeta 下轮补判，绝不武断。
    */
   function detectModalKind() {
-    const box = document.querySelector('[data-e2e="modal-video-container"]');
+    const box = modalBox();
     if (!box) return null; // 容器还没渲染，等
 
     const first = box.querySelector("video");
@@ -315,7 +329,7 @@
    *  优先看弹层容器内部，避免取到背景推荐卡的标题。
    */
   function extractWorkDomTitle() {
-    const box = document.querySelector('[data-e2e="modal-video-container"]');
+    const box = modalBox();
     const scope = box || document;
     const clean = (s) => s.replace(/展开$/, "").trim().slice(0, 120);
     const desc = scope.querySelector('[data-e2e="video-desc"]');
@@ -440,6 +454,41 @@
     return "";
   }
 
+  // ── 预览来源权威度 ──────────────────────────────────────────────
+  // 真机问题（2026-12-05）：从「精选」点开卡片 → 弹层 → 进全屏，URL 一直是
+  // ?modal_id=xxx（"进入全屏"只是把同一个弹层放大，不改 URL、不改 DOM 结构），
+  // 而预览的 fromPage 一直停在点卡片那一刻的 "feed"/"other"。
+  // popup 的预览卡白名单只认 work/player/modal，于是：
+  //   问题2 播放页对在播视频完全没反应（预览卡不出）
+  //   问题3 「加入待下载」按钮根本看不到（它就在预览卡里）
+  // 三处"同一作品"分支以前都只补封面/标题，从不升级来源 → 这里统一收口。
+  const FROM_PAGE_RANK = { other: 1, feed: 1, creator: 1, work: 2, modal: 3, player: 4 };
+
+  /** 只在权威度提升时改写 lastPreview.fromPage。
+   *  @returns {boolean} 真的升级了才返回 true —— 调用方据此决定是否广播，
+   *    否则 2s tick 每轮都会广播一次（只有 tick 自己的 sig 去重，挡不住别的 reason）。
+   */
+  function upgradeFromPage(next) {
+    if (!lastPreview || !next) return false;
+    const cur = FROM_PAGE_RANK[lastPreview.fromPage] || 0;
+    const want = FROM_PAGE_RANK[next] || 0;
+    if (want <= cur) return false;
+    lastPreview = { ...lastPreview, fromPage: next, ts: Date.now() };
+    return true;
+  }
+
+  /** 弹层是否真的开着（防止背景里残留的隐藏容器把来源误升级）。
+   *  判据：URL 带 modal_id（点卡片就会有）或容器实测占到了可观面积。
+   */
+  function isModalOpen() {
+    if (/[?&]modal_id=\d{15,20}/.test(location.search || "")) return true;
+    const box = modalBox();
+    if (!box) return false;
+    if (typeof box.getBoundingClientRect !== "function") return true;
+    const r = box.getBoundingClientRect();
+    return r.width >= 200 && r.height >= 200;
+  }
+
   /** 页面级作品同步：单作品页 / modal_id 变化时把预览切到当前作品。
    *  只在 URL 作品键变化时生效，不覆盖用户刚悬停出来的预览。
    */
@@ -476,7 +525,7 @@
       // detectModalKind 拿不准时返回 null：先按 video 占位建预览，
       // refreshModalMeta 拿到确定 kind 后会修正 kind/URL。
       const kind = detectModalKind() || "video";
-      const box = document.querySelector('[data-e2e="modal-video-container"]');
+      const box = modalBox();
       target = {
         awemeId: m.id,
         kind,
@@ -487,7 +536,15 @@
         fromPage: "modal",
       };
     }
-    if (lastPreview && lastPreview.awemeId === target.awemeId) return;
+    if (lastPreview && lastPreview.awemeId === target.awemeId) {
+      // 同一作品：只升级来源（feed/other → work/modal），不再重复建预览。
+      // 以前这里直接 return，用户从精选卡点进弹层时 fromPage 永远停在 "feed"。
+      const wantFrom = page.type === "work" && page.id
+        ? "work"
+        : (isModalOpen() ? "modal" : "");
+      if (upgradeFromPage(wantFrom)) broadcastState("auto");
+      return;
+    }
     lastPreview = { ...target, ts: Date.now() };
     broadcastState("auto");
   }
@@ -509,9 +566,17 @@
       const changed = {};
       if (playing.cover && playing.cover !== lastPreview.cover) changed.cover = playing.cover;
       if (playing.title && playing.title !== lastPreview.title) changed.title = playing.title;
-      if (!Object.keys(changed).length) return;
-      lastPreview = { ...lastPreview, ...changed, ts: Date.now() };
-      broadcastState("cover");
+      // 播放器 DOM 认得出来 = 确实在播，来源权威度最高（player）。
+      // 三处"同一作品"分支里只有这一处能把 modal/feed/other 升到 player。
+      if (Object.keys(changed).length) {
+        lastPreview = { ...lastPreview, ...changed, ts: Date.now() };
+      }
+      const upgraded = upgradeFromPage("player");
+      if (upgraded) {
+        broadcastState("auto"); // 来源变了必须广播，否则 popup 的预览卡永远不出来
+      } else if (Object.keys(changed).length) {
+        broadcastState("cover");
+      }
       return;
     }
     lastUrlWorkKey = "player:" + playing.id; // 防止 syncAutoPreview 用旧 URL 键抢回去
@@ -540,6 +605,12 @@
     }
     const m = parseModalWork();
     if (!m || !lastPreview || lastPreview.awemeId !== m.id) return;
+    // 弹层还开着、里面就是这条作品 → 来源至少是 modal。
+    // 这条是问题2/3 的主修复点：从精选卡点开弹层后走的是 "auto" 分支，
+    // 若用户又进全屏（URL/DOM 都不变），这里负责把 feed/other 升到 modal。
+    // isModalOpen 兜一层：抖音关闭弹层后容器不一定卸载，残留的隐藏容器
+    // 不能让一个"悬停预览"被误判成弹层作品。
+    const upgraded = isModalOpen() && upgradeFromPage("modal");
     const kind = detectModalKind();
     const title = extractWorkDomTitle();
     const changed = {};
@@ -553,13 +624,14 @@
     // 标题非空且和当前不同才覆盖
     if (title && title !== lastPreview.title) changed.title = title;
     // 封面：弹层渲染完成后重取（此时大图/播放器已挂上）
-    const box = document.querySelector('[data-e2e="modal-video-container"]');
+    const box = modalBox();
     const cover = extractCover(box || document) || "";
     if (cover && cover !== lastPreview.cover) changed.cover = cover;
-    if (Object.keys(changed).length === 0) return;
-
-    lastPreview = { ...lastPreview, ...changed, ts: Date.now() };
-    broadcastState("modal-meta");
+    if (Object.keys(changed).length) {
+      lastPreview = { ...lastPreview, ...changed, ts: Date.now() };
+    }
+    if (upgraded) broadcastState("auto");        // 来源升级必须让 popup 知道
+    else if (Object.keys(changed).length) broadcastState("modal-meta");
   }
 
   /** 用事件委托监听卡片悬停：性能好、SPA 新卡片也能命中。 */
