@@ -62,6 +62,53 @@
     取卡片时正则写成 `/^\\\\d{15,20}$/`（转义过头，永远匹配不上，卡片列表恒空）。
     两处都修好后 R1-R6 全绿。
 
+### 修复（2026-12-05 真机测试：插件下载不可见 + 作者主页乱码）
+
+真机反馈两个新问题，各按独立增量交付。根因都是「插件链路与桌面软件的状态表没接上」。
+
+- **问题 1「插件下载中的作品，软件下载列表不显示，下载完成后倒是有」**：
+  插件走 `POST /api/agent/download` → `agent_service` 自己 await 下载链，
+  **从来不经过 `download_queue.add_task()`**。于是三个存储互相看不见它：
+  - `download_queue.active_tasks` 里没有 → `/api/queue/status` 读不到 →
+    软件「下载 → 进行中」整段时间空白；
+  - `download_queue.update_progress()` 对未知 task_id 是 no-op → 进度丢失；
+  - `_downloads` 也没写，桌面端点的暂停/取消更找不到人接。
+  文件落盘后「已完成」才从磁盘扫描里冒出来 —— 正是用户看到的现象。
+  - 改法：给 `DownloadQueue` 新增 `register_external_task()` / `finish_external_task()`
+    / `set_title()`。agent 的**单作品**与**作者批量**两条链路一开跑就登记、收尾时落终态。
+    执行仍由 agent 自己的协程负责，**不进本队列的 `_process_task`**，因此不占并发额度、
+    不会被重复执行；登记之后 `update_progress` / `set_filename` / `is_paused` / `is_cancelled`
+    全部按 task_id 命中 —— 下载链里的这些回调本来就是按 task_id 查的，下载链一行不用改。
+  - 顺带把两件事做实，不再「假成功」：
+    - 桌面端点点「取消」后，若下载链正好在解析阶段没抛异常，补一刀检查，
+      避免 UI 上已取消的任务最后又翻回「已完成」（`_run_douyin_work`）。
+    - 失败行不再给「重试」按钮：外部任务没有本队列的 `download_func`，
+      点了只会报「无法重试」。前端据 `task.external` 只留「删除记录」。
+      `resume_task` 对外部任务只把状态翻回 `downloading`、不重新入队，
+      避免重复执行。
+
+- **问题 2「插件在当前作者主页名称下面有一串乱码还超出卡片显示」**：
+  那串东西是渲染出来的**原始 secUid**（`MS4wLjABAAAA…`），既对用户没意义，
+  又没有任何换行/溢出规则，直接把卡片撑破。
+  - 改法：`#creatorUid` 节点保留（`popup.js` 的状态断言与探针还在用它），
+    但加 `hidden` 不参与布局、不显示；同时给 `.item .s` 加
+    `overflow-wrap: anywhere` + `word-break: break-word` 做长串断行兜底，
+    以后任何长串（URL/ID）都不会再撑破卡片。
+
+- **验证**：
+  - 新增 `tests/test_agent_queue_visibility.py`（12 条）：登记后 `get_queue_status()`
+    可见、统计计数正确、进度/体积回填、标题回填、终态落库、清理不误删进行中的任务、
+    终态后才允许清理、`/api/queue/status` 接口层 JSON 真实带出（含 `external` 标记）。
+  - 新增 `tests/test_agent_queue_wiring.py`（7 条）：agent 侧接线 —— 单作品下载中
+    队列里能看到、标题是真实标题、进度回调能落库、失败/取消如实收尾、
+    桌面端点取消能真正终止、作者批量可见且进度随子任务推进、采集失败不留僵尸行。
+  - `scripts/probe/flicker_probe.py` 新增 **F9**：在真实 Edge 里加载真实 extension，
+    用超长 secUid 渲染，断言 uid 节点 `display:none`、不占布局、卡片不溢出、昵称正常。
+  - **带负控**：把 `agent_service.py` 退回未修复版本 → 7 条接线测试**全红**；
+    把 `extension/popup.html` 退回未修复版本 → F9 **必红**（`uidDisplay: block`、
+    `uidVisible: true`）。证明测试与探针确实能抓住这两个 bug，不是空转。
+  - 既有 8 套探针全绿；全量 `pytest`：**1806 passed, 6 skipped**。
+
 ### 优化（2026-12-05 方向 B：queueDownloadAll 串行 O(N²) → 批量）
 
 M4 剩下的另一半（findService 缓存已在第四轮做）。
