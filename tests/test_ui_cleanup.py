@@ -19,7 +19,10 @@ CSS = (STATIC / "css" / "main.css").read_text(encoding="utf-8")
 
 
 def test_failed_task_has_remove_button():
-    assert "want = ['retry', 'remove']" in QUEUE, "失败任务没加删除按钮"
+    # 外部执行（插件/agent 链路）的任务没有本队列的 download_func，重试点了
+    # 只会报「无法重试」，所以失败行只在非外部任务时给重试，删除始终保留。
+    assert "task.external ? ['remove'] : ['retry', 'remove']" in QUEUE, \
+        "失败任务没加删除按钮"
     assert "remove: ['trash-2'" in QUEUE, "没定义删除按钮图标"
     assert "action === 'remove'" in QUEUE
     assert "'/dismiss'" in QUEUE or "/dismiss" in QUEUE, "删除没复用 dismiss 端点"
