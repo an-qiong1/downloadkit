@@ -91,8 +91,11 @@ def is_logged_in() -> bool:
     for acc in data.get("accounts") or []:
         if acc.get("provider") == "netease":
             auth = acc.get("auth") or {}
-            # credential_present=True → 有 MUSIC_U；再看 authenticated
-            if auth.get("credential_present") is True:
+            # 不能只看 credential_present（有没有 MUSIC_U）：
+            # 凭据在但已失效（过期/被踢）时 MDA 仍报 present=True，
+            # 必须同时 authenticated=True 才算真登录，修「假成功」。
+            if (auth.get("credential_present") is True
+                    and auth.get("authenticated") is True):
                 return True
     return False
 
@@ -159,7 +162,7 @@ async def _start_flow(timeout: int) -> dict:
     if argv is None:
         return {"ok": False,
                 "error": "未找到网易云登录组件：MDA 未安装或 scripts/mda_login.py 缺失。"
-                         "（见过主页使）可重新安装 MDA 后重试。",
+                         "（见主页说明）可重新安装 MDA 后重试。",
                 **_state.snapshot()}
 
     _QR_DIR.mkdir(parents=True, exist_ok=True)

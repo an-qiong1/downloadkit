@@ -63,6 +63,11 @@ _login_state: dict = {
 _login_task: Optional[asyncio.Task] = None
 _login_start_lock: Optional[asyncio.Lock] = None  # 2026-10-20 P1-7: 防止双击并发
 
+# 「落盘 cookie 名字齐全」不等于真登录：cookie 可能已过期。
+# 加一次轻量 nav API 探测确认真登录，短 TTL 缓存避免频繁打接口。
+_NAV_TTL = 30.0
+_nav_cache: dict = {"at": 0.0, "logged_in": False}
+
 
 def _get_login_start_lock() -> asyncio.Lock:
     """惰性创建锁（避免 import 时绑定事件循环）"""
@@ -383,6 +388,40 @@ async def cancel_login() -> dict:
     return {"ok": True, **_login_snapshot()}
 
 
+async def nav_confirms_login() -> bool:
+    """用 nav 接口确认落盘 cookie 是否真的还有效。
+
+    TTL 缓存：短时内重复查询（前端轮询）不重复打接口。
+    任何异常/超时/非登录响应一律 False —— 宁可让用户重新扫，也不假成功。
+    """
+    now = time.monotonic()
+    if _nav_cache["logged_in"] and now - _nav_cache["at"] < _NAV_TTL:
+        return True
+
+    logged_in = False
+    try:
+        import httpx
+        from .bilibili import get_headers_with_cookie
+        headers = get_headers_with_cookie()
+        async with httpx.AsyncClient(timeout=5, headers=headers, trust_env=False) as client:
+            resp = await client.get("https://api.bilibili.com/x/web-interface/nav")
+        data = resp.json()
+        # code==0 且 data.isLogin==true 才是真登录；-101 表示未登录
+        logged_in = bool(data.get("code") == 0
+                         and (data.get("data") or {}).get("isLogin") is True)
+    except Exception as e:
+        logger.debug(f"[BiliLogin] nav 探测登录态失败（按未登录处理）: {e}")
+        logged_in = False
+
+    _nav_cache.update(at=now, logged_in=logged_in)
+    return logged_in
+
+
+def clear_nav_cache() -> None:
+    """退出登录时清掉 nav 缓存，避免短时间内又判成已登录。"""
+    _nav_cache.update(at=0.0, logged_in=False)
+
+
 async def login_status() -> dict:
     """查询 B站登录态。
 
@@ -414,8 +453,14 @@ async def login_status() -> dict:
         if raw:
             names = {p.split("=", 1)[0].strip() for p in raw.split(";") if "=" in p}
             if all(n in names for n in LOGIN_COOKIE_NAMES):
-                result["logged_in"] = True
-                result["detail"] = "已保存 B站登录态"
+                # cookie 名字齐全只说明「存过」，过期/被踢后名字还在。
+                # 必须用 nav 接口确认 isLogin，修「假成功」。
+                if await nav_confirms_login():
+                    result["logged_in"] = True
+                    result["detail"] = "已保存 B站登录态"
+                else:
+                    result["logged_in"] = False
+                    result["detail"] = "登录态已失效，请重新扫码登录"
                 return result
             result["detail"] = "登录文件存在但缺少核心 cookie，建议重新登录"
     except Exception as e:
@@ -443,6 +488,7 @@ async def logout() -> dict:
         clear_cookie_cache()
     except Exception as e:
         logger.debug(f"[BiliLogin] 清理 cookie 缓存失败: {e}")
+    clear_nav_cache()
 
     _login_state.update(
         status=LOGIN_IDLE, message="已退出登录",
