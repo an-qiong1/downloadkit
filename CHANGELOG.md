@@ -12,6 +12,56 @@
 > 计划文档里写的 v0.4.0~v0.4.3 是里程碑规划时的预估版本号，仅作进度标识；
 > 以 manifest 的 0.4.4 为唯一实际版本，扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij` 与 native host 三处保持不变，不回退版本号。
 
+### 修复（2026-12-05 真机测试第 2/3/4 项）
+
+真机在「首页精选 → 点卡片开弹层 → 进入全屏」路径上测出三个问题，根因与改法见
+`HANDOFF-真机测试4问题-2026-12-05.md`。按交接文档要求分步交付，本条含三步。
+
+- **弹层选择器失效（前置缺陷，掩盖了后面两个）**：`content.js` 有 5 处硬编码
+  `[data-e2e="modal-video-container"]`，但抖音真实 DOM 是
+  `<div id="dy-modal-video-container-waterFall" class="... modal-video-container ...">`，**没有 `data-e2e`**。
+  只有 `parseModalWork` 带 `[id*=...]` 兜底，所以弹层识别时灵时不灵。
+  新增 `modalBox()` 统一成一个选择器（`data-e2e` / `id*=` / `class*=` 三路），5 处调用点全部改用它。
+
+- **问题 2「对正在播放的视频没反应」**：`lastPreview.fromPage` 一旦是 `feed`/`other` 就再不升级，
+  而 popup 的 `inPlayer` 只在 `page.type=work` 或 `fromPage ∈ {player, modal}` 时为真 →
+  预览卡整块被隐藏，看起来就是"没反应"。
+  新增 `FROM_PAGE_RANK` + `upgradeFromPage()`：只在来源等级**严格上升**时改写并返回 `true`，
+  在 `syncAutoPreview` / `syncPlayingPreview` / `refreshModalMeta` 三处同 id 分支调用。
+  只在返回 `true` 时广播，避免每 2 秒 tick 都触发一次 popup 重建。
+  新增 `isModalOpen()`（`?modal_id=` 或容器实测 ≥200×200）兜住"弹层关了但容器还留在 DOM 里"的误判。
+
+- **问题 3「哪来的加入待下载按钮，只有悬停加入」**：不是缺代码。`#btnQueuePreview` 本来就住在
+  `#secPreview` 里，问题 2 把整块藏了，按钮自然一起消失。问题 2 修好即恢复，无需单独改。
+
+- **问题 4「显示/隐藏已下过按钮无效」**：`queueSignature()` 生成的签名里没有 `hideDone`，
+  于是切换开关时签名不变 → `renderQueueList()` 在重建前就 `return` → 行的 `done-hidden` 类永远不更新，
+  表现为"文字变了但列表纹丝不动，某个已下完的作品一直挂着"。
+  给签名加上 `hide:0/1` 前缀即可。
+
+- **验证**：
+  - 新增 `scripts/probe/from_page_upgrade_probe.py`（Node + DOM mock，P1-P7：选择器命中真实 id、
+    feed→modal 升级、不广播风暴、弹层关闭不升级、modal→player、player 不重复升级、creator 不受影响）。
+  - 新增 `scripts/probe/queue_hide_toggle_probe.py`（Playwright + 真实 extension，Q1-Q7：
+    初始隐藏、点两次显隐、连切 5 次、非 done 行不受影响、签名覆盖 hideDone、
+    数据不变不重建但切开关必须重建、空清单安全）。
+    **带负控**：把 `popup.js` 退回未修复版本，Q2/Q4/Q6 必红（隐藏数一直停在 1），
+    证明探针确实能抓住这个 bug，不是空转。
+  - 既有 8 套探针全绿（`switch_no_regress` / `player_noqueue` / `no_autoqueue` /
+    `flicker` / `ui_merged` / `dwell_timing` / `dwell_stability` / `contract_verify`）。
+  - 全量 `pytest`：**1785 passed, 6 skipped**。
+
+- **顺带修掉的既有缺陷（与上述功能无关，但会污染全量结果）**：
+  - `tests/test_config_cache.py` 的 `_write()` 用「当前 mtime + 2 秒」制造变化。
+    Windows 上 `time.time()` 粒度约 15.6ms，两次写入常落在同一刻度，加上两段文本等长（size 也相同），
+    缓存 key `(mtime_ns, size)` 完全撞车 → 随机红。实测 200 次撞 103 次、测试连跑 20 次挂 4 次。
+    改为按自增序号递增 mtime（每次 +10 秒）并断言新 key 与上次不同；连跑 30 次 0 失败，
+    且把 helper 换回老写法仍能复现红（20 次挂 4 次），说明测试没被架空。
+  - `scripts/probe/player_noqueue_probe.py` 有两处 JS 字符串拼装错误：
+    `submit_download` 的 `async (id) => {` 少收尾 `}`（必报 `Unexpected end of input`）；
+    取卡片时正则写成 `/^\\\\d{15,20}$/`（转义过头，永远匹配不上，卡片列表恒空）。
+    两处都修好后 R1-R6 全绿。
+
 ### 优化（2026-12-05 方向 B：queueDownloadAll 串行 O(N²) → 批量）
 
 M4 剩下的另一半（findService 缓存已在第四轮做）。

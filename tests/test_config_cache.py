@@ -22,17 +22,39 @@ def cfg_path(tmp_path, monkeypatch):
     p = tmp_path / "config.toml"
     monkeypatch.setattr(utils, "_config_path", lambda: p)
     utils.clear_config_cache()
+    # 重置 _write 的跨用例状态，避免上一个用例的 mtime 影响本用例判重
+    _write.seq = 0
+    _write.prev_key = None
     yield p
     utils.clear_config_cache()
 
 
 def _write(p, text):
-    p.write_text(text, encoding="utf-8")
-    # 确保 mtime 变化（Windows 文件系统时间精度粗略，显式 +2s）
-    st = p.stat()
-    os_utime = p.stat().st_mtime + 2
+    """写配置文件，并保证这次写入的 (mtime_ns, size) 和上一次不同。
+
+    坑（Windows）：os.utime 走的是 time_t(秒) + 亚秒部分，而 CPython 在 Windows
+    上 time.time() 的粒度约 15.6ms。如果照搬「当前 mtime + 2 秒」，两次写入的
+    mtime 会落在同一个时间刻度上；再加上这两个用例的文本长度相同（size 也相同），
+    缓存 key (mtime_ns, size) 就完全撞车，load_config 认为没变、拿旧值 → 随机红。
+    实测 200 次里有 103 次撞车。
+
+    修法：用常驻计数递增 mtime 偏移（每次 +10 秒，远离 15.6ms 刻度），
+    并断言新 key 与上一次不同，撞了就继续加。
+    """
     import os
-    os.utime(p, (os_utime, os_utime))
+    p.write_text(text, encoding="utf-8")
+    _write.seq = getattr(_write, "seq", 0) + 1
+    st = p.stat()
+    prev_key = getattr(_write, "prev_key", None)
+    for _ in range(8):
+        t = st.st_mtime + 10 * _write.seq
+        os.utime(p, (t, t))
+        st = p.stat()
+        key = (st.st_mtime_ns, st.st_size)
+        if key != prev_key:
+            break
+        _write.seq += 1
+    _write.prev_key = (st.st_mtime_ns, st.st_size)
 
 
 def test_load_reads_file_only_once_when_unchanged(cfg_path, monkeypatch):
