@@ -168,17 +168,37 @@ def group_songs(songs: Iterable[SongInfo]) -> list[SongGroup]:
 
     保持输入顺序：每个分组的位置由它第一条出现的位置决定 ——
     输入的上游已经按匹配度排好序了，这里不能再乱。
+
+    性能（第五轮待办3）：旧实现对每条都跟所有已有组比 same_recording，
+    limit=100 时约 45 万次比较（O(n²)）。注意 same_recording 的第一条判据
+    就是「标题归一化后相等」，所以不同标题之间必然不合并 —— 先按归一化
+    标题分桶，只在桶内比较，把跨标题的 O(n²) 比较降为 0。
+
+    语义完全等价：跨桶的 same_recording 恒为 False，分桶不丢合并。
+    保序：同一标题可能分成多个组（歌手不同/时长差大），最终按每组代表
+    的原始输入索引排序，等价于旧实现的追加顺序。
     """
-    groups: list[SongGroup] = []
-    for song in songs:
-        placed = False
-        for g in groups:
-            # 只跟组内首条比：首条是该组排序最靠前的代表，
-            # 逐条比会把「A≈B、B≈C 但 A≉C」的链式情况错误归并。
-            if same_recording(g.primary, song):
-                g.songs.append(song)
-                placed = True
-                break
-        if not placed:
-            groups.append(SongGroup(songs=[song]))
-    return groups
+    # 按归一化标题分桶，桶内保留 (原始索引, song)
+    buckets: dict[str, list[tuple[int, SongInfo]]] = {}
+    for idx, song in enumerate(songs):
+        key = normalize_text(song.title)
+        buckets.setdefault(key, []).append((idx, song))
+
+    # 每桶内沿用旧逻辑（只跟组代表比，防链式合并），记录组的代表索引
+    grouped: list[tuple[int, SongGroup]] = []
+    for bucket in buckets.values():
+        local: list[tuple[int, SongGroup]] = []
+        for idx, song in bucket:
+            placed = False
+            for _, g in local:
+                if same_recording(g.primary, song):
+                    g.songs.append(song)
+                    placed = True
+                    break
+            if not placed:
+                local.append((idx, SongGroup(songs=[song])))
+        grouped.extend(local)
+
+    # 按每组代表在输入中的位置排序 → 保序
+    grouped.sort(key=lambda item: item[0])
+    return [g for _, g in grouped]
