@@ -39,6 +39,11 @@ _partial_source: dict[str, str] = {}
 # 死链拖住整体进度。正常歌（第一个源就命中）通常 2-10 秒，远够用。
 DOWNLOAD_TOTAL_BUDGET_SEC = 90
 
+# yt-dlp 单次调用的整体超时（秒）—— 2026-12-05 第五轮提取为常量，
+# 便于测试用极小值快速触发超时路径（验证 kill+wait 不留僵尸）。
+# --socket-timeout 只管 socket 层，这个总闸防死链挂住下载槽位。
+YTDLP_TOTAL_TIMEOUT_SEC = 900
+
 # 单源超时上限（秒）—— 2026-10-24 新增。
 #
 # 整首 90s 预算是所有源**共享**的，而各源的耗时波动极大：
@@ -672,7 +677,8 @@ async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:
             creationflags=CREATE_NO_WINDOW)
         try:
             # 整体超时（--socket-timeout 只管 socket 层），防死链挂住下载槽位
-            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=900)
+            stdout, stderr = await asyncio.wait_for(
+                proc.communicate(), timeout=YTDLP_TOTAL_TIMEOUT_SEC)
         except asyncio.CancelledError:
             if proc.returncode is None:
                 proc.kill()
@@ -682,7 +688,7 @@ async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
-            logger.warning(f"[DL] yt-dlp 整体超时（900s）: {query}")
+            logger.warning(f"[DL] yt-dlp 整体超时（{YTDLP_TOTAL_TIMEOUT_SEC}s）: {query}")
             continue
 
         # 成功与否只看产物，不看退出码：--max-downloads 1 命中后 yt-dlp 以
