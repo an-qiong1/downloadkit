@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### 修复（2026-12-05 第五轮：backend 遗留版后台任务关闭泄漏）
+
+- `backend/app/api/downloads.py`（原 media-fetch NAS 多容器版）两处裸 `asyncio.create_task(run_download(...))` 在应用关闭时不 cancel/await → 协程被强杀、留半截文件/孤儿子进程。照抄主线 `server.py` 的 `_track_task` 范式：加 `_BACKGROUND_TASKS` 登记表 + `shutdown_background_tasks()`，create/retry 两处都改走 `_track_task`。
+- `backend/app/main.py` 的 `lifespan` 在 `yield` 后调用 `shutdown_background_tasks()`，关闭时统一 cancel + await。
+- 新增 `tests/test_backend_task_cleanup.py`（7 例：登记/自动移除/shutdown 取消等待/空集合/create 登记/retry 登记/源码防回归 + lifespan 接线）。backend 用独立 requirements（主 .venv 无 sqlalchemy），测试用 stub 注入依赖，不碰真实 DB/网络。
+
 ### 修复（2026-12-05 第五轮：登录态「假成功」）
 
 - B站：落盘 cookie 名字齐全就判「已登录」，但 cookie 过期/被踢后名字还在 → 假成功。改为必须用 `/x/web-interface/nav` 接口确认 `code==0 && isLogin==true` 才算登录；加 30s TTL 缓存避免前端轮询频繁打接口；接口超时/异常一律保守判未登录；退出登录时清缓存。
