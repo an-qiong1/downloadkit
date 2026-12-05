@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+### 优化（2026-12-05 第五轮：async 路径同步 IO）
+
+- `download_song` 里打标签（mutagen 读写 MP3 + 内嵌封面，纯同步 IO）原先直接调用阻塞事件循环 → 改 `await asyncio.to_thread(write_tags, ...)`。
+- 有意不改：流式下载块 `f.write(chunk)`（每块必写，to_thread 引入句柄竞态）、batch manifest（在同步 `_finalize` 里，本就不阻塞事件循环）。不为改而改。
+- 新增 `tests/test_async_io_nonblock.py`（2 例：源码防回归 + to_thread 非主线程且事件循环仍响应）。
+
+> 至此交接文档第四节 7 项待办全部收口。
+
 ### 验证（2026-12-05 第五轮：yt-dlp 整体超时路径）
 
 - 交接文档第四节第 5 项：`downloader.py` 的 yt-dlp 900s 整体超时是「拍的值」，此前无测试。把阈值提取为模块常量 `YTDLP_TOTAL_TIMEOUT_SEC`（日志文案跟着变），便于测试用极小值快速触发。
