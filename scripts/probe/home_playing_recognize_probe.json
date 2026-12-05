@@ -67,6 +67,14 @@
         "id": "7700000000000000001",
         "fromPage": "player"
       }
+    },
+    {
+      "name": "H9_xgplayer_preview_without_card_not_recognized",
+      "ok": true,
+      "got": {
+        "preview": null,
+        "sent": 0
+      }
     }
   ],
   "nodeError": ""

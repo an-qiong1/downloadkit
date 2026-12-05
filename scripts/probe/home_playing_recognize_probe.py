@@ -13,6 +13,7 @@
   H5 主页无可见视频 → 不误识别（保持空）
   H7 卡片内悬停预览小播放器（带卡片特征类）→ 不算「正在播放」，不识别
   H8 主页主播放器（无卡片特征）→ 正常识别为「正在播放」
+  H9 只有 xgplayer、无卡片类的预览播放器 → 仍不算「正在播放」（xgplayer 信号）
   H6 popup 预览卡标题为「正在播放」，不再叫「当前预览」
 """
 import json
@@ -109,6 +110,21 @@ function setCardPreview(id) {
 function noVideo() { setDocument(() => []); }
 function msgsSince(n) { return globalThis.__MSGS.slice(n); }
 
+/** 造一个"只有 xgplayer、不带卡片容器类"的预览播放器。
+ *  用来验证 xgplayer 信号本身就能区分预览播放——即便卡片类缺失也不会误认。 */
+function setXgPreviewOnly(id) {
+  const holder = el({ className: 'xgpUb0ay basePlayerContainer HsIk8rbj video_' + id + ' NCFy9xCi',
+                      getAttribute: () => null, parentElement: null });
+  holder.parentElement = el({ tagName: 'BODY' });
+  const player = el({ className: 'xgplayer xgplayer-pc xgplayer-playing',
+                      getAttribute: () => null, parentElement: holder });
+  const container = el({ tagName: 'XG-VIDEO-CONTAINER', className: 'xg-video-container',
+                         getAttribute: () => null, parentElement: player });
+  const video = el({ tagName: 'VIDEO', getBoundingClientRect: () => ({width: 343, height: 193}),
+                     currentSrc: 'blob:https://www.douyin.com/abc', parentElement: container });
+  setDocument((sel) => (sel === 'video' ? [video] : []));
+}
+
 const AID1 = '7700000000000000001';
 const AID2 = '7700000000000000002';
 
@@ -201,6 +217,18 @@ p = F.getLastPreview();
 check('H8_main_player_recognized',
       p && p.awemeId === AID1 && p.fromPage === 'player',
       p && {id: p.awemeId, fromPage: p.fromPage});
+
+// ── H9 只有 xgplayer、无卡片类的预览 → 仍不算正在播放（xgplayer 信号）──
+setLocation('/jingxuan', '');
+setXgPreviewOnly(AID1);
+F.setLastPreview(null);
+F.setLastHoverAt(0);
+n0 = globalThis.__MSGS.length;
+F.syncPlayingPreview();
+p = F.getLastPreview();
+check('H9_xgplayer_preview_without_card_not_recognized',
+      p === null && msgsSince(n0).length === 0,
+      {preview: p, sent: msgsSince(n0).length});
 
 console.log('RESULT=' + JSON.stringify(results));
 '''
