@@ -364,17 +364,21 @@
     return "";
   }
 
-  /** 判断 video 是否属于「作品卡片内的悬停预览小播放器」。
+  /** 判断 video 是否属于「作品卡片内的悬停预览小播放器」（预览播放）。
    *  主页悬停卡片时，卡片内会冒出 xgplayer 小播放器（带 video_<id>），
    *  但它只是悬停预览，不是页面真正在播的主视频——把它当「正在播放」会把
    *  真正的主视频挤掉（用户实测：悬停预览被识别成正在播放，真正在播识别不到）。
-   *  卡片特征类：discover-video-card-item / waterfall-videoCardContainer /
-   *  jingxuanVideoCard / isSmallCard（主页卡片容器，主播放器不会带这些）。 */
+   *  预览播放的判定信号（任一命中即算预览，与「正在播放」区分）：
+   *    1. xgplayer 播放器库 class——预览专用，主播放器（作品页
+   *       video-detail-container / 弹层 sliderVideo / 主页 __pre_create_player__）
+   *       都不用它，这是最硬的区分信号；
+   *    2. 卡片容器特征类：discover-video-card-item / waterfall-videoCardContainer /
+   *       jingxuanVideoCard / isSmallCard（主页卡片容器，主播放器不会带）。 */
   function isCardPreviewVideo(v) {
     let n = v;
     for (let i = 0; i < 14 && n && n.tagName !== "BODY"; i++) {
       const cls = (n.className || "").toString();
-      if (/discover-video-card-item|waterfall-videoCardContainer|jingxuanVideoCard|isSmallCard/.test(cls)) {
+      if (/xgplayer|discover-video-card-item|waterfall-videoCardContainer|jingxuanVideoCard|isSmallCard/.test(cls)) {
         return true;
       }
       n = n.parentElement;
