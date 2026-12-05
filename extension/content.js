@@ -192,26 +192,33 @@
   }
 
   /** 从卡片/容器里提取封面图 URL（清单缩略图用）。
-   *  优先级：卡片主图 img[alt]（首页精选的封面，alt 常填标题）→
-   *  播放器 poster → 任意 douyinpic/byteimg 大图（过滤头像）。
+   *  优先级：播放器 poster（全屏/沉浸播放器最稳）→ 卡片主图 img[alt]（过滤头像）→
+   *  douyinpic / byteimg 大图（过滤头像尺寸）→ 行内背景图 url() 兜底。
    *  拿不到返回空串，popup 里就不显示缩略图（不阻塞入列）。
    */
   function extractCover(card) {
     if (!card || !card.querySelector) return "";
+    // 0. 播放器 poster（全屏/沉浸播放器封面最稳，优先检查，避免被头像抢先）
+    const v = card.querySelector("video[poster]");
+    if (v && v.getAttribute("poster")) return v.getAttribute("poster");
     // 1. 卡片主图（img[alt] 的 src 就是封面）
     const img = card.querySelector("img[alt]");
     if (img) {
       const src = img.getAttribute("src") || "";
-      if (src && !/avatar|icon/i.test(src) && /^https?:/.test(src)) return src;
+      // 头像特征：~crop / 100x100 / aweme-avatar / avatar | icon 都排除
+      if (src && !/avatar|icon|aweme-avatar|100x100|~crop/i.test(src) && /^https?:/.test(src)) return src;
     }
-    // 2. 播放器 poster（弹层/全屏播放器的封面最稳）
-    const v = card.querySelector("video[poster]");
-    if (v && v.getAttribute("poster")) return v.getAttribute("poster");
     // 3. 兜底：douyinpic / byteimg 大图（排除头像小图）
     const big = card.querySelector('img[src*="douyinpic"], img[src*="byteimg"]');
     if (big) {
       const src = big.getAttribute("src") || "";
-      if (src && !/avatar/.test(src) && /^https?:/.test(src)) return src;
+      if (src && !/avatar|icon|aweme-avatar|100x100|~crop/i.test(src) && /^https?:/.test(src)) return src;
+    }
+    // 4. 行内背景图 url() 兜底
+    const bg = card.querySelector('[style*="background"]');
+    if (bg) {
+      const m = (bg.getAttribute("style") || "").match(/url\(["']?([^"']+)["']?\)/);
+      if (m && m[1] && !/avatar|icon|aweme-avatar|100x100|~crop/i.test(m[1]) && /^https?:/.test(m[1])) return m[1];
     }
     return "";
   }
@@ -250,6 +257,9 @@
 
   /** 防抖：同一作品短时间内不重复广播（快速扫过卡片也不刷屏）。 */
   let lastBroadcast = { awemeId: null, ts: 0 };
+  // tick 广播去重：同一 preview id + 同一 creator secUid，连续两 tick 内容没变就不广播，
+  // 避免 popup 收到无意义的 tabStateChanged 而重复重建 DOM（作者主页闪烁）。
+  let lastBroadcastSig = null;
   const DEBOUNCE_MS = 800;
 
   // ── 弹层 / URL 作品形态 ─────────────────────────────────────────
@@ -654,6 +664,13 @@
     if (page.type === "creator" && page.secUid) {
       creator = { secUid: page.secUid, ...extractCreatorInfo() };
     }
+    // tick 去重：同一 preview id + 同一 creator secUid，内容没变就不广播，
+    // 避免 popup 收到无意义 tabStateChanged 而重复重建 DOM（作者主页闪烁）。
+    const sig = `${page.type}|${page.secUid || ""}|${
+      lastPreview && lastPreview.awemeId || ""}|${
+      lastPreview && lastPreview.fromPage || ""}`;
+    if (reason === "tick" && sig === lastBroadcastSig) return;
+    lastBroadcastSig = sig;
     chrome.runtime.sendMessage(
       {
         type: "pageState",
