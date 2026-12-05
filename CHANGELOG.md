@@ -15,22 +15,31 @@
 ### 修复（2026-12-05 主页「正在播放」识别）
 
 用户反馈：主页正在播放的视频识别不了；希望把「悬停预览」改成「正在播放」来识别当前在播的视频，
-同时鼠标悬停 2 秒加入待下载的口径保持不变。
+同时鼠标悬停 2 秒加入待下载的口径保持不变。真机复测又指出：悬停预览被识别成「正在播放」，
+真正在播的反而识别不到。两处根因与改法如下。
 
-- **根因**：`content.js` 的 `syncPlayingPreview()` 入口有「用户刚悬停过卡片就 5 秒让路」的守卫
-  （原意是避免作品页/弹层里悬停侧栏卡片时被页面主视频抢回预览）。但主页（feed）浏览时鼠标
-  本来就常停在卡片上，这个守卫会把播放识别一直挡住，导致主页在播的视频永远进不了预览卡，
-  表现为「正在播放的视频识别不了」。
-- **改法**：把让路守卫收紧为**仅非 feed 页面让路**——`if (page.type !== "feed" && lastHoverAt && ... < 5000) return;`。
-  主页（feed）不再让路，直接以「正在播放」为准识别当前视频，`fromPage` 升为 `player`，
-  popup 预览卡正常出现；作品页/弹层的悬停让路行为原样保留，不回退。
+- **根因一（主页让路挡住播放识别）**：`content.js` 的 `syncPlayingPreview()` 入口有「用户刚悬停过
+  卡片就 5 秒让路」的守卫（原意是避免作品页/弹层里悬停侧栏卡片时被页面主视频抢回预览）。
+  但主页（feed）浏览时鼠标本来就常停在卡片上，这个守卫会把播放识别一直挡住，主页在播视频进不了预览卡。
+- **改法一**：把让路守卫收紧为**仅非 feed 页面让路**——`if (page.type !== "feed" && lastHoverAt && ... < 5000) return;`。
+  主页（feed）不再让路，直接以「正在播放」为准识别当前视频，`fromPage` 升为 `player`；
+  作品页/弹层的悬停让路行为原样保留，不回退。
+- **根因二（悬停预览小播放器被当成主视频）**：真机 DOM 取证（`scripts/probe/home_playing_diag.json`、
+  `home_main_player_diag.json`）显示：主页未悬停时主播放器只是 `__pre_create_player__` 占位器
+  （`h:0`、无 `src`、无 `video_<id>`）；悬停卡片时卡片内冒出 `xgplayer` 小播放器（343×193，
+  带 `video_<id>`），`detectPlayingWork()` 把它认成「正在播放」，反而把真正在播的主视频挤掉。
+- **改法二**：新增 `isCardPreviewVideo()`，`detectPlayingWork()` 跳过祖先链带卡片特征类
+  （`discover-video-card-item` / `waterfall-videoCardContainer` / `jingxuanVideoCard` / `isSmallCard`）
+  的悬停预览小播放器，只认不在卡片里的主播放器。
 - **文案**：预览卡标题「当前预览」→「正在播放」，与识别口径一致。
 - **悬停入列不变**：`DWELL_MS = 2000`（悬停 2 秒入列）不动；悬停入列走独立的 `hoverCandidate`，
   与播放识别互不干扰——悬停 A 时预览卡显示在播的 B，停够 2 秒仍把 A 加入待下载。
-- **验证**：新增 `scripts/probe/home_playing_recognize_probe.py`（Node + DOM mock，免登录，H1–H6）：
-  主页刚悬停仍识别在播视频、主页无悬停正常识别、作品页悬停仍让路、主页切作品跟新 id、
-  主页无视频不误识别、popup 标题为「正在播放」。既有 `recognition_signals` / `switch_no_regress` /
-  `from_page_upgrade` 等探针全绿；三套 JS `node --check` 过。
+- **验证**：`scripts/probe/home_playing_recognize_probe.py`（Node + DOM mock，免登录，H1–H8）：
+  主页刚悬停仍识别在播、主页无悬停正常识别、作品页悬停仍让路、主页切作品跟新 id、
+  主页无视频不误识别、**卡片内悬停预览不算正在播放**、**主页主播放器正常识别**、
+  popup 标题为「正在播放」。既有 `recognition_signals` / `switch_no_regress` / `from_page_upgrade` /
+  `player_coverage` / `no_autoqueue` / `player_noqueue` / `ui_merged` / `flicker` / `dwell_stability`
+  等探针全绿；三套 JS `node --check` 过。
 
 ### 修复（2026-12-05 真机测试第 2/3/4 项）
 
