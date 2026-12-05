@@ -69,11 +69,14 @@
       }
     },
     {
-      "name": "H9_xgplayer_preview_without_card_not_recognized",
+      "name": "H9_home_main_player_with_xgplayer_recognized",
       "ok": true,
       "got": {
-        "preview": null,
-        "sent": 0
+        "preview": {
+          "id": "7700000000000000001",
+          "fromPage": "player"
+        },
+        "sent": 1
       }
     }
   ],

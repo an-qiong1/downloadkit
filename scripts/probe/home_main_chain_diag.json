@@ -1,0 +1,281 @@
+{
+  "state": {
+    "videos": [
+      {
+        "i": 0,
+        "w": 1280,
+        "h": 673,
+        "src": "blob:https://www.douyin.com/3a7e88e0-4f86-4605-a3f1-f6c7f257bf09",
+        "chain": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "data-index": "-1",
+            "data-xgplayerid": "f8c240e1-37f4-4088-b26e-46555d981325"
+          },
+          {
+            "tag": "XG-VIDEO-CONTAINER",
+            "cls": "xg-video-container",
+            "data-index": "-1"
+          },
+          {
+            "tag": "DIV",
+            "cls": "xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle modalPlayer lowPopup xgplayer xgplayer-pc xgplayer-playing xgplayer-inactive",
+            "data-xgplayerid": "f8c240e1-37f4-4088-b26e-46555d981325"
+          },
+          {
+            "tag": "DIV",
+            "cls": "Sy1CQSnf slider-video"
+          },
+          {
+            "tag": "DIV",
+            "cls": "nJTdydDW playerContainer hide-animation-if-not-suport-gpu isDark isDeepDark AdmKmM6W"
+          },
+          {
+            "tag": "DIV",
+            "cls": "NhEiLku8 video_7694206162778017058 sliderVideo y65SoqsA side-card-typography-scope celP7Xjg Sqo3SkC7 relatedUiAdapter",
+            "id": "sliderVideo",
+            "data-e2e": "feed-active-video",
+            "data-e2e-vid": "7694206162778017058"
+          },
+          {
+            "tag": "DIV",
+            "cls": "_huFFrGs dySwiperSlide yb1Ra4GP",
+            "data-e2e": "feed-item"
+          },
+          {
+            "tag": "DIV",
+            "cls": "RFe2KjM2 uLD680jl"
+          },
+          {
+            "tag": "DIV",
+            "cls": "gPhgMdcA IKKPgX9y fullscreen_capture_feedback wdr7VGHI",
+            "data-e2e": "slideList",
+            "data-active": "true"
+          },
+          {
+            "tag": "DIV",
+            "cls": "J6_upwTh slidelist fullscreen_capture_feedback Kpvd91ch isCssFullScreen",
+            "id": "slidelist",
+            "data-active": "true"
+          },
+          {
+            "tag": "DIV",
+            "cls": "JCoaEZkN modal-video-container",
+            "id": "dy-modal-video-container-waterFall",
+            "data-e2e": "modal-video-container"
+          },
+          {
+            "tag": "DIV",
+            "cls": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "kHrdyLnb I1M15fTy yMrzDwpC",
+            "id": "douyin-right-container"
+          },
+          {
+            "tag": "DIV",
+            "cls": "windows-os header-ui LebMor1Z",
+            "id": "dark"
+          },
+          {
+            "tag": "DIV",
+            "cls": "",
+            "id": "root"
+          }
+        ]
+      },
+      {
+        "i": 1,
+        "w": 1280,
+        "h": 673,
+        "src": "blob:https://www.douyin.com/100af599-69bd-460b-aaca-987a7401d465",
+        "chain": [
+          {
+            "tag": "VIDEO",
+            "cls": "",
+            "data-index": "-1",
+            "data-xgplayerid": "ea81b5fe-2a2b-4eb8-ac05-03b59f5ac683"
+          },
+          {
+            "tag": "XG-VIDEO-CONTAINER",
+            "cls": "xg-video-container",
+            "data-index": "-1"
+          },
+          {
+            "tag": "DIV",
+            "cls": "xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle modalPlayer lowPopup xgplayer xgplayer-inactive xgplayer-pc xgplayer-nostart",
+            "data-xgplayerid": "ea81b5fe-2a2b-4eb8-ac05-03b59f5ac683"
+          },
+          {
+            "tag": "DIV",
+            "cls": "Sy1CQSnf slider-video"
+          },
+          {
+            "tag": "DIV",
+            "cls": "nJTdydDW playerContainer hide-animation-if-not-suport-gpu isDark isDeepDark AdmKmM6W"
+          },
+          {
+            "tag": "DIV",
+            "cls": "NhEiLku8 video_7694896336528755977 sliderVideo y65SoqsA side-card-typography-scope celP7Xjg Sqo3SkC7 relatedUiAdapter",
+            "id": "sliderVideo",
+            "data-e2e": "feed-video",
+            "data-e2e-vid": "7694896336528755977"
+          },
+          {
+            "tag": "DIV",
+            "cls": "_huFFrGs dySwiperSlide yb1Ra4GP",
+            "data-e2e": "feed-item"
+          },
+          {
+            "tag": "DIV",
+            "cls": "RFe2KjM2 uLD680jl"
+          },
+          {
+            "tag": "DIV",
+            "cls": "gPhgMdcA IKKPgX9y fullscreen_capture_feedback wdr7VGHI",
+            "data-e2e": "slideList",
+            "data-active": "true"
+          },
+          {
+            "tag": "DIV",
+            "cls": "J6_upwTh slidelist fullscreen_capture_feedback Kpvd91ch isCssFullScreen",
+            "id": "slidelist",
+            "data-active": "true"
+          },
+          {
+            "tag": "DIV",
+            "cls": "JCoaEZkN modal-video-container",
+            "id": "dy-modal-video-container-waterFall",
+            "data-e2e": "modal-video-container"
+          },
+          {
+            "tag": "DIV",
+            "cls": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "kHrdyLnb I1M15fTy yMrzDwpC",
+            "id": "douyin-right-container"
+          },
+          {
+            "tag": "DIV",
+            "cls": "windows-os header-ui LebMor1Z",
+            "id": "dark"
+          },
+          {
+            "tag": "DIV",
+            "cls": "",
+            "id": "root"
+          }
+        ]
+      },
+      {
+        "i": 2,
+        "w": 1280,
+        "h": 0,
+        "src": "",
+        "chain": [
+          {
+            "tag": "VIDEO",
+            "cls": ""
+          },
+          {
+            "tag": "DIV",
+            "cls": "FyMDtTPg LivePlayer_PreCreatePlayer douyin-player douyin-player-controls-autohide douyin-player-pause douyin-player-isloading douyin-player-inactive"
+          },
+          {
+            "tag": "DIV",
+            "cls": "__pre_create_player__"
+          }
+        ]
+      }
+    ],
+    "feedCards": [
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7684561096358874377",
+        "id": "7684561096358874377"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7694206162778017058",
+        "id": "7694206162778017058"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7702499213229202598",
+        "id": "7702499213229202598"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7711407435239509291",
+        "id": "7711407435239509291"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7682703521610747174",
+        "id": "7682703521610747174"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7710147295043538195",
+        "id": "7710147295043538195"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7688512474789858596",
+        "id": "7688512474789858596"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7699837946588957986",
+        "id": "7699837946588957986"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7709854890973039922",
+        "id": "7709854890973039922"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7714148490319260864",
+        "id": "7714148490319260864"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7702732026792742194",
+        "id": "7702732026792742194"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7715079755850140938",
+        "id": "7715079755850140938"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7707633990651350308",
+        "id": "7707633990651350308"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7704144664609180968",
+        "id": "7704144664609180968"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7715787586664762112",
+        "id": "7715787586664762112"
+      }
+    ]
+  }
+}

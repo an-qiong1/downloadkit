@@ -13,7 +13,8 @@
   H5 主页无可见视频 → 不误识别（保持空）
   H7 卡片内悬停预览小播放器（带卡片特征类）→ 不算「正在播放」，不识别
   H8 主页主播放器（无卡片特征）→ 正常识别为「正在播放」
-  H9 只有 xgplayer、无卡片类的预览播放器 → 仍不算「正在播放」（xgplayer 信号）
+  H9 主页主播放器（也用 xgplayer、无卡片类）→ 必须识别为「正在播放」
+      （回归：xgplayer 不是区分信号，上一轮误用导致主播放器被一起排除）
   H6 popup 预览卡标题为「正在播放」，不再叫「当前预览」
 """
 import json
@@ -110,19 +111,26 @@ function setCardPreview(id) {
 function noVideo() { setDocument(() => []); }
 function msgsSince(n) { return globalThis.__MSGS.slice(n); }
 
-/** 造一个"只有 xgplayer、不带卡片容器类"的预览播放器。
- *  用来验证 xgplayer 信号本身就能区分预览播放——即便卡片类缺失也不会误认。 */
-function setXgPreviewOnly(id) {
-  const holder = el({ className: 'xgpUb0ay basePlayerContainer HsIk8rbj video_' + id + ' NCFy9xCi',
-                      getAttribute: () => null, parentElement: null });
+/** 造一个"主页主播放器真播放"结构：也用 xgplayer，但**不带卡片容器类**。
+ *  真机取证 home_main_chain_diag：主播放器链是
+ *  video → XG-VIDEO-CONTAINER → xgplayer(xgplayer-playing) → basePlayerContainer
+ *  → slider-video → playerContainer → video_<id> sliderVideo(data-e2e=feed-active-video)。
+ *  用来验证：xgplayer 不是区分信号，主播放器（无卡片类）应被识别为「正在播放」。 */
+function setHomeMainPlayer(id) {
+  const holder = el({ className: 'NhEiLku8 video_' + id + ' sliderVideo y65SoqsA relatedUiAdapter',
+                      id: 'sliderVideo',
+                      getAttribute: (a) => (a === 'data-e2e' ? 'feed-active-video' : null),
+                      parentElement: null });
   holder.parentElement = el({ tagName: 'BODY' });
-  const player = el({ className: 'xgplayer xgplayer-pc xgplayer-playing',
-                      getAttribute: () => null, parentElement: holder });
+  const pcont = el({ className: 'nJTdydDW playerContainer', parentElement: holder });
+  const slider = el({ className: 'Sy1CQSnf slider-video', parentElement: pcont });
+  const player = el({ className: 'xgpUb0ay basePlayerContainer lmY8kCle chapterPlayerStyle modalPlayer lowPopup xgplayer xgplayer-pc xgplayer-playing',
+                      parentElement: slider });
   const container = el({ tagName: 'XG-VIDEO-CONTAINER', className: 'xg-video-container',
-                         getAttribute: () => null, parentElement: player });
-  const video = el({ tagName: 'VIDEO', getBoundingClientRect: () => ({width: 343, height: 193}),
-                     currentSrc: 'blob:https://www.douyin.com/abc', parentElement: container });
-  setDocument((sel) => (sel === 'video' ? [video] : []));
+                         parentElement: player });
+  const vid = el({ tagName: 'VIDEO', getBoundingClientRect: () => ({width: 1280, height: 673}),
+                   currentSrc: 'blob:https://www.douyin.com/abc', parentElement: container });
+  setDocument((sel) => (sel === 'video' ? [vid] : []));
 }
 
 const AID1 = '7700000000000000001';
@@ -218,17 +226,21 @@ check('H8_main_player_recognized',
       p && p.awemeId === AID1 && p.fromPage === 'player',
       p && {id: p.awemeId, fromPage: p.fromPage});
 
-// ── H9 只有 xgplayer、无卡片类的预览 → 仍不算正在播放（xgplayer 信号）──
+// ── H9 主页主播放器（也用 xgplayer、无卡片类）→ 必须识别为正在播放 ──
+//  回归：上一轮误把 xgplayer 当预览排除信号，导致主播放器（同样用 xgplayer）
+//  被一起排除、真播放识别不到。此用例锁住：xgplayer 不是区分信号，
+//  只要没有卡片容器类，主播放器就该被识别。
 setLocation('/jingxuan', '');
-setXgPreviewOnly(AID1);
+setHomeMainPlayer(AID1);
 F.setLastPreview(null);
 F.setLastHoverAt(0);
 n0 = globalThis.__MSGS.length;
 F.syncPlayingPreview();
 p = F.getLastPreview();
-check('H9_xgplayer_preview_without_card_not_recognized',
-      p === null && msgsSince(n0).length === 0,
-      {preview: p, sent: msgsSince(n0).length});
+check('H9_home_main_player_with_xgplayer_recognized',
+      p && p.awemeId === AID1 && p.fromPage === 'player' &&
+      msgsSince(n0).some((m) => m.type === 'pageState' && m.preview && m.preview.fromPage === 'player'),
+      {preview: p && {id: p.awemeId, fromPage: p.fromPage}, sent: msgsSince(n0).length});
 
 console.log('RESULT=' + JSON.stringify(results));
 '''

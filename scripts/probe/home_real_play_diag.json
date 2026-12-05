@@ -1,0 +1,208 @@
+{
+  "stateBefore": {
+    "rightContainerHtml": "<div class=\"kHrdyLnb I1M15fTy yMrzDwpC\" id=\"douyin-right-container\"><div class=\"cIKBcjbT oW3GkKET eQRMzuN8 xn1OuVON _qSJ0i2s Ofq1uGRH Y_wSQoIR\" id=\"douyin-header\" data-click=\"doubleClick\"><div class=\"oJj2v8B4\" data-click=\"doubleClick\" data-bytereplay-mask=\"strict\"><header class=\"FJclIVL4\"><div class=\"ztm3KRqq\" data-click=\"doubleClick\"><div class=\"Tx2HHA7o ohQ_Zt2d bxA6zgj0\" data-click=\"doubleClick\"><div class=\"GjgTnTzB\"><div class=\"ov6B8lHR\"><div class=\"aRMXmTKL\"></div><div class=\"zPZkM57p zg64VJR1\"><div class=\"GySDQyGR Qb1oCRWQ vfepQWWa CefUW9iW\"><div class=\"qTaE0VU_\"><input class=\"uCidR0ch QdL4imch\" data-e2e=\"searchbar-input\" type=\"text\" maxlength=\"100\" placeholder=\"搜索你感兴趣的内容\" value=\"\"></div><div class=\"S5q6TZQt\"></div><button class=\"vdHkdZqX cSJqjLS8\" data-e2e=\"searchbar-button\" type=\"button\"><svg width=\"18\" height=\"18\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" class=\"XJ3u4K5Q\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M7.875 1.5a6.375 6.375 0 1 0 3.642 11.608l3.063 3.063a1.125 1.125 0 0 0 1.59-1.591l-3.062-3.063A6.375 6.375 0 0 0 7.875 1.5zM3.75 7.875a4.125 4.125 0 1 1 8.25 0 4.125 4.125 0 0 1-8.25 0z\" fill=\"#4F5168\"></path></svg><span class=\"btn-title\">搜索</span></button></div></div><div class=\"mahkhHpk JZqqe56_\"><div class=\"gciV7e0v rtfEld9r\"></div></div></div></div><div id=\"douyin-header-menuCt\" class=\"U56RN3ij\"><div class=\"K9oPgidp\"><pace-island id=\"island_b69f5\"><div class=\"GLoxxgrP ZCNQOD6T rzVr77kh\"><div class=\"T30Yo4W1\"><div class=\"arXOQVuK\"><div><div class=\"oi8cIVOq\"><div class=\"iLNqted2 DiddnkXT\" data-e2e=\"something-button\"><div class=\"NQKIHxUe\"><span role=\"img\" class=\"semi-icon semi-icon-default\"><svg viewBox=\"0 0 24 24\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\" class=\"Tw_P8TTV\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M12.8013 19.9762C12.3693 20.4436 11.6307 20.4436 11.1986 19.9762L3.11756 11.2346C2.74913 10.8361 2.72958 10.2274 3.07168 9.80599L6.92716 5.05714C7.13438 4.8019 7.44562 4.65369 7.77439 4.65369H16.2256C16.5544 4.65369 16.8656 4.8019 17.0728 5.05714L20.9283 9.80599C21.2704 10.2274 21.2508 10.8361 20.8824 11.2346L12.8013 19.9762ZM4.45944 10.4765L12 18.6334L19.5405 10.4765L16.031 6.15369H7.96901L4.45944 10.4765ZM16.0867 9.09336L16.0954 10.4557C15.3615 10.4557 14.6822 10.2315 14.1281 9.85065V12.5739C14.1281 13.9502 12.964 15.0659 11.5281 15.0659C10.0922 15.0659 8.9281 13.9502 8.9281 12.5739C8.9281 11.1976 10.0922 10.0819 11.5281 10.0819C11.6486 10.0819 11.7672 10.0897 11.8834 10.1049V11.4964C11.7713 11.4625 11.6519 11.4442 11.5281 11.4442C10.8771 11.4442 10.3494 11.95 10.3494 12.5739C10.3494 13.1978 10.8771 13.7036 11.5281 13.7036C12.179 13.7036 12.7067 13.1978 12.7067 12.5739V7.21604H14.1281C14.1281 8.25285 15.005 9.09336 16.0867 9.09336Z\" fill=\"currentColor\"></path></svg></span></div><p class=\"phl13lpd\">充钻石</p></div></div></div><div class=\"pQSRPJIM OBZHG4ZS\"><div class=\"qy4S9zIQ rechargeMountEl\"></div></div></div></div><div class=\"\" tabindex=\"0\" aria-describedby=\"b6n97ax\" data-popupid=\"b6n97ax\" style=\"position: relative;\"><div class=\"T30Yo4W1\"><div class=\"arXOQVuK\"><div><a href=\"https://www.douyin.com/download/pc/obj/douyin-pc-web/douyin-pc-client/7044145585217083655/releases/540056698/8.8.0/win32-ia32/douyin-downloader-v8.8.0-win32-ia32-douyincold.exe\" target=\"_self\" download=\"douyin-downloader-v8.8.0-win32-ia32-douyincold-wid-9bYnyJzXDV6.exe\"><div class=\"oi8cIVOq\"><div class=\"iLNqted2 DiddnkXT\" data-e2e=\"something-button\"><div class=\"NQKIHxUe\"><span role=\"img\" class=\"semi-icon semi-icon-default\"><svg viewBox=\"0 0 24 24\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\" class=\"Tw_P8TTV\" style=\"font-size: 24px;\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M18 18.75H6V17.25H18V18.75Z\" fill=\"currentColor\"></path><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M11.25 13.1893V5H12.75V13.1893L15.9697 9.96967L17.0303 11.0303L12.5303 15.5303C12.2374 15.8232 11.7626 15.8232 11.4697 15.5303L6.96967 ",
+    "preCreateHtml": "<div class=\"__pre_create_player__\" style=\"visibility: hidden;\"><div class=\"FyMDtTPg LivePlayer_PreCreatePlayer douyin-player douyin-player-controls-autohide douyin-player-pause douyin-player-isloading douyin-player-inactive\" tabindex=\"-1\"><video crossorigin=\"anonymous\"></video><script nonce=\"\"></script><slot>\n      <div class=\"douyin-player-top-bar\"></div>\n      <div class=\"douyin-player-controls\">\n        <div class=\"douyin-player-controls-inner\">\n          <div class=\"douyin-player-controls-left\"><div class=\"douyin-player-icon douyin-player-play\" data-index=\"0\"><svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" class=\"douyin-player-icon-play\">\n    <path d=\"M23.5 15.134C24.1667 15.5189 24.1667 16.4811 23.5 16.866L12.25 23.3612C11.5833 23.7461 10.75 23.265 10.75 22.4952L10.75 9.50481C10.75 8.73501 11.5833 8.25388 12.25 8.63878L23.5 15.134Z\" fill=\"white\"></path>\n</svg><svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" class=\"douyin-player-icon-pause\">\n    <rect x=\"9\" y=\"8\" width=\"5\" height=\"16\" rx=\"1\" fill=\"white\"></rect>\n    <rect x=\"18\" y=\"8\" width=\"5\" height=\"16\" rx=\"1\" fill=\"white\"></rect>\n</svg></div></div>\n          <div class=\"douyin-player-controls-right\"><slot data-index=\"1\"><div class=\"douyin-player-tooltips douyin-player-fullscreen\"><div class=\"douyin-player-popup douyin-player-popup-top\">进入全屏</div><div class=\"douyin-player-icon \"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"33\" height=\"32\" fill=\"none\" viewBox=\"0 0 33 32\"><path fill=\"#fff\" fill-rule=\"evenodd\" d=\"M12.642 8.25a4 4 0 0 0-4 4v1.5h2v-1.5a2 2 0 0 1 2-2h1.5v-2h-1.5Zm8.5 0a4 4 0 0 1 4 4v1.5h-2v-1.5a2 2 0 0 0-2-2h-1.5v-2h1.5Zm-12.5 11.5a4 4 0 0 0 4 4h1.5v-2h-1.5a2 2 0 0 1-2-2v-1.5h-2v1.5Zm12.5 4a4 4 0 0 0 4-4v-1.5h-2v1.5a2 2 0 0 1-2 2h-1.5v2h1.5Z\" clip-rule=\"evenodd\"></path></svg></div></div></slot></div>\n        </div>\n      </div>\n    </slot><div class=\"douyin-player-loading douyin-player-loading-has-text\">\n",
+    "videos": [
+      {
+        "i": 0,
+        "w": 1280,
+        "h": 0,
+        "attrs": {
+          "crossorigin": "anonymous"
+        }
+      }
+    ],
+    "videoIdEls": [],
+    "awemeEls": [
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7684561096358874377",
+        "id": "7684561096358874377"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7691955644647165203",
+        "id": "7691955644647165203"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7699062276518677770",
+        "id": "7699062276518677770"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7714286724049816870",
+        "id": "7714286724049816870"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7711407435239509291",
+        "id": "7711407435239509291"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7713849703368019219",
+        "id": "7713849703368019219"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7694206162778017058",
+        "id": "7694206162778017058"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7712737964660477224",
+        "id": "7712737964660477224"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7695695668853083434",
+        "id": "7695695668853083434"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7688512474789858596",
+        "id": "7688512474789858596"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7706165155973529316",
+        "id": "7706165155973529316"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7707633990651350308",
+        "id": "7707633990651350308"
+      }
+    ],
+    "globals": {
+      "nextData": "absent",
+      "routerData": "absent"
+    }
+  },
+  "stateAfter": {
+    "rightContainerHtml": "<div class=\"kHrdyLnb I1M15fTy yMrzDwpC\" id=\"douyin-right-container\"><div class=\"cIKBcjbT oW3GkKET eQRMzuN8 xn1OuVON _qSJ0i2s Ofq1uGRH Y_wSQoIR\" id=\"douyin-header\" data-click=\"doubleClick\"><div class=\"oJj2v8B4\" data-click=\"doubleClick\" data-bytereplay-mask=\"strict\"><header class=\"FJclIVL4\"><div class=\"ztm3KRqq\" data-click=\"doubleClick\"><div class=\"Tx2HHA7o ohQ_Zt2d bxA6zgj0\" data-click=\"doubleClick\"><div class=\"GjgTnTzB\"><div class=\"ov6B8lHR\"><div class=\"aRMXmTKL\"></div><div class=\"zPZkM57p zg64VJR1\"><div class=\"GySDQyGR Qb1oCRWQ vfepQWWa CefUW9iW\"><div class=\"qTaE0VU_\"><input class=\"uCidR0ch QdL4imch\" data-e2e=\"searchbar-input\" type=\"text\" maxlength=\"100\" placeholder=\"搜索你感兴趣的内容\" value=\"\"></div><div class=\"S5q6TZQt\"></div><button class=\"vdHkdZqX cSJqjLS8\" data-e2e=\"searchbar-button\" type=\"button\"><svg width=\"18\" height=\"18\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" class=\"XJ3u4K5Q\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M7.875 1.5a6.375 6.375 0 1 0 3.642 11.608l3.063 3.063a1.125 1.125 0 0 0 1.59-1.591l-3.062-3.063A6.375 6.375 0 0 0 7.875 1.5zM3.75 7.875a4.125 4.125 0 1 1 8.25 0 4.125 4.125 0 0 1-8.25 0z\" fill=\"#4F5168\"></path></svg><span class=\"btn-title\">搜索</span></button></div></div><div class=\"mahkhHpk JZqqe56_\"><div class=\"gciV7e0v rtfEld9r\"></div></div></div></div><div id=\"douyin-header-menuCt\" class=\"U56RN3ij\"><div class=\"K9oPgidp\"><pace-island id=\"island_b69f5\"><div class=\"GLoxxgrP ZCNQOD6T rzVr77kh\"><div class=\"T30Yo4W1\"><div class=\"arXOQVuK\"><div><div class=\"oi8cIVOq\"><div class=\"iLNqted2 DiddnkXT\" data-e2e=\"something-button\"><div class=\"NQKIHxUe\"><span role=\"img\" class=\"semi-icon semi-icon-default\"><svg viewBox=\"0 0 24 24\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\" class=\"Tw_P8TTV\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M12.8013 19.9762C12.3693 20.4436 11.6307 20.4436 11.1986 19.9762L3.11756 11.2346C2.74913 10.8361 2.72958 10.2274 3.07168 9.80599L6.92716 5.05714C7.13438 4.8019 7.44562 4.65369 7.77439 4.65369H16.2256C16.5544 4.65369 16.8656 4.8019 17.0728 5.05714L20.9283 9.80599C21.2704 10.2274 21.2508 10.8361 20.8824 11.2346L12.8013 19.9762ZM4.45944 10.4765L12 18.6334L19.5405 10.4765L16.031 6.15369H7.96901L4.45944 10.4765ZM16.0867 9.09336L16.0954 10.4557C15.3615 10.4557 14.6822 10.2315 14.1281 9.85065V12.5739C14.1281 13.9502 12.964 15.0659 11.5281 15.0659C10.0922 15.0659 8.9281 13.9502 8.9281 12.5739C8.9281 11.1976 10.0922 10.0819 11.5281 10.0819C11.6486 10.0819 11.7672 10.0897 11.8834 10.1049V11.4964C11.7713 11.4625 11.6519 11.4442 11.5281 11.4442C10.8771 11.4442 10.3494 11.95 10.3494 12.5739C10.3494 13.1978 10.8771 13.7036 11.5281 13.7036C12.179 13.7036 12.7067 13.1978 12.7067 12.5739V7.21604H14.1281C14.1281 8.25285 15.005 9.09336 16.0867 9.09336Z\" fill=\"currentColor\"></path></svg></span></div><p class=\"phl13lpd\">充钻石</p></div></div></div><div class=\"pQSRPJIM OBZHG4ZS\"><div class=\"qy4S9zIQ rechargeMountEl\"></div></div></div></div><div class=\"\" tabindex=\"0\" aria-describedby=\"b6n97ax\" data-popupid=\"b6n97ax\" style=\"position: relative;\"><div class=\"T30Yo4W1\"><div class=\"arXOQVuK\"><div><a href=\"https://www.douyin.com/download/pc/obj/douyin-pc-web/douyin-pc-client/7044145585217083655/releases/540056698/8.8.0/win32-ia32/douyin-downloader-v8.8.0-win32-ia32-douyincold.exe\" target=\"_self\" download=\"douyin-downloader-v8.8.0-win32-ia32-douyincold-wid-9bYnyJzXDV6.exe\"><div class=\"oi8cIVOq\"><div class=\"iLNqted2 DiddnkXT\" data-e2e=\"something-button\"><div class=\"NQKIHxUe\"><span role=\"img\" class=\"semi-icon semi-icon-default\"><svg viewBox=\"0 0 24 24\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" width=\"1em\" height=\"1em\" focusable=\"false\" class=\"Tw_P8TTV\" style=\"font-size: 24px;\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M18 18.75H6V17.25H18V18.75Z\" fill=\"currentColor\"></path><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M11.25 13.1893V5H12.75V13.1893L15.9697 9.96967L17.0303 11.0303L12.5303 15.5303C12.2374 15.8232 11.7626 15.8232 11.4697 15.5303L6.96967 ",
+    "preCreateHtml": "<div class=\"__pre_create_player__\" style=\"visibility: hidden;\"><div class=\"FyMDtTPg LivePlayer_PreCreatePlayer douyin-player douyin-player-controls-autohide douyin-player-pause douyin-player-isloading douyin-player-inactive\" tabindex=\"-1\"><video crossorigin=\"anonymous\"></video><script nonce=\"\"></script><slot>\n      <div class=\"douyin-player-top-bar\"></div>\n      <div class=\"douyin-player-controls\">\n        <div class=\"douyin-player-controls-inner\">\n          <div class=\"douyin-player-controls-left\"><div class=\"douyin-player-icon douyin-player-play\" data-index=\"0\"><svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" class=\"douyin-player-icon-play\">\n    <path d=\"M23.5 15.134C24.1667 15.5189 24.1667 16.4811 23.5 16.866L12.25 23.3612C11.5833 23.7461 10.75 23.265 10.75 22.4952L10.75 9.50481C10.75 8.73501 11.5833 8.25388 12.25 8.63878L23.5 15.134Z\" fill=\"white\"></path>\n</svg><svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\" class=\"douyin-player-icon-pause\">\n    <rect x=\"9\" y=\"8\" width=\"5\" height=\"16\" rx=\"1\" fill=\"white\"></rect>\n    <rect x=\"18\" y=\"8\" width=\"5\" height=\"16\" rx=\"1\" fill=\"white\"></rect>\n</svg></div></div>\n          <div class=\"douyin-player-controls-right\"><slot data-index=\"1\"><div class=\"douyin-player-tooltips douyin-player-fullscreen\"><div class=\"douyin-player-popup douyin-player-popup-top\">进入全屏</div><div class=\"douyin-player-icon \"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"33\" height=\"32\" fill=\"none\" viewBox=\"0 0 33 32\"><path fill=\"#fff\" fill-rule=\"evenodd\" d=\"M12.642 8.25a4 4 0 0 0-4 4v1.5h2v-1.5a2 2 0 0 1 2-2h1.5v-2h-1.5Zm8.5 0a4 4 0 0 1 4 4v1.5h-2v-1.5a2 2 0 0 0-2-2h-1.5v-2h1.5Zm-12.5 11.5a4 4 0 0 0 4 4h1.5v-2h-1.5a2 2 0 0 1-2-2v-1.5h-2v1.5Zm12.5 4a4 4 0 0 0 4-4v-1.5h-2v1.5a2 2 0 0 1-2 2h-1.5v2h1.5Z\" clip-rule=\"evenodd\"></path></svg></div></div></slot></div>\n        </div>\n      </div>\n    </slot><div class=\"douyin-player-loading douyin-player-loading-has-text\">\n",
+    "videos": [
+      {
+        "i": 0,
+        "w": 1280,
+        "h": 673,
+        "attrs": {
+          "class": "",
+          "autoplay": "",
+          "playsinline": "true",
+          "x5-playsinline": "true",
+          "webkit-playsinline": "true",
+          "mediatype": "video",
+          "data-index": "-1",
+          "crossorigin": "anonymous",
+          "disablepictureinpicture": "true",
+          "data-xgplayerid": "3ed9e148-643b-465e-9d4c-9cfef56b577a",
+          "src": "blob:https://www.douyin.com/cb106cae-0505-48eb-8c99-84b0a43775b7"
+        }
+      },
+      {
+        "i": 1,
+        "w": 1280,
+        "h": 673,
+        "attrs": {
+          "class": "",
+          "playsinline": "true",
+          "x5-playsinline": "true",
+          "webkit-playsinline": "true",
+          "mediatype": "video",
+          "data-index": "-1",
+          "crossorigin": "anonymous",
+          "disablepictureinpicture": "true",
+          "data-xgplayerid": "519217fe-0ade-4874-877a-6a8c4b5e46ba",
+          "src": "blob:https://www.douyin.com/832a17a8-280c-4cef-b5aa-a92449d57410"
+        }
+      },
+      {
+        "i": 2,
+        "w": 1280,
+        "h": 0,
+        "attrs": {
+          "crossorigin": "anonymous"
+        }
+      }
+    ],
+    "videoIdEls": [
+      {
+        "cls": "NhEiLku8 video_7691955644647165203 sliderVideo y65SoqsA side-card-typography-scope celP7Xjg Sqo3SkC7 relatedUiAdapter",
+        "matched": "7691955644647165203"
+      },
+      {
+        "cls": "NhEiLku8 video_7681954687398006031 sliderVideo y65SoqsA side-card-typography-scope celP7Xjg Sqo3SkC7 relatedUiAdapter",
+        "matched": "7681954687398006031"
+      }
+    ],
+    "awemeEls": [
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7684561096358874377",
+        "id": "7684561096358874377"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7691955644647165203",
+        "id": "7691955644647165203"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7699062276518677770",
+        "id": "7699062276518677770"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7714286724049816870",
+        "id": "7714286724049816870"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7711407435239509291",
+        "id": "7711407435239509291"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7713849703368019219",
+        "id": "7713849703368019219"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7694206162778017058",
+        "id": "7694206162778017058"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7712737964660477224",
+        "id": "7712737964660477224"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7695695668853083434",
+        "id": "7695695668853083434"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7688512474789858596",
+        "id": "7688512474789858596"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7706165155973529316",
+        "id": "7706165155973529316"
+      },
+      {
+        "cls": "OeaWUf2h discover-video-card-item wsHpfZHO",
+        "aweme": "7707633990651350308",
+        "id": "7707633990651350308"
+      }
+    ],
+    "globals": {
+      "nextData": "absent",
+      "routerData": "absent"
+    }
+  }
+}
