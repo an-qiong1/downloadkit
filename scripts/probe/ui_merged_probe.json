@@ -13,7 +13,7 @@
       "step": "U2_noDownloadAll",
       "ok": true,
       "hasBtn": false,
-      "secQueueText": "\n  已选作品\n  \n    0 个作品\n    清空\n  \n  \n  \n"
+      "secQueueText": "\n  已选作品\n  \n    0 个作品\n    显示已下过\n    清空\n  \n  \n  \n"
     },
     {
       "step": "U3_perItemDownload",
@@ -92,8 +92,8 @@
     {
       "step": "U8_version",
       "ok": true,
-      "footer": "DownloadKit 下载助手 v0.4.1",
-      "manifest": "0.4.1"
+      "footer": "DownloadKit 下载助手 v0.4.4",
+      "manifest": "0.4.4"
     }
   ]
 }
