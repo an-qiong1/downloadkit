@@ -141,6 +141,8 @@
   .qitem .qs.running { color: #b45309; border-color: #fcd34d; background: #fffbeb; }
   .qitem .qs.done { color: var(--ok); border-color: var(--ok); }
   .qitem .qs.failed { color: var(--err); border-color: var(--err); }
+  /* 已下过默认隐藏（M8：清单太长时自动收起来，点「显示已下过」把它们捞回来） */
+  .qitem.done-hidden { display: none !important; }
   .qitem .qdl {
     flex: 0 0 auto; border: 1px solid var(--accent); background: #fff;
     color: var(--accent); font-size: 11px; padding: 2px 8px;
@@ -171,7 +173,7 @@
     <div class="t" id="creatorName">…</div>
     <div class="s mono" id="creatorUid"></div>
     <div class="row">
-      <button id="btnBatch">下载全部作品</button>
+      <button id="btnBatch" aria-label="下载当前作者全部作品，需要先打开某个作者主页">下载全部作品</button>
     </div>
     <div class="progress" id="batchProgress" style="display:none;"></div>
     <div class="result" id="batchResult"></div>
@@ -189,8 +191,8 @@
       </div>
     </div>
     <div class="row">
-      <button id="btnDownload">下载这个作品</button>
-      <button id="btnQueuePreview" class="ghost">加入待下载</button>
+      <button id="btnDownload" aria-label="下载这个作品，不加入清单，直接开始下载">下载这个作品</button>
+      <button id="btnQueuePreview" class="ghost" aria-label="加入待下载清单，已在清单里时显示「已加入」且不可再点">加入待下载</button>
     </div>
     <div class="progress" id="workProgress" style="display:none;"></div>
     <div class="result" id="workResult"></div>
@@ -201,8 +203,8 @@
   <div class="sec-title">已选作品</div>
   <div class="qbar">
     <span class="qcount" id="queueCount">0 个作品</span>
-    <button id="btnQueueAll" class="ghost">全部下载</button>
-    <button id="btnQueueClear" class="ghost">清空</button>
+    <button id="btnQueueToggleDone" class="ghost" aria-label="显示/隐藏已下载的作品">显示已下过</button>
+    <button id="btnQueueClear" class="ghost" aria-label="清空待下载清单">清空</button>
   </div>
   <div class="qlist" id="queueList"></div>
   <div class="result" id="queueResult"></div>

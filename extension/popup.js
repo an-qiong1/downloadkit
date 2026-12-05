@@ -16,6 +16,7 @@ let lastCreatorUid = "";       // 上一次渲染的作者 secUid（值没变就
 let lastQueueSig = "";         // 清单内容签名（没变就不重建 DOM，防闪烁）
 const queueBusy = new Set();   // 正在提交中的 awemeId（防重复点、按钮转圈）
 let taskRows = [];             // 最近下载任务（用来给清单项标下载状态）
+let hideDone = true;           // 已下过项默认收起来（M8）
 
 // ── 初始化 ────────────────────────────────────────────────────────
 
@@ -99,8 +100,8 @@ function applyServiceGate() {
       && lastState.imageUrls.length);
     dl.disabled = !serviceOk && !canFallback;
   }
-  const qAll = $("btnQueueAll");
-  if (qAll) qAll.disabled = !serviceOk || !queueItems.length;
+  const qAll = $("btnQueueToggleDone");
+  if (qAll) qAll.disabled = !queueItems.length;
   // 清单项按钮由渲染/同步函数按 serviceOk 处理
   if (queueItems.length) syncQueueBusyBtns();
 }
@@ -218,12 +219,16 @@ async function loadQueueAndRender() {
   if (!resp || !resp.ok) return;
   queueItems = resp.items || [];
   renderQueueList();
-  const qAll = $("btnQueueAll");
-  if (qAll) qAll.disabled = !serviceOk || !queueItems.length;
+  const qToggle = $("btnQueueToggleDone");
+  if (qToggle) qToggle.disabled = !queueItems.length;
 }
 
 function renderQueueList() {
-  $("queueCount").textContent = `${queueItems.length} 个作品`;
+  const doneN = queueItems.filter(it => queueItemStatus(it).key === "done").length;
+  const visN = hideDone ? queueItems.length - doneN : queueItems.length;
+  $("queueCount").textContent = hideDone && doneN
+    ? `${visN} 个作品（已隐藏 ${doneN} 个已下过）`
+    : `${queueItems.length} 个作品`;
   const list = $("queueList");
   const secQ = $("secQueue");
   if (!queueItems.length) {
@@ -247,7 +252,7 @@ function renderQueueList() {
   const kindMap = { video: "视频", note: "图文", live_photo: "实况照片" };
   for (const it of queueItems) {
     const item = document.createElement("div");
-    item.className = "qitem";
+    item.className = "qitem" + (hideDone && queueItemStatus(it).key === "done" ? " done-hidden" : "");
     item.dataset.awemeId = it.awemeId;
     const label = it.title || (it.kind === "note" ? "图文作品" : "视频作品") || "作品";
     const st = queueItemStatus(it);
@@ -718,39 +723,11 @@ $("btnQueuePreview").addEventListener("click", async () => {
 
 // ── 已选作品列表事件 ──────────────────────────────────────────────
 
-$("btnQueueAll").addEventListener("click", async () => {
-  if (!queueItems.length) return;
-  const btn = $("btnQueueAll");
-  btn.disabled = true;
-  showResult($("queueResult"), "正在提交全部下载…", "");
-  try {
-    const resp = await chrome.runtime.sendMessage({ type: "queueDownloadAll" });
-    if (!resp || !resp.ok) throw new Error((resp && resp.error) || "提交失败");
-    const list = resp.submitted || [];
-    let okN = 0, errN = 0, directImgs = 0;
-    for (const x of list) {
-      if (x.error) { errN++; continue; }
-      if (x.direct) {
-        // 浏览器直下：失败数按 failed 计，成功张数累计
-        if (x.failed) errN++; else { okN++; directImgs += (x.count || 0); }
-      } else {
-        okN++;
-      }
-    }
-    await refreshTasksAndQueue();
-    const detail = directImgs ? `（含直下 ${directImgs} 张图片）` : "";
-    showResult(
-      $("queueResult"),
-      `已提交 ${okN} 个下载任务${detail}${errN ? `，${errN} 个失败` : ""}`,
-      errN ? "err" : "ok"
-    );
-  } catch (e) {
-    showResult($("queueResult"), `全部下载失败：${e.message}`, "err");
-  } finally {
-    // 不要用 btn.disabled=false：批量提交期间服务/清单可能已变，
-    // 统一交给门禁按当前状态重新计算（与其它下载入口一致）。
-    applyServiceGate();
-  }
+$("btnQueueToggleDone").addEventListener("click", async () => {
+  hideDone = !hideDone;
+  const btn = $("btnQueueToggleDone");
+  btn.textContent = hideDone ? "显示已下过" : "隐藏已下过";
+  renderQueueList();
 });
 
 $("btnQueueClear").addEventListener("click", async () => {
