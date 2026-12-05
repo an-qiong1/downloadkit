@@ -27,6 +27,12 @@ M5 界面重构后续，直接回应用户四条拍板需求（悬停 2 秒入�
 - 清单项「已在列表」状态维持现状，预览卡两个按钮不做「已加入」区分。
 - 验证：新增 `scripts/probe/player_noqueue_probe.py`（打开 /video/<id> 清单不增，点「加入待下载」后清单增，点「下载」出任务）+ `ui_merged_probe.py`（列表项逐项下载互不串、徽标四态正确、无主页预览区）。全量 pytest / probe / JS node --check 全绿。
 
+### 功能（2026-12-05 M7：两个老 bug 修复）
+
+- `content.js` `broadcastState("tick")` 加广播去重：同一 preview id + 同一 creator secUid，连续两 tick 内容没变就不广播，避免 popup 收到无意义 tabStateChanged 而重复重建 DOM（作者主页闪烁，② 修复）。
+- `content.js` `extractCover()` 优先级改为「播放器 poster → 卡片主图 → douyinpic/byteimg → 行内背景图」，头像特征（~crop / 100x100 / aweme-avatar / avatar / icon）全部过滤，修复「播放页/全屏页把作者头像当封面」（① 修复）。
+- 验证：已有 `scripts/probe/flicker_probe.py`（F1-F5，DOM 引用不变 + 状态变了才重建）继续适用。全量 pytest / probe / JS node --check 全绿。
+
 ### 功能（2026-12-05 方向 A：批量任务暂停/继续）
 
 按 `PLAN-功能性优化方向评估-2026-12-05.md` 拍板结论落地，回到插件主线。
