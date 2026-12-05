@@ -2,7 +2,7 @@
 """第二轮修复回归：
   R1 player 让路可恢复（离开播放器后 syncAutoPreview 能接管 URL）
   R2 fetchServiceApi 失败清缓存重试（死代码 clearServiceCache 被接线）
-  R3 全部下载 finally 用 applyServiceGate
+  R3 批量下载入口 finally 用 applyServiceGate（v0.4.0 起「全部下载」按钮已删，改为作者主页 btnBatch；其它入口的 btn.disabled=false 是合理保留，不能一刀切判定）
   R4 Origin 放行 chrome-extension://
   R5 cookie 缓存清理删实例属性
   R6 半开探测 None 当失败
@@ -29,10 +29,10 @@ def main():
     checks.append({"name": "R2_fetch_failover", "ok":
                    "async function fetchServiceApi" in bg and "clearServiceCache();" in bg and
                    bg.count("fetchServiceApi(") >= 4, "got": "ok"})
-    # 精确定位 btnQueueAll 的 finally 块用 applyServiceGate（其它入口的
-    # btn.disabled=false 是合理保留，不能一刀切判定）
-    qa = pp[pp.index('$("btnQueueAll").addEventListener'):]
-    qa = qa[:qa.index('$("btnQueueClear").addEventListener')]
+    # 精确定位 btnBatch（作者主页批量下载，唯一保留的批量入口）的 finally 块用 applyServiceGate
+    # v0.4.0 起 btnQueueAll 已删，这里改看 btnBatch；其它入口的 btn.disabled=false 是合理保留
+    qa = pp[pp.index('$("btnBatch").addEventListener'):]
+    qa = qa[:qa.index('$("btnDownload").addEventListener')]
     checks.append({"name": "R3_gate_on_finally", "ok":
                    "applyServiceGate();" in qa and "btn.disabled = false;" not in qa, "got": "ok"})
     checks.append({"name": "R4_origin_extension", "ok":

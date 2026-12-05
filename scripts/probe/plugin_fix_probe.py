@@ -2,7 +2,7 @@
 """插件三件套回归（Node + DOM mock，免浏览器）：
   P1 进度容器首次渲染能补出 .bar 骨架（renderProgress 不再抛 null）
   P2 点击两个下载按钮处 ensureProgressDom 先建 DOM
-  P3 清单「全部下载」按钮存在且发 queueDownloadAll 消息
+  P3 清单「全部下载」按钮已删除（v0.4.0 M5，一键全下只留作者主页），popup 不再发 queueDownloadAll 消息
   P4 findService 命中后 30 秒内走缓存（不重复扫端口）
 """
 import json
@@ -60,8 +60,8 @@ def static_checks():
     h = PHTML.read_text(encoding="utf-8")
     b = BJS.read_text(encoding="utf-8")
     return [
-        {"name": "P3_queue_all_button_in_html", "ok": 'id="btnQueueAll"' in h, "got": "btnQueueAll" if 'id="btnQueueAll"' in h else "missing"},
-        {"name": "P3_queue_all_sends_msg", "ok": 'type: "queueDownloadAll"' in j, "got": "ok" if 'type: "queueDownloadAll"' in j else "missing"},
+        {"name": "P3_queue_all_button_removed_in_html", "ok": 'id="btnQueueAll"' not in h, "got": "removed" if 'id="btnQueueAll"' not in h else "still-present"},
+        {"name": "P3_no_queue_all_msg", "ok": 'type: "queueDownloadAll"' not in j, "got": "none" if 'type: "queueDownloadAll"' not in j else "still-sent"},
         {"name": "P4_service_cache", "ok": "SVC_CACHE_MS = 30000" in b and "_svcCache && Date.now()" in b, "got": "ok" if "SVC_CACHE_MS" in b else "missing"},
         {"name": "P4_no_double_reset", "ok": j.count('querySelector(".bar > span").style.width') >= 2 and "ensureProgressDom($(\"batchProgress\"))" in j, "got": "ok"},
     ]
