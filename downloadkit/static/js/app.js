@@ -70,6 +70,27 @@
       switchTab(item.dataset.tab);
     });
   });
+
+  // ========== 空状态按钮 S2：一键跳到能做事的地方 ==========
+  $$('.empty-action[data-empty-go]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var tab = btn.dataset.emptyGo;
+      switchTab(tab);
+      // 目标输入框聚焦（若页面已渲染）
+      var input = tab === 'music' ? $('#music-input') : (tab === 'resource' ? $('#resource-input') : null);
+      if (input) setTimeout(function() { input.focus(); }, 50);
+    });
+  });
+  $$('.empty-action[data-empty-clear]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var input = $('#help-search');
+      if (input) {
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      }
+    });
+  });
   
   // ========== 移动端侧边栏 ==========
   function openSidebar() {

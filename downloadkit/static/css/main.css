@@ -2456,19 +2456,33 @@ details[open] #dir-advanced-arrow {
   color: var(--md-error);
 }
 
-/* 空状态 */
+/* ===== 空状态 S2：可操作的居中卡片 ===== */
 .empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
-  padding: 60px 20px;
+  padding: 56px 24px;
+  margin: var(--md-space-4) 0;
   color: var(--text-secondary);
+  border: 1px dashed var(--border);
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container-low);
 }
 
 .empty-icon {
-  font-size: 48px;
-  margin-bottom: var(--md-space-4);
-  color: var(--md-on-surface-variant);
-  opacity: 0.8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--md-space-5);
+  border-radius: var(--md-shape-full);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
 }
+.empty-icon svg { width: 32px; height: 32px; stroke-width: 1.5; }
 
 .empty-title {
   font: var(--md-font-title);
@@ -2479,6 +2493,12 @@ details[open] #dir-advanced-arrow {
 .empty-text {
   font: var(--md-font-body-sm);
   color: var(--md-on-surface-variant);
+  max-width: 360px;
+  margin-bottom: var(--md-space-5);
+}
+
+.empty-action {
+  min-width: 120px;
 }
 
 /* ========== Toast提示 ========== */
@@ -2662,9 +2682,9 @@ details[open] #dir-advanced-arrow {
 
 /* 空状态大图标 */
 .empty-icon [data-lucide] {
-  width: 48px;
-  height: 48px;
-  color: var(--text-tertiary);
+  width: 32px;
+  height: 32px;
+  color: inherit;
 }
 
 /* 占位页面大图标 */
