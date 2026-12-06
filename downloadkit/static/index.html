@@ -176,7 +176,7 @@
           <div class="card">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
               <div style="flex:1;min-width:240px">
-                <div class="card-title">自动检查新作品</div>
+                <div class="card-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">自动检查新作品<span class="sub-freq-badge" id="sub-freq-badge">每 60 分钟</span></div>
                 <div style="font-size:12px;color:var(--text-secondary);line-height:1.6">
                   打开后按固定间隔在后台检查所有订阅并自动下载新作品（默认 60 分钟一次、带随机浮动，太频繁会触发验证码）。
                 </div>
@@ -228,7 +228,7 @@
           <!-- 本次检查策略（P2-3）：默认收起，点「检查全部更新」时读当前值。
                默认值 = 现有行为（下载、单轮 1 个、跟随各创作者设置），不改任何人的订阅配置 -->
           <details id="sub-check-strategy" style="margin:-4px 0 10px">
-            <summary style="cursor:pointer;font-size:12px;color:var(--text-tertiary);user-select:none">本次检查策略</summary>
+            <summary style="cursor:pointer;font-size:12px;color:var(--text-tertiary);user-select:none">本次检查策略（手动检查时展开）</summary>
             <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:8px;padding:8px 10px;background:var(--bg-secondary);border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--text-secondary)">
               <label style="display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap">
                 <input type="checkbox" class="switch" id="strat-download" checked> 发现新作品就下载

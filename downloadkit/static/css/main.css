@@ -604,6 +604,18 @@ body {
 .results-grid > :nth-child(4), .queue-list > :nth-child(4), .files-list > :nth-child(4) { animation-delay: 90ms; }
 .results-grid > :nth-child(n+5), .queue-list > :nth-child(n+5), .files-list > :nth-child(n+5) { animation-delay: 120ms; }
 
+/* L2 订阅频率徽标：常驻显示当前自动检查频率 */
+.sub-freq-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font: var(--md-font-label-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 /* ========== 「下载」页子视图切换（进行中 / 已完成）========== */
 .dl-subtabs {
   display: flex;

@@ -191,6 +191,12 @@
     if (document.activeElement !== tog) tog.checked = !!p.enabled;
     if (opts) opts.style.display = p.enabled ? 'block' : 'none';
 
+    // L2 常驻频率徽标（不看 enabled，展开与否都能一眼看到当前频率）
+    var badge = el('sub-freq-badge');
+    if (badge) badge.textContent = p.mode === 'daily_at'
+      ? ('每天 ' + (p.daily_at || '09:00'))
+      : ('每 ' + fmtInterval(p.interval_minutes));
+
     var iv = el('sub-poller-interval');
     if (iv && document.activeElement !== iv) iv.value = String(p.interval_minutes);
     var mx = el('sub-poller-maxnew');
