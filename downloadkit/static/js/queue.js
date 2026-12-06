@@ -318,7 +318,9 @@
         listEl.innerHTML = '';
         _queueRows = {};
         _queueOrderKey = null;
-        emptyEl.style.display = 'block';
+        // 置空字符串回落到样式表，不能写 'block'：.empty-state 是 flex 居中，
+        // 写 block 会覆盖掉 flex，导致图标贴左、文字仍居中而错位。
+        emptyEl.style.display = '';
         return;
       }
       emptyEl.style.display = 'none';

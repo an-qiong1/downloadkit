@@ -48,7 +48,9 @@
       if (state.files.length === 0) {
         _filesRenderKey = null;
         listEl.innerHTML = '';
-        emptyEl.style.display = 'block';
+        // 置空字符串回落到样式表，不能写 'block'：.empty-state 是 flex 居中，
+        // 写 block 会覆盖掉 flex，导致图标贴左、文字仍居中而错位。
+        emptyEl.style.display = '';
         st.style.display = 'none';
         // 空列表也要复位全选框和工具栏计数，不能停在上一次的「删除选中 (N)」
         $('#select-all').checked = false;
