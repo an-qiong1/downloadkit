@@ -377,8 +377,13 @@
                 <span id="setting-autostart-hint" class="f-hint"></span>
               </div>
 
-              <!-- 平台登录（首屏露出）：抖音与 B站 并排，两者都是「扫一次长期有效」 -->
-              <div class="login-inline">
+              <!-- 平台登录 L1：收进可展开卡片，首屏只留动态摘要；内部 id/DOM 全部保留 -->
+              <details class="account-card" id="account-card">
+                <summary class="account-card-summary">
+                  <span class="account-card-title">账号登录</span>
+                  <span class="account-card-summary-text" id="login-summary">正在检查登录状态…</span>
+                </summary>
+                <div class="login-inline">
                 <label class="f-label" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                   平台登录
                   <span style="font-size:11px;color:var(--text-tertiary)">
@@ -416,7 +421,8 @@
                   <img id="ne-qr-img" alt="网易云登录二维码" style="max-width:220px;width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;padding:4px">
                   <div id="ne-qr-hint" style="margin-top:6px;color:var(--text-secondary)">请用网易云音乐 App 扫码</div>
                 </div>
-              </div>
+                </div><!-- /.login-inline -->
+              </details>
 
               <!-- 首屏之外的都收在这里：展开才会看到，不展开也不影响保存 -->
               <details class="adv">

@@ -108,6 +108,39 @@
       }
     });
   });
+
+  // ========== 账号登录摘要 L1：读三个登录态文本，首屏显示「已登录：xx」 ==========
+  // 纯 UI 层，不改登录逻辑；登录脚本改 status 文本时自动刷新摘要
+  (function initLoginSummary() {
+    var summary = $('#login-summary');
+    var platforms = [
+      { id: 'dy-login-status', name: '抖音' },
+      { id: 'bili-login-status', name: 'B站' },
+      { id: 'ne-login-status', name: '网易云' }
+    ];
+    if (!summary) return;
+    function update() {
+      var logged = [], pending = 0;
+      platforms.forEach(function(p) {
+        var el = document.getElementById(p.id);
+        var t = el ? (el.textContent || '') : '';
+        if (t.indexOf('已登录') === 0) logged.push(p.name);
+        else if (t.indexOf('正在检查') >= 0 || t.indexOf('等待扫码') >= 0) pending++;
+      });
+      if (pending && !logged.length) summary.textContent = '正在检查登录状态…';
+      else if (logged.length) summary.textContent = '已登录：' + logged.join('、');
+      else summary.textContent = '未登录任何平台';
+    }
+    platforms.forEach(function(p) {
+      var el = document.getElementById(p.id);
+      if (!el) return;
+      // MutationObserver 捕获登录脚本对 status 的更新
+      if (window.MutationObserver) {
+        new MutationObserver(update).observe(el, { childList: true, characterData: true, subtree: true });
+      }
+    });
+    update();
+  })();
   
   // ========== 移动端侧边栏 ==========
   function openSidebar() {

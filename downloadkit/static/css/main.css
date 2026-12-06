@@ -771,8 +771,47 @@ details > summary.adv-sub-summary:hover { color: var(--text-primary); }
   word-break: break-all;
 }
 
-/* 设置首屏的平台登录块：抖音 / B站 各一行，标签列对齐，
-   与上面几行表单用虚线分隔，但保持「和普通设置项一样」的观感 */
+/* ===== 账号登录卡片 L1：首屏只留摘要，详情展开 ===== */
+.account-card {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-container-lowest);
+}
+.account-card-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+  transition: background var(--md-motion-short) var(--md-ease-standard);
+}
+.account-card-summary::-webkit-details-marker { display: none; }
+.account-card-summary::before {
+  content: "";
+  width: 8px; height: 8px;
+  border-right: 2px solid var(--md-on-surface-variant);
+  border-bottom: 2px solid var(--md-on-surface-variant);
+  transform: rotate(-45deg);
+  transition: transform var(--md-motion-short) var(--md-ease-standard);
+  flex-shrink: 0;
+}
+.account-card[open] > .account-card-summary::before { transform: rotate(45deg); }
+.account-card-summary:hover { background: var(--md-surface-container); }
+.account-card-title { font-weight: 500; color: var(--md-on-surface); }
+.account-card-summary-text {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+  margin-left: auto;
+}
+.account-card > .login-inline {
+  margin: 0;
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--border-light);
+}
+
+/* 设置首屏的平台登录块：抖音 / B站 各一行，标签列对齐 */
 .login-inline {
   margin-top: 16px;
   padding-top: 14px;
