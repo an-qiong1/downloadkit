@@ -1,0 +1,68 @@
+# HANDOFF：软件主界面优化（2026-12-06 收工）
+
+> 给下一个窗口/接手人：本文 + [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) + [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) 三份看完即可开工。
+> 当前 HEAD：`49ee9b4f`，工作树干净。今天（2026-12-06）共 21 笔提交。
+
+## 一、背景与决策链（按时间）
+
+1. **文档整理**：用户要求清理项目里 27 份过时 PLAN/HANDOFF。结果：新增唯一现行入口 `DEVELOPMENT-INDEX.md`（当前状态 + 18 条常驻红线 + 导航），20 份历史文档 `git mv` 进 `archive/`（planning/handoff/reports/rejected 四组，每份头部有归档标记）。提交 `958376c9`。
+2. **解冻软件 UI**：此前产品决策「软件 UI 冻结」，2026-12-06 用户拍板解冻，`downloadkit/static/` 进入优化阶段。
+3. **基线重置**：用户嫌当时工作树里 4 个未提交 UI 文件「改的一坨」，要求以打包版为基础重开。关键取证：exe（10:19 打包）内嵌 static ≠ git HEAD ≠ 工作树，三方不同。用 PyInstaller `CArchiveReader` 从 `dist/DownloadKit/downloadkit.exe` 抽出内嵌 static，逐字节恢复 20 个文件（其中 3 个与 HEAD 不同：main.css / index.html / app.js）。提交 `2826930c`。**当前界面基线 = 10:19 打包版**。
+4. **开发模式约束（用户明确）**：① 本阶段**只改 UI**，用户满意前不做其他适配；② 要**随时预览**效果；③ 后面「一个接一个全部改完不用问」。
+
+## 二、预览机制（接手先懂这个）
+
+- **8800 = 开发预览**：`scripts/dev_preview_server.py`（只读服务 `downloadkit/static/`，no-cache，无业务 API），后台 job 常驻（本次会话 job id `bash-0ba6bc033a1e4795`，PID 35764）。改 static 文件 → 刷新 `http://127.0.0.1:8800` 即生效。
+- **8765 = 打包 exe**（PID 51432，内嵌 static 副本，不受仓库改动影响）。它的 `/health` 返回 404 属正常（打包版无此路由），`/` 和 `/api/*` 都 200。
+- 8800 预览里 `/api/*` 全部 404 是**设计如此**（不加载业务 API），console 报错不算 bug。要看真实数据（登录态/队列/下载）得去 8765 或重新打包。
+- 服务掉了就用同一脚本重启，端口保持 8800。
+
+## 三、已完成（16 笔 UI 提交，全部逐项预览验证）
+
+### 计划内 10 项
+
+| 项 | 内容 | 提交 |
+|---|---|---|
+| S1 | 状态消息→MD3 banner（info/success/warning/error 四态，色底+左色条+图标+入场动效；纯 CSS 零 JS 改动，兼容 `.error` 类、`kind` 类、`style.color` 三种旧写法） | `3a676646` |
+| S2 | 空状态→虚线卡片+圆形图标底+可跳转按钮（去下载/去解析链接/清空搜索；复用 `window.__switchTab` + 聚焦输入框） | `1fff458c` |
+| S3 | 新增 `.btn-tonal` 档；登录按钮、列表项下载/检查按钮降级 tonal；同屏 filled primary 唯一 | `21657b92` |
+| S4 | tab 切换动效（`.panel-enter` 一次性 class + reflow 重触发 + animationend 清理）、列表项交错淡入、进度条时长 token 化 | `2139709a` |
+| L1 | 设置页三平台登录收进 `<details class="account-card">`+ 动态摘要（MutationObserver 读三个 status 文本，登录脚本零改动） | `a222542b` |
+| L2 | 订阅页常驻频率徽标 `#sub-freq-badge`（renderPoller 里更新）；取证发现「三套并存」在 exe 基线里已简化，故做克制版 | `4c80559c` |
+| L3 | bulk-bar / playlist-preview 浮出动效 token 化滑入（取证发现原本已按需显隐，只升级动效） | `3fb6c478` |
+| N1 | **评估后保留资源解析 tab**：首页 `extractUrl` 只取第一个 URL，不支持多行链接/抖音口令，砍 tab 会丢核心能力；只修正首页 placeholder 误导文案 | `8d04f861` |
+| N2 | 歌单「后台下载」降 tonal（与「全部下载」语义重叠但实现不同，不能删，只降视觉层级） | `a242c468` |
+| N3 | 队列统计→带色点 chip 数据块 + 进行中总进度条（`#queue-overall`，按 completed/total 计算，queue.js 加了一段 UI 逻辑） | `09178cf7` |
+
+### 用户验收中追加的 5 笔修复
+
+| 内容 | 提交 |
+|---|---|
+| 订阅/设置页与其他页布局不一致：去 `.card` 阴影、去 `max-width` 居中收窄（换 `.panel-fill`），副作用修正（`.f-row` 输入框固定 160px） | `ccf3bc8a` |
+| 主题切换按钮竖椭圆：根因是 `.icon-btn` 被定义三次且裸选择器互相打架（28px 宽 × 44px min-height + radius:50%）。修法：行内小按钮样式限定到 `.file-row/.queue-item-actions/.remote-path-*` 容器，圆角统一 8px；顺带发现 `.file-actions` 是死选择器 | `8cac3cab` |
+| 高级设置折叠未适配 MD3：升级为卡片折叠（边框外壳+CSS chevron+悬停层+展开淡入），与账号卡片同款；`dir-preview` token 化 | `4e0e178a` |
+| 残留虚线清理：折叠内分隔线虚线→实线；订阅空列表内联样式→复用 `.empty-state`。**有意保留的虚线**：空状态卡片边框（占位语义）、`.help-link` 虚下划线（次级链接语义） | `2435a6a7` |
+| 订阅页「本次检查策略」裸内联 summary→`.adv-sub-summary` 统一样式（全站 4 个折叠现已一致） | `49ee9b4f` |
+
+## 四、技术坑与决策记录（别再踩）
+
+1. **`.icon-btn` 三处定义**：工具栏（44px 触控、透明无边框）与行内小按钮（28px）原本都裸写类名互相污染。现在行内那套已限定容器作用域；新增行内按钮时记得放进 `.file-row` / `.queue-item-actions` 等容器，或显式加作用域。
+2. **tab 切换动画**：`display:none↔block` 不会重触发 CSS animation，必须 JS 加一次性 class（`.panel-enter`）+ `void panel.offsetWidth` reflow + animationend 清理。
+3. **改 JS 必跑 `node --check`**（本阶段涉及 app.js / queue.js / music.js / resource.js / subscriptions.js）。
+4. **登录摘要 / 频率徽标 / 总进度条都是纯 UI 层监听**（MutationObserver / renderPoller 尾部追加），没动任何业务逻辑。
+5. **CRLF 警告**：git 提交时 `in the working copy ... CRLF will be replaced by LF` 是仓库 `.gitattributes` 规范化，属正常。
+6. **红线不变**：禁 `git add -A`（逐文件 add）；本阶段禁改 `server.py`/`run.py`/`extension/`/`docs/`/任何业务 `.py`（唯一例外 `scripts/dev_preview_server.py` 预览工具）；提交按 `feat(ui)/fix(ui): ...` 一笔一项。
+7. **真机 ≠ probe**：UI 效果最终要用户在 8765 打包版或重新打包后确认；8800 只能看静态呈现。
+
+## 五、待办（按优先级）
+
+1. **用户验收**：刷新 `http://127.0.0.1:8800` 整体过一遍；有不满意继续逐项改（模式同前：改→刷新→确认→提交）。
+2. **阶段 4（用户说满意后才做）**：更新 `docs/使用说明.md` 截图（当前截图与 UI 已不符）、README 功能描述；重新打包 exe（`build/build-release.ps1`）让 8765 消费版跟上；打包前记得退出运行中的 exe（全量 pytest 同理）。
+3. **UI 之外的适配**（满意后另开计划）：服务端/插件均未被本阶段触碰，无需回归；但若用户后续要求「真实数据预览」，可把 8800 换成源码全量服务（改 `server.py` 端口需先获用户同意，因超出只改 UI 红线）。
+4. 插件侧遗留（与本阶段无关，记录在案）：插件真机手动验收（见 DEVELOPMENT-INDEX.md）。
+
+## 六、新窗口上手三步
+
+1. 读本文 + `PLAN-软件主界面优化-2026-12-06.md` + `DEVELOPMENT-INDEX.md` 第 3 节红线。
+2. 确认 8800 活着：`curl http://127.0.0.1:8800/__preview_health`；掉了就跑 `.venv/Scripts/python.exe scripts/dev_preview_server.py`（后台）。
+3. 按用户反馈继续改 `downloadkit/static/`；每笔提交前 `node --check` 改过的 JS + 用户预览确认。

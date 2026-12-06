@@ -31,6 +31,7 @@
 | [README.md](README.md) | 项目总览、安装/配置/FAQ、三套部署 |
 | [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md)（本文） | 当前状态 + 红线 + 文档导航 |
 | [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) | 本轮软件 UI 优化计划（解冻后第一份计划） |
+| [HANDOFF-软件UI优化-2026-12-06.md](HANDOFF-软件UI优化-2026-12-06.md) | 软件 UI 阶段 1-3 收工交接（预览机制、技术坑、待办） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 四层架构 + 三套部署判别（部分历史数字过时，以本文为准） |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加平台、调试、发版（发版流程以 exe 打包为准） |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源，Unreleased 按日期记） |
