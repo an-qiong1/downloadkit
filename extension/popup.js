@@ -311,6 +311,7 @@ function reasonText(reason) {
   return {
     music: "音乐平台，需匹配歌词封面并入库",
     stream: "检测到分片流，需客户端合并成完整文件",
+    "platform-parser": "该站有专门解析器，需客户端解析页面地址",
     "no-media": "页面暂未暴露直链，交给客户端解析",
     unknown: "媒体类型不确定，客户端兜底保证完整",
   }[reason] || "客户端处理";
@@ -319,10 +320,12 @@ function reasonText(reason) {
 /** 与 background.decideMode 同规则的展示版（不触发下载）。 */
 function decideModeLocal(page, items) {
   const p = (page && page.platform) || "generic";
-  const MUSIC = ["netease", "kugou", "kuwo", "qqmusic", "music"];
+  const MUSIC = ["netease", "kugou", "kuwo", "qqmusic", "migu", "music"];
+  const PARSE = ["bilibili", "youtube", "xiaohongshu", "ixigua", "acfun", "youku", "iqiyi", "weibo"];
   const STREAM = /\.(m3u8|mpd)(\?|$)/i;
   const DIRECT = /\.(mp4|mp3|m4a|aac|flac|ogg|wav|opus|webm|mkv)(\?|$)/i;
   if (MUSIC.includes(p)) return { mode: "client", reason: "music" };
+  if (PARSE.includes(p)) return { mode: "client", reason: "platform-parser" };
   if (!items || !items.length) return { mode: "client", reason: "no-media" };
   if (items.find((i) => STREAM.test(i.url) || i.mediaKind === "stream")) return { mode: "client", reason: "stream" };
   if (items.find((i) => DIRECT.test(i.url) || i.mediaKind === "video" || i.mediaKind === "audio")) return { mode: "light", reason: "direct" };

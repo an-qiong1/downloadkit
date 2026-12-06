@@ -282,13 +282,20 @@ async function submitDownload(input, opts = {}) {
 
 const DIRECT_EXTS = /\.(mp4|mp3|m4a|aac|flac|ogg|wav|opus|webm|mkv)(\?|$)/i;
 const STREAM_EXTS = /\.(m3u8|mpd)(\?|$)/i;
-const MUSIC_PLATFORMS = ["netease", "kugou", "kuwo", "qqmusic", "music"];
+const MUSIC_PLATFORMS = ["netease", "kugou", "kuwo", "qqmusic", "migu", "music"];
+// 有后端专门解析器的视频站：必须传页面地址（BV/VID），传 CDN 流地址会让解析器认不出
+const PARSE_PLATFORMS = ["bilibili", "youtube", "xiaohongshu", "ixigua", "acfun", "youku", "iqiyi", "weibo"];
 
 /** 决定下载模式。@returns {{mode:'light'|'client', reason:string, item:object|null}} */
 function decideMode(page, items) {
   const p = (page && page.platform) || "generic";
   if (MUSIC_PLATFORMS.includes(p)) {
     return { mode: "client", reason: "music", item: null };
+  }
+  // 有专门解析器的视频站（B站/YouTube/小红书…）：强制走客户端按页面地址解析，
+  // 不走 light（分片/防盗链会让浏览器直下拿到废文件），也不把 CDN 流当解析目标。
+  if (PARSE_PLATFORMS.includes(p)) {
+    return { mode: "client", reason: "platform-parser", item: null };
   }
   if (!items || !items.length) return { mode: "client", reason: "no-media", item: null };
   // 有分片流优先（选第一个流）；否则找直链
@@ -297,6 +304,31 @@ function decideMode(page, items) {
   const direct = items.find((i) => DIRECT_EXTS.test(i.url) || i.mediaKind === "video" || i.mediaKind === "audio");
   if (direct) return { mode: "light", reason: "direct", item: direct };
   return { mode: "client", reason: "unknown", item: items[0] };
+}
+
+/** 从搜索结果里挑最像原唱的一条（防下成翻唱/Live/伴奏）。
+ *  打分：标题完全一致 +3、歌手一致 +2、标题包含 +1、歌手包含 +1；
+ *  带版本标记（原唱/翻唱/cover/live/伴奏/remix/dj…）直接 -5。
+ *  全部候选都带版本标记且分数过低时返回 null，宁可报错也不下错版本。 */
+function pickBestSong(songs, wantTitle, wantArtist) {
+  const norm = (x) => String(x || "").toLowerCase()
+    .replace(/[\s\-_()（）\[\]【】·.、,，:：!！?？'"”’*~]/g, "");
+  const wt = norm(wantTitle), wa = norm(wantArtist);
+  const BAD = /原唱|翻唱|cover|live|现场|演唱会|伴奏|instrumental|karaoke|remix|dj|加速|慢速|童声|女声|男声|钢琴|纯音乐|八音盒/i;
+  let best = null, bestScore = -Infinity;
+  for (const s of songs) {
+    if (!s || !s.song_id) continue;
+    let score = 0;
+    const st = norm(s.title), sa = norm(s.artist);
+    if (wt && st && st === wt) score += 3;
+    else if (wt && st && (st.indexOf(wt) >= 0 || wt.indexOf(st) >= 0)) score += 1;
+    if (wa && sa && (sa === wa || sa.indexOf(wa) >= 0 || wa.indexOf(sa) >= 0)) score += 2;
+    if (BAD.test(String(s.title || ""))) score -= 5;
+    if (score > bestScore) { bestScore = score; best = s; }
+  }
+  // 有标题信息但最佳候选是明显的错版本（负分）→ 放弃，不盲下
+  if (wt && bestScore < 0) return null;
+  return best;
 }
 
 /** 文件名：从页面标题/URL 生成安全名。 */
@@ -344,21 +376,55 @@ async function clientDownload(page, item, hint) {
   const platform = (page && page.platform) || "generic";
   const title = (page && page.title) || "";
 
-  if (MUSIC_PLATFORMS.includes(platform)) {
-    // 音乐：先 song-info 拿元数据，再 /api/download 入库
-    const songUrl = (page && page.url) || (hint && hint.url) || "";
-    const got = await fetchServiceApi("/api/song-info", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: songUrl }),
-    });
-    if (!got) throw new Error("DownloadKit 服务未启动");
-    const sr = await got.resp.json();
-    const song = sr.song || {};
-    if (song.unsupported) throw new Error(song.title || "该音乐平台暂不支持解析，请用软件搜索框下载");
-    if (!song.song_id) throw new Error("未能解析歌曲 ID");
+  if (MUSIC_PLATFORMS.includes(platform) || (page && page.siteType === "music")) {
+    // 音乐入库。两步走：
+    //   a) 先试 /api/song-info 精确解析（网易云/QQ 支持，酷狗/酷我/咪咕会 400）
+    //   b) 失败或该平台不支持 -> 用页面识别到的歌名歌手走 /api/search 搜匹配
+    const music = (hint && hint.music) || null;
+    let song = null;
+
+    const songUrl = (page && page.url) || "";
+    if (songUrl) {
+      const got = await fetchServiceApi("/api/song-info", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: songUrl }),
+      });
+      if (got && got.resp.ok) {
+        const sr = await got.resp.json().catch(() => ({}));
+        const s = sr.song || {};
+        if (s.unsupported) throw new Error(s.title || "该音乐平台单曲链接暂不支持精确解析");
+        if (s.song_id) song = s;
+      }
+      // got.resp.ok=false（酷狗/酷我 400）-> 不抛，落到下面搜索兜底
+    }
+
+    if (!song || !song.song_id) {
+      let kw = [
+        (music && music.title) || "",
+        (music && music.artist) || "",
+      ].map((x) => String(x || "").trim()).filter(Boolean).join(" ").trim();
+      if (!kw) kw = title;
+      kw = String(kw).replace(/\s*[-–—|]\s*(网易云音乐|酷狗音乐|酷我音乐|QQ音乐|咪咕音乐).*$/i, "").trim();
+      if (!kw) throw new Error("没能识别到歌名，无法搜索匹配");
+      const srch = await fetchServiceApi("/api/search?keyword=" + encodeURIComponent(kw) + "&count=8");
+      if (!srch) throw new Error("DownloadKit 服务未启动");
+      if (!srch.resp.ok) throw new Error("搜索失败 HTTP " + srch.resp.status);
+      const sj = await srch.resp.json();
+      const wantTitle = String((music && music.title) || kw).trim();
+      const wantArtist = String((music && music.artist) || "").trim();
+      const cand = pickBestSong(sj.songs || [], wantTitle, wantArtist);
+      if (!cand || !cand.song_id) throw new Error("没搜到「" + kw + "」的合适版本（搜索结果全是翻唱/伴奏或不匹配）");
+      song = cand;
+    }
+
     const d = await fetchServiceApi("/api/download", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: song.title || title, artist: song.artist || "", platform: song.platform || platform, song_id: song.song_id }),
+      body: JSON.stringify({
+        title: song.title || title,
+        artist: song.artist || "",
+        platform: song.platform || platform,
+        song_id: song.song_id,
+      }),
     });
     if (!d) throw new Error("DownloadKit 服务未启动");
     const data = await d.resp.json();
@@ -367,7 +433,10 @@ async function clientDownload(page, item, hint) {
   }
 
   // 视频/分片/兜底：走 /api/video/download（url + platform + 命名提示 + referer）
-  const mediaUrl = (item && item.url) || (page && page.url) || "";
+  // 有解析器的视频站必须传页面地址（BV/VID）；传 CDN 流地址解析器认不出
+  const mediaUrl = PARSE_PLATFORMS.includes(platform)
+    ? ((page && page.url) || "")
+    : ((item && item.url) || (page && page.url) || "");
   if (!mediaUrl) throw new Error("没有可下载的媒体地址");
   const QUALITY_MAP = { "1080P": "1080", "720P": "720", "480P": "480", "最佳": "best" };
   const quality = QUALITY_MAP[hint && hint.quality] || "best";
@@ -525,7 +594,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const items = Array.isArray(msg.items) ? msg.items : [];
       const decision = decideMode(msg.page, items);
       if (decision.mode === "client") await ensureService();
-      const d = await downloadSmart(msg.page, items, msg.hint);
+      const d = await downloadSmart(msg.page, items, { ...(msg.hint || {}), music: msg.music || null });
       if (d.direct) {
         sendResponse({ ok: true, task: d });
         return;
