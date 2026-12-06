@@ -1,8 +1,8 @@
 # HANDOFF：软件主界面优化（2026-12-06 收工）
 
 > 给下一个窗口/接手人：本文 + [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) + [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) 三份看完即可开工。
-> 当前 HEAD：`abe05ac3`（校验脚本扩展），工作树干净。今天（2026-12-06）共 34 笔提交
-> （`feat/fix(ui)` 23 + `perf(ui)` 4 + `docs` 5 + `chore(build)` 2；本文档自身的后续提交不计入）。
+> 当前 HEAD：`59d78191`（校验脚本纳入 resource.js + PF5 特征串），工作树干净。今天（2026-12-06）共 41 笔提交
+> （`feat/fix(ui)` 24 + `perf(ui)` 5 + `docs` 9 + `chore(build)` 3；本文档自身的后续提交不计入）。
 
 ## 一、背景与决策链（按时间）
 
@@ -63,10 +63,12 @@
 | PF2 | 批量下载是「每首歌一次 `document.querySelector('.dl-btn[data-id=..]')`」→ O(n×文档) | 加 `findDlBtn(id)`：渲染时建 id→按钮索引，O(1) 查表，带 `isConnected` 回退 | 18.4ms → **1.1ms（16.7×）**；列表缩短后旧 id 正确返回 null | `5826b175` |
 | PF3 | `.song-card` 自带 `animation: cardIn 0.4s` 覆盖了列表规则的 `list-item-in 0.2s`（特异度同、源顺序更后），1000 张卡各跑 400ms scale+位移；且 `nth-child(n+5)` 一律 delay 120ms + fill:both → 全部卡在前 120ms 透明 | 删 `.song-card` 自带动画与孤儿 `cardIn`；第 25 项起 `animation:none`；顺带删死规则 `#sub-list > .sub-card`（订阅卡是裸 `div[data-sec]`，从不命中） | 渲染 129ms → 57ms（动画部分） | `4329bdbf` |
 | PF4 | 长列表无渲染裁剪（全仓 grep `content-visibility`/`IntersectionObserver` 零命中），屏幕外上千行照样参与布局绘制 | 给 `.song-card`/`.queue-item`/`.file-row`/`.pl-song` 加 `content-visibility:auto` + `contain-intrinsic-size`（占位值按实测内容盒：60/68/38/38px） | PF3+PF4 合计 **119.9ms → 47.2ms（2.5×）**；容器高 36724px 不塌、子元素零溢出裁剪 | `ad72ce66` |
+| PF5 | 探测列表每秒轮询（`resource.js:999` 1s 一次）：`renderProbeResults` 每秒全文档 `createIcons`（重建 2000+ 图标）+ 整表重画把用户勾选/选流抹回默认 | 收窄 `createIcons({root:box})`（探测行本身无图标，只汇总按钮 1 个）+ 重画前记录勾选/选流、重画后按 url 守卫还原 + `startProbe` 重置快照 | 每秒 41.47ms → 0.3ms（138×）；搭真实书签 DOM + 覆盖 api 走生产链路端到端验证：取消的勾选、改过的选流重画后保留，汇总按钮图标仍渲染成 svg | `73327d74` |
 
 **刻意没做（需真机后端才能验，别在 8800 瞎改）**：
-- `resource.js` 20 处 `createIcons` 收窄（集中在深度嗅探/探测轮询 `resource.js:999` 1s 一次，
-  且 L651/L656 是 `textContent` 场景，盲改 root 有漏渲染风险）——收益不及 PF1，验证成本更高。
+- `resource.js` 其余 19 处 `createIcons`（深度嗅探/图片预览/书签导入等**低频点击**路径）未收窄——
+  一次点一下省不了几毫秒，root 选错反有漏渲染风险，且 8800 无后端无法端到端验。
+  **探测轮询这条最高频路径已由 PF5 收掉**（`73327d74`）。
 - `renderResults` / `renderList` / 探测列表的**增量渲染改造**（学 `queue.js:325-372` 的
   `_queueRows` + `sig` 字段级 diff）：这是根治，但要动渲染逻辑，涉及焦点/滚动位置/勾选态回归，
   必须用户在 8765 真机配合验收，单独开一轮。
@@ -97,7 +99,7 @@
 
 1. **用户验收**：刷新 `http://127.0.0.1:8800` 整体过一遍；有不满意继续逐项改（模式同前：改→刷新→确认→提交）。
 2. **阶段 4（进行中）**：
-   - ✅ 已重新打包 exe 两次：13:34（含 UI 6 笔）、**14:20（含 UI + 性能共 10 笔，当前产物）**。`build/build-release.ps1` → `dist/downloadkit.exe` 114.79MB / `dist/DownloadKit-portable.zip` 188MB。校验方式：`scripts/verify_exe_static.py` 用 PyInstaller CArchiveReader 抽出内嵌 static，与磁盘逐字节比对（index.html / main.css / utils.js / files.js / music.js / collections.js / queue.js 共 7 个文件全一致），另加 15 个特征串断言（content-visibility / TOAST_MS / findDlBtn / createIcons({root:…}) 等）全命中。启动新 exe 实测 8765 后端正常（`/api/queue/status` 返回真数据，区别于 8800 的 404），并在打包版上复测千行：renderResults 1000 首 ≈57ms、`content-visibility:auto` 生效、卡片图标 2000 个全渲染为 svg 无空心圆、`updateFilesToolbar` 0.38ms、`findDlBtn` 千次 1.7ms。测试用的假数据已随页面刷新清空，未调用任何下载函数，真实队列保持 0 任务。
+   - ✅ 已重新打包 exe 三次：13:34（含 UI 6 笔）、14:20（含 UI + 性能 PF1-PF4 共 10 笔）、**16:06（追加 PF5 探测轮询，当前产物）**。`build/build-release.ps1` → `dist/downloadkit.exe` 114.79MB / `dist/DownloadKit-portable.zip` 188MB。校验方式：`scripts/verify_exe_static.py` 用 PyInstaller CArchiveReader 抽出内嵌 static，与磁盘逐字节比对（index.html / main.css / utils.js / files.js / music.js / collections.js / queue.js 共 7 个文件全一致），另加 15 个特征串断言（content-visibility / TOAST_MS / findDlBtn / createIcons({root:…}) 等）全命中。启动新 exe 实测 8765 后端正常（`/api/queue/status` 返回真数据，区别于 8800 的 404），并在打包版上复测千行：renderResults 1000 首 ≈57ms、`content-visibility:auto` 生效、卡片图标 2000 个全渲染为 svg 无空心圆、`updateFilesToolbar` 0.38ms、`findDlBtn` 千次 1.7ms。测试用的假数据已随页面刷新清空，未调用任何下载函数，真实队列保持 0 任务。
    - ⏳ 待做：更新 `docs/使用说明.md` 截图（与 UI 已不符）、README 功能描述——**建议随性能优化一并收尾**，避免中间态反复重截。打包前记得退出运行中的 exe。
 3. **UI 之外的适配**（满意后另开计划）：服务端/插件均未被本阶段触碰，无需回归；但若用户后续要求「真实数据预览」，可把 8800 换成源码全量服务（改 `server.py` 端口需先获用户同意，因超出只改 UI 红线）。
 4. 插件侧遗留（与本阶段无关，记录在案）：插件真机手动验收（见 DEVELOPMENT-INDEX.md）。
