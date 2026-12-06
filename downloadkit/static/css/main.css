@@ -1463,16 +1463,86 @@ details[open] #dir-advanced-arrow {
    .episode-grid / .episode-btn，而 .episode-title 被后面那条同选择器
    整块覆盖 —— 属于重构留下的死规则，删掉，避免改一处不生效的困惑。 */
 
-/* 状态消息 */
+/* ===== 状态消息 S1：MD3 banner（信息 / 成功 / 警告 / 错误） =====
+   纯 CSS 升级，零 JS / HTML 改动：
+   - 默认态（中性）= info；.error / .success / .warning 为语义态
+   - 兼容 JS 用 style.color=var(--success/--warning/--error) 设色的登录状态行
+   - 兼容 .status-msg 内嵌 spinner（加载态不加图标） */
 .status-msg {
-  text-align: center;
-  padding: var(--md-space-6) var(--md-space-5);
-  color: var(--md-on-surface-variant);
-  font: var(--md-font-body);
+  --status-ink: var(--md-on-surface-variant);
+  --status-bg: var(--md-surface-container);
+  --status-bar: var(--md-outline);
+  --status-icon: none;
+  position: relative;
+  display: block;
+  text-align: left;
+  padding: var(--md-space-3) var(--md-space-4) var(--md-space-3) calc(var(--md-space-4) + 14px);
+  margin: var(--md-space-3) 0;
+  color: var(--status-ink);
+  font: var(--md-font-body-sm);
+  line-height: 1.6;
+  background: var(--status-bg);
+  border-radius: var(--md-shape-sm);
+  overflow: hidden;
+  animation: status-in var(--md-motion-short) var(--md-ease-standard) both;
 }
-
+.status-msg::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 4px;
+  background: var(--status-bar);
+}
+.status-msg:not(:has(.spinner))::after {
+  content: var(--status-icon);
+  position: absolute;
+  left: var(--md-space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+  line-height: 1;
+  color: var(--status-bar);
+}
+@keyframes status-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.status-msg.success {
+  --status-ink: var(--md-on-success-container);
+  --status-bg: var(--md-success-container);
+  --status-bar: var(--md-success);
+  --status-icon: "✓";
+}
+.status-msg.warning {
+  --status-ink: var(--md-on-warning-container);
+  --status-bg: var(--md-warning-container);
+  --status-bar: var(--md-warning);
+  --status-icon: "!";
+}
 .status-msg.error {
-  color: var(--md-error);
+  --status-ink: var(--md-on-error-container);
+  --status-bg: var(--md-error-container);
+  --status-bar: var(--md-error);
+  --status-icon: "✕";
+}
+/* 登录状态行用 style.color 设色，按其 inline color 反推语义态 */
+.status-msg[style*="--success"] {
+  --status-ink: var(--md-on-success-container);
+  --status-bg: var(--md-success-container);
+  --status-bar: var(--md-success);
+  --status-icon: "✓";
+}
+.status-msg[style*="--warning"] {
+  --status-ink: var(--md-on-warning-container);
+  --status-bg: var(--md-warning-container);
+  --status-bar: var(--md-warning);
+  --status-icon: "!";
+}
+.status-msg[style*="--error"] {
+  --status-ink: var(--md-on-error-container);
+  --status-bg: var(--md-error-container);
+  --status-bar: var(--md-error);
+  --status-icon: "✕";
 }
 
 .spinner {
