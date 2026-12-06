@@ -2703,10 +2703,18 @@ details[open] #dir-advanced-arrow {
   font: var(--md-font-label);
   font-weight: 500;
   color: #ffffff;
-  animation: toastSlideIn 0.3s var(--md-ease-standard), toastSlideOut 0.3s var(--md-ease-standard) 2.7s forwards;
+  animation: toastSlideIn 0.3s var(--md-ease-standard) both;
   box-shadow: var(--md-elevation-3);
   pointer-events: auto;
   max-width: 320px;
+  cursor: pointer;
+}
+
+/* 退场改由 JS 计时加 .leaving 触发：支持悬停暂停 / 点击关闭，
+   不再是原来写死的 2.7s 自动滑走（错误提示来不及读就被划掉）。 */
+.toast.leaving {
+  animation: toastSlideOut 0.3s var(--md-ease-standard) forwards;
+  pointer-events: none;
 }
 
 .toast.success { background: var(--success); }

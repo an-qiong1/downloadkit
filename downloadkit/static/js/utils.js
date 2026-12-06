@@ -69,13 +69,48 @@ function api(path, opts) {
   return p;
 }
 
+// toast 时长：错误要读得完（下载失败原因往往是一整句话），
+// 原来写死 3000ms + CSS 2.7s 自动滑走，长错误根本来不及看。
+var TOAST_MS = { error: 8000, success: 4500, warning: 6000, info: 3500 };
+
 function toast(msg, type) {
   type = type || 'info';
   var el = document.createElement('div');
   el.className = 'toast ' + type;
   el.textContent = msg;
+  el.title = '点击关闭';
+  // 错误条自身升为 assertive alert：toast-container 已是 polite status，
+  // 嵌套会双读，所以只在 error 上覆盖语义。
+  if (type === 'error') { el.setAttribute('role', 'alert'); el.setAttribute('aria-live', 'assertive'); }
   $('#toast-container').appendChild(el);
-  setTimeout(function() { el.remove(); }, 3000);
+
+  var ms = TOAST_MS[type] || TOAST_MS.info;
+  var left = ms, t0 = 0, timer = null, leaving = false;
+
+  function kill() { if (el.parentNode) el.parentNode.removeChild(el); }
+  // 退场靠 CSS 动画 + animationend 摘节点；prefers-reduced-motion 下
+  // 动画被关掉、事件不会派发，这里用定时器兜底，否则 toast 永久滞留。
+  function dismiss() {
+    if (leaving) return;
+    leaving = true;
+    if (timer) { clearTimeout(timer); timer = null; }
+    el.classList.add('leaving');
+    var gone = false;
+    function done() { if (!gone) { gone = true; kill(); } }
+    el.addEventListener('animationend', done);
+    setTimeout(done, 400);
+  }
+  function arm() { t0 = Date.now(); timer = setTimeout(dismiss, left); }
+  function pause() {
+    if (leaving || !timer) return;
+    clearTimeout(timer); timer = null;
+    left = Math.max(0, left - (Date.now() - t0));
+  }
+
+  el.addEventListener('mouseenter', pause);
+  el.addEventListener('mouseleave', function () { if (!leaving) arm(); });
+  el.addEventListener('click', dismiss);
+  arm();
 }
 
 function fmtSize(bytes) {
