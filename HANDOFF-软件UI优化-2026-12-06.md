@@ -1,7 +1,7 @@
 # HANDOFF：软件主界面优化（2026-12-06 收工）
 
 > 给下一个窗口/接手人：本文 + [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) + [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) 三份看完即可开工。
-> 当前 HEAD：`58f227ff`，工作树干净。今天（2026-12-06）共 27 笔提交（UI 续做至动效/交互）。
+> 当前 HEAD：`ad72ce66`，工作树干净。今天（2026-12-06）共 33 笔提交（`feat/fix(ui)` 23 + `perf(ui)` 4 + `docs` 5 + `chore(build)` 1）。
 
 ## 一、背景与决策链（按时间）
 
@@ -49,6 +49,38 @@
 | 补 `prefers-reduced-motion`：关装饰动画但保留 spinner/pulseBar 等功能性指示，且不破坏 `.panel-enter` 的 animationend 清理 | `2882c6ff` |
 | 已完成文件列表加内容指纹 `_filesRenderKey`，未变化跳过整表重绘（消除每首歌下完时的列表闪动） | `570e1039` |
 | 文件删除按钮（单删 + 批量删）请求期 `disabled` 加锁，防连点重复提交 | `58f227ff` |
+
+## 三·补、性能优化（2026-12-06 续，面向上千首歌）
+
+> 起因：用户明确「会下载上千首歌」。先派只读子代理 `perf-audit` 出带行号瓶颈清单，
+> 再按「收益大 + 可在 8800 用数字证明」筛出 4 笔落地。**所有耗时都是 playwright 在
+> 8800 灌 1000 条真实调用量出来的，不是估算。**
+
+| 项 | 根因与证据 | 改法 | 实测（1000 行） | 提交 |
+|---|---|---|---|---|
+| PF1 | `lucide.createIcons()` 默认 `root=document`（`vendor/lucide.min.js` 内 `root:c=document`），且替换出的 `<svg>` 仍带 `data-lucide` → **每次调用重建全文档 2000+ 图标**，却被挂在勾选/工具栏/每行状态跃迁上 | 全部收窄到刚写入的容器：`createIcons({root: listEl/box/deleteBtn/row.actions/...})` | 工具栏重建 41.7ms → **0.52ms（约80×）**；卡片 svg 2000、残留空 `<i>` 0（无空心圆回归） | `7850d023` |
+| PF2 | 批量下载是「每首歌一次 `document.querySelector('.dl-btn[data-id=..]')`」→ O(n×文档) | 加 `findDlBtn(id)`：渲染时建 id→按钮索引，O(1) 查表，带 `isConnected` 回退 | 18.4ms → **1.1ms（16.7×）**；列表缩短后旧 id 正确返回 null | `5826b175` |
+| PF3 | `.song-card` 自带 `animation: cardIn 0.4s` 覆盖了列表规则的 `list-item-in 0.2s`（特异度同、源顺序更后），1000 张卡各跑 400ms scale+位移；且 `nth-child(n+5)` 一律 delay 120ms + fill:both → 全部卡在前 120ms 透明 | 删 `.song-card` 自带动画与孤儿 `cardIn`；第 25 项起 `animation:none`；顺带删死规则 `#sub-list > .sub-card`（订阅卡是裸 `div[data-sec]`，从不命中） | 渲染 129ms → 57ms（动画部分） | `4329bdbf` |
+| PF4 | 长列表无渲染裁剪（全仓 grep `content-visibility`/`IntersectionObserver` 零命中），屏幕外上千行照样参与布局绘制 | 给 `.song-card`/`.queue-item`/`.file-row`/`.pl-song` 加 `content-visibility:auto` + `contain-intrinsic-size`（占位值按实测内容盒：60/68/38/38px） | PF3+PF4 合计 **119.9ms → 47.2ms（2.5×）**；容器高 36724px 不塌、子元素零溢出裁剪 | `ad72ce66` |
+
+**刻意没做（需真机后端才能验，别在 8800 瞎改）**：
+- `resource.js` 20 处 `createIcons` 收窄（集中在深度嗅探/探测轮询 `resource.js:999` 1s 一次，
+  且 L651/L656 是 `textContent` 场景，盲改 root 有漏渲染风险）——收益不及 PF1，验证成本更高。
+- `renderResults` / `renderList` / 探测列表的**增量渲染改造**（学 `queue.js:325-372` 的
+  `_queueRows` + `sig` 字段级 diff）：这是根治，但要动渲染逻辑，涉及焦点/滚动位置/勾选态回归，
+  必须用户在 8765 真机配合验收，单独开一轮。
+- 每任务一条 1500ms 轮询链合并成共享定时器（`music.js:390`、`resource.js:717`）：
+  会改变「调哪些端点、什么频率」，属 API 使用面变更，超出只改 UI 的红线，需先确认。
+
+**踩坑记录**：
+- 「把 `document.querySelector` 换成 `container.querySelector`」在千行下**几乎无收益**
+  （实测 19.5ms vs 全文档 19.1ms）——按钮本就全在容器内，扫描量没变。必须建索引才有效。
+- `content-visibility` 隐含 paint containment，会裁掉溢出本盒的子元素；加之前先确认盒内
+  无 `position:absolute` 的溢出装饰（本次已 grep + 浏览器逐元素边界审计，零溢出）。
+- `contain-intrinsic-size` 要填**内容盒**高度。本项目 `box-sizing:border-box`，
+  Chrome 的 `computed.height` 直接返回 border-box，需自行减 padding+border，别照抄 outer。
+- CSS 里 JS 依赖 `animationend` 的动画（`.panel-enter`）不能写 `animation:none`，
+  否则事件不派发、监听器不回收；用近零时长。
 
 ## 四、技术坑与决策记录（别再踩）
 
