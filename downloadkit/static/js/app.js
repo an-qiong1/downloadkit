@@ -91,6 +91,61 @@
   $('#menu-btn').addEventListener('click', openSidebar);
   $('#sidebar-overlay').addEventListener('click', closeSidebar);
   
+
+  // ========== 明暗主题（MD3 令牌，localStorage 持久化）==========
+  (function() {
+    'use strict';
+    var THEME_KEY = 'dk_theme';
+
+    function systemPrefersDark() {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+
+    function applyTheme(theme) {
+      var root = document.documentElement;
+      if (theme === 'dark') root.setAttribute('data-theme', 'dark');
+      else if (theme === 'light') root.setAttribute('data-theme', 'light');
+      else root.removeAttribute('data-theme');
+
+      var btn = document.getElementById('theme-toggle');
+      if (btn) {
+        var dark = theme === 'dark' || (theme === null && systemPrefersDark());
+        btn.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '"></i>';
+        if (window.lucide && lucide.createIcons) lucide.createIcons();
+      }
+    }
+
+    function savedTheme() {
+      var t = localStorage.getItem(THEME_KEY);
+      return (t === 'light' || t === 'dark') ? t : null;
+    }
+
+    function effectiveTheme() {
+      var t = savedTheme();
+      return t || (systemPrefersDark() ? 'dark' : 'light');
+    }
+
+    function initTheme() {
+      applyTheme(savedTheme());
+      var btn = document.getElementById('theme-toggle');
+      if (btn) {
+        btn.addEventListener('click', function() {
+          var next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+          localStorage.setItem(THEME_KEY, next);
+          applyTheme(next);
+        });
+      }
+      if (window.matchMedia) {
+        var mq = window.matchMedia('(prefers-color-scheme: dark)');
+        var onChange = function() { if (!savedTheme()) applyTheme(null); };
+        if (mq.addEventListener) mq.addEventListener('change', onChange);
+        else if (mq.addListener) mq.addListener(onChange);
+      }
+    }
+
+    initTheme();
+  })();
+
   // ========== 初始化 ==========
   lucide.createIcons();
   
@@ -101,6 +156,13 @@
   // 缺 Edge/Chromium 时抖音完全用不了，且头几次解析会卡十几秒才报错。
   // 启动时探一次，缺了就在顶部挂一条常驻提示，别让朋友干等。
   api('/api/system/browser-status').then(function(r) {
+    // 顶栏服务状态指示（复用浏览器引擎探测结果）
+    var pill = document.getElementById('svc-pill');
+    var pillText = document.getElementById('svc-pill-text');
+    if (pill && pillText) {
+      if (r && r.available) { pill.classList.remove('is-down'); pillText.textContent = '引擎正常'; }
+      else { pill.classList.add('is-down'); pillText.textContent = '引擎异常'; }
+    }
     if (!r || r.available) return;
     var banner = document.createElement('div');
     banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;'

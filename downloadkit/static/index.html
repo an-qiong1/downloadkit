@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261019a">
+<link rel="stylesheet" href="css/main.css?v=20261205-md3">
 </head>
 <body>
 
@@ -68,7 +68,12 @@
         <button class="menu-btn" id="menu-btn"><i data-lucide="menu"></i></button>
         <h1 class="page-title" id="page-title">音乐下载</h1>
       </div>
-      <div class="toolbar-actions" id="toolbar-actions"></div>
+      <div class="toolbar-actions" id="toolbar-actions">
+        <div class="svc-pill" id="svc-pill" title="浏览器引擎状态">
+          <span class="dot"></span><span id="svc-pill-text">检测中…</span>
+        </div>
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button>
+      </div>
     </header>
 
     <!-- 内容区 -->
