@@ -17,6 +17,11 @@
 - 任务轮询按登记时 `pollPath` 选 `/api/download/`、`/api/video/`、`/api/agent/tasks/` 三端点，
   不再统一走只支持抖音的 agent 端点。
 - popup 新增通用媒体面板：平台标识/封面/标题/识别歌曲信息/模式提示/智能下载按钮。
+- **分类型 UI（同日追加）**：popup 按 `siteType` 渲染三套不同面板——视频（封面/标题/作者/时长/清晰度选项）、
+  音乐（专辑封面/歌名/歌手/匹配徽标/歌词预览/下载入库）、通用（流列表/批量嗅探）。平台识别扩到
+  爱奇艺/优酷/AcFun/西瓜/微博/咪咕等，`platform-detect.js` 暴露 `siteType`。
+- **检测兜底**：扩展重载前就开着的旧标签页不会自动注入 content script，popup 打开时
+  `background.getStateForTab` 会 `chrome.scripting` 动态注入一次再取状态，避免「完全检测不到」。
 - 音乐走 `/api/song-info` 解析 + `/api/download` 入库，复用现有匹配（版本一致性校验）与
   歌词/封面/标签补全链路；不突破 VIP/版权。桌面客户端 SMTC 识别明确不做。
 
