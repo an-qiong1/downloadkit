@@ -173,8 +173,10 @@
       $$('.file-delete-btn', listEl).forEach(function(btn) {
         btn.addEventListener('click', async function(e) {
           e.stopPropagation();  // 阻止冒泡，避免触发打开目录
+          if (btn.disabled) return;  // 请求期重复点击直接吞掉
           var filepath = btn.dataset.path;
           if (await uiConfirm('确定删除此文件？')) {
+            btn.disabled = true;
             api('/api/files/batch-delete', { method: 'POST', body: { files: [filepath] } })
               .then(function(result) {
                 if (result.deleted && result.deleted.length > 0) {
@@ -184,10 +186,12 @@
                   updateFilesToolbar();
                   refreshFiles();
                 } else {
+                  btn.disabled = false;
                   toast('删除失败', 'error');
                 }
               })
               .catch(function(err) {
+                btn.disabled = false;
                 toast('删除失败：' + err.message, 'error');
               });
           }
@@ -340,11 +344,15 @@
   
   // 批量删除选中文件
   $('#files-delete-selected').addEventListener('click', async function() {
+    var btn = this;
     var files = Object.keys(selectedFiles);
     if (files.length === 0) return;
     
     if (!(await uiConfirm('确定删除选中的 ' + files.length + ' 个文件？'))) return;
     
+    // 请求期锁按钮：删几百个文件要等一会儿，不锁会连点重复提交，
+    // 而且第二次的 selectedFiles 已被清空，删的是个寂寞。
+    btn.disabled = true;
     api('/api/files/batch-delete', { method: 'POST', body: { files: files } })
       .then(function(result) {
         toast('已删除 ' + result.deleted.length + ' 个文件', 'success');
@@ -354,6 +362,10 @@
       })
       .catch(function(err) {
         toast('删除失败：' + err.message, 'error');
+      })
+      .finally(function() {
+        // 恢复口径与 updateFilesToolbar 一致：没选中就还是禁用态
+        btn.disabled = Object.keys(selectedFiles).length === 0;
       });
   });
   
