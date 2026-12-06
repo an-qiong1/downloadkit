@@ -1854,11 +1854,15 @@ details[open] #dir-advanced-arrow {
   border: 1px solid var(--primary);
   border-radius: var(--radius-md);
   margin-top: 16px;
-  animation: fadeIn 0.2s ease;
 }
 
 .bulk-bar.show {
   display: flex;
+  animation: float-up var(--md-motion-short) var(--md-ease-standard) both;
+}
+@keyframes float-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .bulk-count {
@@ -1884,7 +1888,7 @@ details[open] #dir-advanced-arrow {
 
 .playlist-preview.show {
   display: block;
-  animation: fadeIn 0.2s ease;
+  animation: float-up var(--md-motion-standard) var(--md-ease-emphasized) both;
 }
 
 .pl-header {
