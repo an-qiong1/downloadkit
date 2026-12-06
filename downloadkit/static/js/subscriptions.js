@@ -147,7 +147,7 @@
       '</div></div>' +
       '<div style="display:flex;gap:6px;flex-shrink:0">' +
       (paused ? '' :
-        '<button class="btn btn-primary" data-act="check" data-sec="' + escAttr(c.sec_uid) + '"' +
+        '<button class="btn btn-tonal" data-act="check" data-sec="' + escAttr(c.sec_uid) + '"' +
         ' style="padding:5px 10px;font-size:12px">检查更新</button>') +
       '<button class="btn btn-secondary" data-act="toggle" data-sec="' + escAttr(c.sec_uid) + '"' +
       ' data-enabled="' + (c.enabled ? 1 : 0) + '" style="padding:5px 10px;font-size:12px">' +

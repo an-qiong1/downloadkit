@@ -223,7 +223,7 @@
       html += '</div>';
 
       if (item.status === 'success') {
-        html += '<button class="btn btn-primary inline-dl-btn" data-url="' + escAttr(item.url) + '" data-platform="' + escAttr(item.platform) + '"><i data-lucide="download" style="width:12px;height:12px;margin-right:4px"></i>下载</button>';
+        html += '<button class="btn btn-tonal inline-dl-btn" data-url="' + escAttr(item.url) + '" data-platform="' + escAttr(item.platform) + '"><i data-lucide="download" style="width:12px;height:12px;margin-right:4px"></i>下载</button>';
       } else {
         html += '<span class="batch-item-status failed" title="' + escAttr(item.error || '') + '">' + escHtml(item.error || '失败') + '</span>';
       }
@@ -627,7 +627,7 @@
         html += '<div class="sniff-stream-row">' +
           '<span class="sniff-kind">' + escHtml(s.kind) + '</span>' +
           '<span class="sniff-url" title="' + escAttr(s.url) + '">' + escHtml(shortenUrl(s.url, 90)) + '</span>' +
-          '<button class="btn btn-primary sniff-dl" data-i="' + i + '">下载</button>' +
+          '<button class="btn btn-tonal sniff-dl" data-i="' + i + '">下载</button>' +
         '</div>';
       });
       box.innerHTML = html;

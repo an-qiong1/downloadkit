@@ -1395,6 +1395,21 @@ details[open] #dir-advanced-arrow {
   background: color-mix(in srgb, var(--md-on-secondary-container) 12%, transparent);
 }
 
+/* S3 层级：tonal（浅底强调）= 次要可点操作；filled primary 只留给每屏唯一主操作 */
+.btn-tonal {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  padding: 10px 20px;
+  font-weight: 500;
+}
+.btn-tonal::before {
+  background: color-mix(in srgb, var(--md-on-primary-container) 12%, transparent);
+}
+.btn-tonal:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* 危险操作按钮：破坏性动作统一用它，配色走 MD3 错误角色 */
 .btn-danger {
   background: var(--md-error);
