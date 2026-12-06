@@ -111,48 +111,53 @@ function applyServiceGate() {
 // ── 通用平台面板（v0.5.0）────────────────────────────────────────
 const PLATFORM_LABELS = {
   netease: "网易云音乐", kugou: "酷狗音乐", kuwo: "酷我音乐", qqmusic: "QQ音乐",
+  migu: "咪咕音乐", music: "音乐网站",
   bilibili: "哔哩哔哩", youtube: "YouTube", xiaohongshu: "小红书",
-  tiktok: "TikTok", generic: "网页", music: "音乐网站",
+  tiktok: "TikTok", douyin: "抖音", ixigua: "西瓜视频", acfun: "AcFun",
+  youku: "优酷", iqiyi: "爱奇艺", weibo: "微博", generic: "网页",
 };
 let genericItems = []; // 当前 tab 合并后的媒体列表（DOM + 嗅探）
+const GENERIC_PANELS = ["secVideo", "secMusic", "secGeneric"];
 
-async function renderGeneric(state) {
-  const page = state.page || {};
-  const platform = page.platform || "generic";
-  lastState = state;
-
-  // 隐藏抖音四区，显示通用面板
+/** 隐藏抖音专用区。 */
+function hideDouyinPanels() {
   $("secCreators").style.display = "none";
   $("secPreview").style.display = "none";
   $("secQueue").style.display = "none";
   $("secNone").style.display = "none";
-  $("secGeneric").style.display = "";
+}
 
-  $("genPlatform").textContent = PLATFORM_LABELS[platform] || platform;
-  const title = page.title || "未识别到标题";
-  $("genTitle").textContent = title;
-  $("genTitle").title = title;
-  $("genAuthor").textContent = page.author || "";
-
-  const thumb = $("genThumb");
-  if (page.cover && /^https?:/.test(page.cover)) {
-    thumb.hidden = false;
-    thumb.addEventListener("error", () => { thumb.hidden = true; }, { once: true });
-    thumb.src = page.cover;
-  } else {
-    thumb.hidden = true;
+/** 只显示指定的一张通用面板。 */
+function showPanel(keep) {
+  hideDouyinPanels();
+  for (const id of GENERIC_PANELS) {
+    const el = $(id);
+    if (el) el.style.display = (id === keep) ? "" : "none";
   }
+}
 
-  // 音乐页：显示识别到的歌名/歌手
-  const mBox = $("genMusic");
-  if (state.music && (state.music.title || state.music.artist)) {
-    mBox.style.display = "";
-    mBox.textContent = `识别歌曲：${state.music.title || "?"}${state.music.artist ? " — " + state.music.artist : ""}（自动匹配歌词/封面入库）`;
+function fillImg(img, url) {
+  if (url && /^https?:/.test(url)) {
+    img.hidden = false;
+    img.onerror = () => { img.hidden = true; };
+    img.src = url;
   } else {
-    mBox.style.display = "none";
+    img.hidden = true;
   }
+}
 
-  // 合并 DOM 媒体 + webRequest 嗅探流（嗅探按 tab 查）
+function fmtDur(sec) {
+  if (!sec || sec <= 0) return "";
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+function shortUrl(u) {
+  try { const x = new URL(u); return (x.hostname || "") + x.pathname.slice(0, 42); }
+  catch (_) { return String(u).slice(0, 64); }
+}
+
+/** 合并 DOM 媒体 + webRequest 嗅探流（嗅探按 tab 查）。 */
+async function collectItems(state) {
   let items = Array.isArray(state.items) ? state.items.slice() : [];
   try {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -166,15 +171,130 @@ async function renderGeneric(state) {
     }
   } catch (_) { /* 嗅探拿不到不影响 DOM 媒体 */ }
   genericItems = items;
+  return items;
+}
 
-  // 模式提示（复用 background 的判定规则展示给用户）
-  const decision = decideModeLocal(page, items);
+/** 视频面板：封面 + 标题 + 作者 + 时长 + 清晰度选项 + 模式提示。 */
+async function renderVideo(state) {
+  lastState = state;
+  const page = state.page || {};
+  const video = state.video || {};
+  showPanel("secVideo");
+
+  $("videoPlatform").textContent = PLATFORM_LABELS[page.platform] || page.platform || "网页";
+  const title = page.title || video.title || "未识别到标题";
+  $("videoTitle").textContent = title;
+  $("videoTitle").title = title;
+  $("videoAuthor").textContent = page.author || video.author || "";
+  const dur = video.duration || page.duration || 0;
+  $("videoDuration").textContent = dur ? "时长 " + fmtDur(dur) : "";
+  fillImg($("videoCover"), page.cover || video.cover);
+
+  // 清晰度选项（仅 UI 与传参，实际清晰度由后端/直链决定）
+  const row = $("videoQualityRow");
+  row.textContent = "";
+  for (const q of ["最佳", "1080P", "720P", "480P"]) {
+    const b = document.createElement("button");
+    b.className = "opt" + (q === "最佳" ? " on" : "");
+    b.dataset.q = q;
+    b.textContent = q;
+    b.addEventListener("click", () => {
+      for (const x of row.querySelectorAll(".opt")) x.classList.toggle("on", x === b);
+    });
+    row.appendChild(b);
+  }
+
+  const items = await collectItems(state);
+  const d = decideModeLocal(page, items);
+  const hint = $("videoMode");
+  hint.textContent = d.mode === "light"
+    ? "直链视频：浏览器秒下，不启动客户端"
+    : `自动调客户端：${reasonText(d.reason)}`;
+  hint.className = "mode-hint " + d.mode;
+}
+
+/** 音乐面板：专辑封面 + 歌名 + 歌手 + 匹配度 + 歌词预览。 */
+async function renderMusic(state) {
+  lastState = state;
+  const page = state.page || {};
+  const m = state.music || {};
+  showPanel("secMusic");
+
+  $("musicPlatform").textContent = PLATFORM_LABELS[page.platform] || "音乐网站";
+  const title = m.title || page.title || "未识别到歌名";
+  $("musicTitle").textContent = title;
+  $("musicTitle").title = title;
+  const artist = m.artist || page.author || "";
+  $("musicArtist").textContent = artist ? "歌手：" + artist : "歌手：下载时自动匹配";
+  $("musicAlbum").textContent = m.album ? "专辑：" + m.album : "";
+
+  // 匹配度徽标：识别到歌手=较高，只识别到歌名=待匹配
+  const badge = $("musicMatch");
+  if (artist) {
+    badge.textContent = "已识别";
+    badge.className = "music-badge hit";
+  } else {
+    badge.textContent = "将自动匹配";
+    badge.className = "music-badge low";
+  }
+
+  fillImg($("musicCover"), page.cover || m.cover);
+  const lyric = $("musicLyric");
+  if (m.lyrics) { lyric.hidden = false; lyric.textContent = m.lyrics; }
+  else lyric.hidden = true;
+
+  await collectItems(state);
+  const hint = $("musicMode");
+  hint.textContent = "自动调客户端：版本校验 → 匹配歌词/封面 → 写标签入库";
+  hint.className = "mode-hint client";
+}
+
+/** 通用嗅探面板：标题 + 模式提示 + 流列表。 */
+async function renderGeneric(state) {
+  lastState = state;
+  const page = state.page || {};
+  showPanel("secGeneric");
+
+  $("genPlatform").textContent = PLATFORM_LABELS[page.platform] || page.platform || "网页";
+  const title = page.title || "未识别到标题";
+  $("genTitle").textContent = title;
+  $("genTitle").title = title;
+  $("genAuthor").textContent = page.author || "";
+  fillImg($("genThumb"), page.cover);
+
+  const items = await collectItems(state);
+  const d = decideModeLocal(page, items);
   const hint = $("genMode");
-  const modeText = decision.mode === "light"
-    ? "直接下载：检测到完整文件，浏览器秒下，不启动客户端"
-    : `自动调客户端：${reasonText(decision.reason)}（下载完会通知你）`;
-  hint.textContent = modeText;
-  hint.className = "mode-hint " + decision.mode;
+  hint.textContent = d.mode === "light"
+    ? "直链媒体：浏览器秒下，不启动客户端"
+    : `自动调客户端：${reasonText(d.reason)}`;
+  hint.className = "mode-hint " + d.mode;
+
+  const list = $("genStreamList");
+  list.textContent = "";
+  for (const it of items.slice(0, 20)) {
+    const row = document.createElement("div");
+    row.className = "stream-row";
+    const kind = it.mediaKind === "audio" ? "音频" : it.mediaKind === "stream" ? "分片流" : "视频";
+    const kindEl = document.createElement("span");
+    kindEl.className = "stream-kind";
+    kindEl.textContent = kind;
+    const urlEl = document.createElement("span");
+    urlEl.className = "stream-url";
+    urlEl.title = it.url;
+    urlEl.textContent = shortUrl(it.url);
+    row.appendChild(kindEl);
+    row.appendChild(urlEl);
+    list.appendChild(row);
+  }
+}
+
+/** 读视频面板当前选中的清晰度。 */
+function readVideoQuality(siteType) {
+  if (siteType !== "video") return undefined;
+  const row = $("videoQualityRow");
+  const on = row && row.querySelector(".opt.on");
+  return on ? on.dataset.q : undefined;
 }
 
 function reasonText(reason) {
@@ -202,9 +322,12 @@ function decideModeLocal(page, items) {
 function renderState(state) {
   lastState = state || null;
 
-  // ── 通用平台页（v2 契约）：走通用面板，抖音相关区全隐藏 ──
+  // ── 通用平台页（v2 契约）：按 siteType 渲染视频 / 音乐 / 通用三套面板 ──
   if (state && state.version === 2) {
-    renderGeneric(state);
+    const siteType = state.siteType || (state.page && state.page.siteType) || "generic";
+    if (siteType === "video") renderVideo(state);
+    else if (siteType === "music") renderMusic(state);
+    else renderGeneric(state);
     return;
   }
 
@@ -841,17 +964,16 @@ $("btnQueueClear").addEventListener("click", async () => {
 });
 
 // ── 通用面板：智能下载按钮 ────────────────────────────────────────
-$("btnSmartDownload").addEventListener("click", async () => {
-  const btn = $("btnSmartDownload");
+async function handleDownload(btn, resultId, siteType) {
   const st = await getActiveState();
   if (!st || !st.page) {
-    showResult($("genResult"), "读不到当前页面，请刷新扩展后重试", "err");
+    showResult($(resultId), "读不到当前页面，请刷新扩展后重试", "err");
     return;
   }
+  const result = $(resultId);
   btn.disabled = true;
   const wasText = btn.textContent;
   btn.textContent = "提交中…";
-  const result = $("genResult");
   result.textContent = "";
   result.className = "result";
 
@@ -859,9 +981,10 @@ $("btnSmartDownload").addEventListener("click", async () => {
     const sub = await chrome.runtime.sendMessage({
       type: "smartDownload",
       page: st.page,
+      siteType,
       items: genericItems,
       music: st.music || null,
-      hint: { url: st.page.url || "" },
+      hint: { url: st.page.url || "", quality: readVideoQuality(siteType) },
     });
     if (!sub || !sub.ok) throw new Error((sub && sub.error) || "提交失败");
     const t = sub.task || {};
@@ -886,7 +1009,11 @@ $("btnSmartDownload").addEventListener("click", async () => {
     btn.disabled = false;
     btn.textContent = wasText;
   }
-});
+}
+
+$("btnVideoDownload").addEventListener("click", (ev) => handleDownload(ev.currentTarget, "videoResult", "video"));
+$("btnMusicDownload").addEventListener("click", (ev) => handleDownload(ev.currentTarget, "musicResult", "music"));
+$("btnGenDownload").addEventListener("click", (ev) => handleDownload(ev.currentTarget, "genResult", "generic"));
 
 init();
 

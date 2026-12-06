@@ -186,8 +186,15 @@ async function getStateForTab(senderTabId) {
       const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
       const active = tabs[0];
       if (active && active.id === tabId) {
-        const resp = await chrome.tabs.sendMessage(tabId, { type: "getState" });
-        if (resp) fresh = resp;
+        fresh = await requestTabState(tabId);
+        if (!fresh) {
+          // content script 可能没注入（扩展重载前就开着的旧标签页 / 动态站点）
+          // → 动态注入一次再问，避免「完全检测不到」。
+          if (await injectContentScripts(tabId)) {
+            await new Promise((r) => setTimeout(r, 400));
+            fresh = await requestTabState(tabId);
+          }
+        }
       }
     } catch (_) { /* content 脚本未注入/页面未加载，用缓存 */ }
   }
@@ -196,6 +203,25 @@ async function getStateForTab(senderTabId) {
   if (fresh && cache) return { ...cache, ...fresh };
   if (fresh) return fresh;
   return cache || { page: null, creator: null, preview: null };
+}
+
+/** 向标签页要当前状态；没注入 content script 时返回 null（不抛）。 */
+async function requestTabState(tabId) {
+  try {
+    const resp = await chrome.tabs.sendMessage(tabId, { type: "getState" });
+    return resp || null;
+  } catch (_) { return null; }
+}
+
+/** 动态注入三个脚本（仅当标签页里还没有时）。返回是否注入成功。 */
+async function injectContentScripts(tabId) {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["platform-detect.js", "generic-adapter.js", "content.js"],
+    });
+    return true;
+  } catch (_) { return false; }
 }
 
 // ── 任务编排 ──────────────────────────────────────────────────────
@@ -339,11 +365,14 @@ async function clientDownload(page, item, hint) {
   // 视频/分片/兜底：走 /api/video/download（url + platform + 命名提示 + referer）
   const mediaUrl = (item && item.url) || (page && page.url) || "";
   if (!mediaUrl) throw new Error("没有可下载的媒体地址");
+  const QUALITY_MAP = { "1080P": "1080", "720P": "720", "480P": "480", "最佳": "best" };
+  const quality = QUALITY_MAP[hint && hint.quality] || "best";
   const d = await fetchServiceApi("/api/video/download", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       url: mediaUrl,
       platform: platform === "generic" ? "generic" : platform,
+      quality,
       filename_hint: safeName(title || hint, "video"),
       referer: (page && page.url) || "",
     }),

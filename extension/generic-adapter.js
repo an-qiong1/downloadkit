@@ -1,5 +1,7 @@
 // DownloadKit 下载助手 — 通用页面适配器（非抖音平台）
-// 职责：从任意网页提取媒体语义（标题/作者/封面/媒体地址），按统一 MediaInfo 契约上报。
+// 职责：从任意网页提取媒体语义（标题/作者/封面/时长/媒体地址），
+//       按 siteType 分流：视频页面走 video 语义，音乐页面走 music 语义，
+//       其余走通用嗅探。按统一 MediaInfo 契约上报（content ↔ background ↔ popup）。
 // 只做页面内可读信息；流地址嗅探由 background 的 webRequest 负责。
 "use strict";
 
@@ -11,13 +13,9 @@
 
   const MAX_ITEMS = 30;
 
-  function text(sel) {
-    const el = document.querySelector(sel);
-    return el && el.textContent ? el.textContent.trim() : "";
-  }
   function meta(prop) {
     const el = document.querySelector(`meta[property="${prop}"], meta[name="${prop}"]`);
-    return el ? (el.getAttribute("content") || "") : "";
+    return el ? (el.getAttribute("content") || "").trim() : "";
   }
   function jsonLd() {
     const nodes = document.querySelectorAll('script[type="application/ld+json"]');
@@ -25,21 +23,28 @@
       try {
         const d = JSON.parse(n.textContent || "{}");
         const arr = Array.isArray(d) ? d : [d];
-        for (const o of arr) if (o && o.name) return o;
+        for (const o of arr) if (o && (o.name || o.headline)) return o;
       } catch (_) { /* ignore */ }
     }
     return {};
   }
 
-  /** 页面标题：og:title > JSON-LD name > document.title */
+  /** 页面标题：og:title > JSON-LD > document.title（去站点后缀） */
   function pageTitle() {
-    return meta("og:title") || jsonLd().name || (document.title || "").replace(/\s*[-|—]\s*(抖音|B站|哔哩哔哩|YouTube|网易云音乐|酷狗音乐|小红书).*$/, "").trim();
+    const t = meta("og:title") || meta("twitter:title") || jsonLd().name || jsonLd().headline ||
+      (document.title || "");
+    return t.replace(/\s*[-|—]\s*(抖音|B站|哔哩哔哩|YouTube|小红书|网易云音乐|酷狗音乐|QQ音乐|酷狗|网易).*$/i, "").trim();
   }
   function pageAuthor() {
-    return meta("og:article:author") || meta("author") || jsonLd().author?.name || "";
+    return meta("og:article:author") || meta("author") || meta("og:site_name") ||
+      (jsonLd().author && (jsonLd().author.name || jsonLd().author)) || "";
   }
   function pageCover() {
     return meta("og:image") || meta("twitter:image") || "";
+  }
+  function pageDuration() {
+    const d = meta("og:video:duration") || meta("video:duration");
+    return d ? parseInt(d, 10) : 0;
   }
 
   /** 从媒体元素收集当前页面可见的媒体地址（页面内可读部分）。
@@ -49,61 +54,82 @@
     const items = [];
     const push = (url, mediaKind) => {
       if (!url || typeof url !== "string") return;
-      // 只收 http(s)，排除 blob:/data:
-      if (!/^https?:/.test(url)) return;
+      if (!/^https?:/.test(url)) return; // 只收 http(s)，排除 blob:/data:
       if (seen.has(url)) return;
       seen.add(url);
       items.push({ url, mediaKind, from: "dom" });
     };
     document.querySelectorAll("video").forEach((v) => {
       push(v.currentSrc || v.src || "", "video");
-      const poster = v.getAttribute("poster");
-      if (poster && /^https?:/.test(poster)) {
-        // 封面不作为媒体项，塞进 item 的 cover 字段由上层处理
-      }
-      v.querySelectorAll && v.querySelectorAll("source").forEach((s) => push(s.src || "", "video"));
+      v.querySelectorAll("source").forEach((s) => push(s.src || "", "video"));
     });
     document.querySelectorAll("audio").forEach((a) => {
       push(a.currentSrc || a.src || "", "audio");
-      a.querySelectorAll && a.querySelectorAll("source").forEach((s) => push(s.src || "", "audio"));
+      a.querySelectorAll("source").forEach((s) => push(s.src || "", "audio"));
     });
     return items.slice(0, MAX_ITEMS);
   }
 
-  /** 音乐页：从标题/JSON-LD 猜歌名歌手（"歌名 - 歌手 - 平台"）。 */
-  function musicInfo() {
-    if (info.kind !== "music") return null;
-    const t = pageTitle();
-    const parts = t.split(/\s*[-–—]\s*/).filter(Boolean);
-    let title = t, artist = "";
-    if (parts.length >= 2) {
-      title = parts[0].trim();
-      artist = parts[1].trim();
+  /** 音乐页语义：从标题 / JSON-LD 猜歌名歌手（"歌名 - 歌手 - 平台"）。 */
+  function extractMusic() {
+    const t = meta("og:title") || meta("twitter:title") || jsonLd().name || pageTitle();
+    const artists = [];
+    const ld = jsonLd();
+    if (ld.byArtist) {
+      const a = Array.isArray(ld.byArtist) ? ld.byArtist : [ld.byArtist];
+      for (const x of a) if (x && x.name) artists.push(x.name);
     }
-    return { title, artist, album: "", cover: pageCover() };
+    let title = t, artist = artists.join(" / ");
+    if (!artist) {
+      const parts = t.split(/\s*[-–—]\s*/).filter(Boolean);
+      if (parts.length >= 2) { title = parts[0].trim(); artist = parts[1].trim(); }
+    }
+    const ldAlbum = ld.inAlbum && (ld.inAlbum.name || ld.inAlbum);
+    let lyrics = "";
+    const lyr = document.querySelector('[class*="lrc"], [id*="lrc"], [class*="lyric"]');
+    if (lyr && lyr.textContent) lyrics = lyr.textContent.trim().slice(0, 500);
+    return {
+      title: title || pageTitle(),
+      artist: artist || "",
+      album: (typeof ldAlbum === "string" ? ldAlbum : "") || meta("og:music:album") || "",
+      cover: pageCover(),
+      lyrics,
+      url: location.href,
+    };
   }
 
-  /**
-   * 统一 MediaInfo 契约（content ↔ background ↔ popup）。
-   */
+  /** 视频页语义。 */
+  function extractVideo() {
+    return {
+      title: pageTitle(),
+      author: pageAuthor(),
+      cover: pageCover(),
+      duration: pageDuration(),
+      url: location.href,
+    };
+  }
+
+  /** 统一 MediaInfo 契约（content ↔ background ↔ popup）。 */
   function buildMediaInfo(reason) {
     const page = {
       platform: info.platform,
-      kind: info.kind,
+      siteType: info.siteType,
       url: location.href,
       title: pageTitle(),
       author: pageAuthor(),
       cover: pageCover(),
+      duration: pageDuration(),
     };
-    const items = collectMedia();
     return {
       type: "pageState",
       version: 2,
       platform: info.platform,
+      siteType: info.siteType,
       reason: reason || "tick",
       page,
-      music: info.kind === "music" ? musicInfo() : null,
-      items,
+      video: info.siteType === "video" ? extractVideo() : null,
+      music: info.siteType === "music" ? extractMusic() : null,
+      items: collectMedia(),
       // 兼容 background 现有字段（抖音专用字段留空）
       creator: null,
       preview: null,
@@ -113,14 +139,16 @@
   }
 
   function broadcast(reason) {
-    chrome.runtime.sendMessage(buildMediaInfo(reason), () => { void chrome.runtime.lastError; });
+    try {
+      chrome.runtime.sendMessage(buildMediaInfo(reason), () => { void chrome.runtime.lastError; });
+    } catch (_) { /* 扩展上下文失效时忽略 */ }
   }
 
   // 定时 + 首报 + 查询
   let lastSig = "";
   setInterval(() => {
     const cur = buildMediaInfo("tick");
-    const sig = JSON.stringify([cur.page.title, cur.page.author, cur.items.map((i) => i.url)]);
+    const sig = JSON.stringify([cur.page.title, cur.page.author, cur.page.duration, cur.items.map((i) => i.url)]);
     if (sig !== lastSig) { lastSig = sig; broadcast("tick"); }
   }, 2000);
   broadcast("init");
