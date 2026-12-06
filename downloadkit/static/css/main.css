@@ -2723,6 +2723,48 @@ details[open] #dir-advanced-arrow {
 .toast.error { background: var(--error); }
 .toast.info { background: var(--primary); }
 
+/* ========== 无障碍：跟随系统「减弱动效」 ==========
+   原则一：只关装饰性位移/缩放（列表入场、浮层滑入、弹层弹出）。
+   原则二：保留功能性指示动画 —— spinner / .spin / .dl-spin / pulseBar
+     都表示「任务还在跑」，关掉会让人误判界面卡死。
+   原则三：JS 依赖 animationend 的动画不能写 animation:none，
+     否则事件永不触发（app.js 靠它摘掉 .panel-enter 一次性 class
+     并清理监听器）。这里用近零时长：视觉不可见，事件照旧派发。 */
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel.panel-enter {
+    animation-duration: 0.01ms;
+  }
+
+  .results-grid > *,
+  .queue-list > *,
+  .files-list > *,
+  #sub-list > .sub-card,
+  .song-card,
+  .adv-block,
+  .adv-sub-panel,
+  .status-msg,
+  .bulk-bar.show,
+  .playlist-preview.show,
+  .resource-preview-container,
+  .preview-lightbox,
+  .ui-modal-mask,
+  .ui-modal,
+  .toast {
+    animation: none;
+  }
+
+  /* toast 退场由 JS 计时加 .leaving 驱动；动画关掉时直接透明化，
+     节点移除走 utils.js 的定时器兜底，不依赖 animationend。 */
+  .toast.leaving { animation: none; opacity: 0; }
+
+  /* 过渡统一压到近零：保留 transition 语义，视觉上不滑。 */
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 /* ========== 响应式 ========== */
 @media (max-width: 768px) {
   :root {
