@@ -9,7 +9,7 @@
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。**2026-12-06 解冻，进入优化阶段** → 见 [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) |
 | 软件 | v0.8.0（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例） |
-| 浏览器插件 | v0.4.4（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量，native host 在 `native-host/` |
+| 浏览器插件 | v0.4.4（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量保留；2026-12-06 新增全平台通用识别/媒体嗅探/自动双模式下载（v0.5.0 功能，manifest 版本号未升）；native host 在 `native-host/` |
 | 测试基线 | 全量 pytest 约 **1785 passed / 6 skipped**（跑前先退出 exe）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
 | 下载引擎 | 沿用 yt-dlp，不自研；音乐走八级源链（平台直链→itzo→gequbao→migu→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
 | NAS / Docker 多容器版 | `backend/` `frontend/` `docs/nas/` —— 已决策「冻结、择机删除」，不再投入功能 |
@@ -69,6 +69,7 @@
 12. native host manifest 由 `make_manifest.py` 生成别手写；host 必须是 PyInstaller 真 exe（bat 在 CREATE_NO_WINDOW 下起不来）；冻结后 `__file__` 在 `_MEIPASS`，找项目根用 `sys.executable`；拉起命令绝不漏 `run.py`。
 13. 服务不可用且带 `imageUrls` 时图文走 `chrome.downloads` 直下兜底，视频无直链必须靠服务。
 14. 抖音签名体系已换代，不能主动驱动分页：走 route 拦截页面自身请求，`has_more=0` 判完整性；登录过期返回 `incomplete/blocked_403`，不谎报成功。
+15. **全平台双模式（2026-12-06，v0.5.0 功能）**：插件注入 `<all_urls>`，`platform-detect.js` 分流抖音/通用；`generic-adapter.js` 提 og/JSON-LD/DOM 语义；`background.js` 用 webRequest 嗅探媒体并按 tab 归集。自动路由：音乐平台(163/kugou/kuwo/qq)→`/api/song-info`+`/api/download`；m3u8/mpd 或拿不准→`/api/video/download`；完整文件直链→`chrome.downloads` 直下，失败/异常小(视频<100KB、音频<50KB)自动转客户端。任务轮询按登记时 `options.pollPath` 选 `/api/download/`、`/api/video/`、`/api/agent/tasks/` 三端点之一；**不要**统一用 agent 端点（只实现抖音，music/generic 返回未实现）。前端工具端直角 MD3。
 
 ### 音乐/下载口径
 

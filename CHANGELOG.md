@@ -7,6 +7,19 @@
 
 ## [Unreleased]
 
+### 插件全平台识别 + 自动双模式下载（2026-12-06）
+
+- 浏览器插件从「只认抖音」扩为猫爪式全平台：注入 `<all_urls>`，`platform-detect.js` 按域名分流，
+  `generic-adapter.js` 从 og/JSON-LD/DOM 提取标题/作者/封面/媒体地址，抖音专用逻辑原样保留。
+- `background.js` 新增 webRequest 媒体嗅探（按 tab 归集、5 分钟时效）与全自动路由：
+  音乐平台（网易云/酷狗/酷我/QQ音乐）与分片流（m3u8/mpd）或拿不准的 → 自动拉起 DownloadKit；
+  完整文件直链 → 浏览器直下；直下失败或文件异常小（视频<100KB、音频<50KB）自动转客户端重下。无开关。
+- 任务轮询按登记时 `pollPath` 选 `/api/download/`、`/api/video/`、`/api/agent/tasks/` 三端点，
+  不再统一走只支持抖音的 agent 端点。
+- popup 新增通用媒体面板：平台标识/封面/标题/识别歌曲信息/模式提示/智能下载按钮。
+- 音乐走 `/api/song-info` 解析 + `/api/download` 入库，复用现有匹配（版本一致性校验）与
+  歌词/封面/标签补全链路；不突破 VIP/版权。桌面客户端 SMTC 识别明确不做。
+
 ### 文档整理（2026-12-06）
 
 - 软件主界面（`downloadkit/static/`）**解冻**，进入优化阶段，计划见 `PLAN-软件主界面优化-2026-12-06.md`。
