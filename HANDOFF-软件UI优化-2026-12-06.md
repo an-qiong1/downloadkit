@@ -1,7 +1,8 @@
 # HANDOFF：软件主界面优化（2026-12-06 收工）
 
 > 给下一个窗口/接手人：本文 + [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) + [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) 三份看完即可开工。
-> 当前 HEAD：`ad72ce66`，工作树干净。今天（2026-12-06）共 33 笔提交（`feat/fix(ui)` 23 + `perf(ui)` 4 + `docs` 5 + `chore(build)` 1）。
+> 当前 HEAD：`abe05ac3`（校验脚本扩展），工作树干净。今天（2026-12-06）共 34 笔提交
+> （`feat/fix(ui)` 23 + `perf(ui)` 4 + `docs` 5 + `chore(build)` 2；本文档自身的后续提交不计入）。
 
 ## 一、背景与决策链（按时间）
 
@@ -96,7 +97,7 @@
 
 1. **用户验收**：刷新 `http://127.0.0.1:8800` 整体过一遍；有不满意继续逐项改（模式同前：改→刷新→确认→提交）。
 2. **阶段 4（进行中）**：
-   - ✅ 已重新打包 exe（2026-12-06 13:34，`build/build-release.ps1` → `dist/downloadkit.exe` 114.79MB / `dist/DownloadKit-portable.zip` 188MB）。用 `scripts/verify_exe_static.py` 抽出内嵌 static 与磁盘逐字节比对，index.html / main.css / utils.js / files.js 四个改动文件全部一致，确认本轮 6 笔 UI 已进 exe；启动新 exe 实测 8765 返回含 `adv-sub-panel`/`prefers-reduced-motion` 的新版界面。
+   - ✅ 已重新打包 exe 两次：13:34（含 UI 6 笔）、**14:20（含 UI + 性能共 10 笔，当前产物）**。`build/build-release.ps1` → `dist/downloadkit.exe` 114.79MB / `dist/DownloadKit-portable.zip` 188MB。校验方式：`scripts/verify_exe_static.py` 用 PyInstaller CArchiveReader 抽出内嵌 static，与磁盘逐字节比对（index.html / main.css / utils.js / files.js / music.js / collections.js / queue.js 共 7 个文件全一致），另加 15 个特征串断言（content-visibility / TOAST_MS / findDlBtn / createIcons({root:…}) 等）全命中。启动新 exe 实测 8765 后端正常（`/api/queue/status` 返回真数据，区别于 8800 的 404），并在打包版上复测千行：renderResults 1000 首 ≈57ms、`content-visibility:auto` 生效、卡片图标 2000 个全渲染为 svg 无空心圆、`updateFilesToolbar` 0.38ms、`findDlBtn` 千次 1.7ms。测试用的假数据已随页面刷新清空，未调用任何下载函数，真实队列保持 0 任务。
    - ⏳ 待做：更新 `docs/使用说明.md` 截图（与 UI 已不符）、README 功能描述——**建议随性能优化一并收尾**，避免中间态反复重截。打包前记得退出运行中的 exe。
 3. **UI 之外的适配**（满意后另开计划）：服务端/插件均未被本阶段触碰，无需回归；但若用户后续要求「真实数据预览」，可把 8800 换成源码全量服务（改 `server.py` 端口需先获用户同意，因超出只改 UI 红线）。
 4. 插件侧遗留（与本阶段无关，记录在案）：插件真机手动验收（见 DEVELOPMENT-INDEX.md）。
