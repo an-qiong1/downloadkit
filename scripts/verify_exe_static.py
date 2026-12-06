@@ -14,6 +14,7 @@ TARGETS = [
     "downloadkit/static/js/music.js",
     "downloadkit/static/js/collections.js",
     "downloadkit/static/js/queue.js",
+    "downloadkit/static/js/resource.js",
 ]
 
 arc = CArchiveReader(EXE)
@@ -65,6 +66,7 @@ MARKERS = {
     "downloadkit/static/js/files.js": [b"_filesRenderKey", b"createIcons({ root: listEl })"],
     "downloadkit/static/js/collections.js": [b"createIcons({ root: container })", b"findDlBtn"],
     "downloadkit/static/js/queue.js": [b"createIcons({ root: row.actions })"],
+    "downloadkit/static/js/resource.js": [b"createIcons({ root: box })", b"_probeResults", b"url === results[i].url"],
     "downloadkit/static/index.html": [b'aria-live="polite"'],
 }
 print("\n=== 特征串断言（exe 内嵌字节里是否含本轮改动标记）===")
