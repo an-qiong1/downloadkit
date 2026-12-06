@@ -15,8 +15,25 @@
     });
     
     $$('.tab-panel').forEach(function(panel) {
-      panel.classList.toggle('active', panel.id === 'panel-' + tab);
+      var on = panel.id === 'panel-' + tab;
+      panel.classList.toggle('active', on);
+      panel.classList.remove('panel-enter');
+      if (on) {
+        // 强制 reflow 后再加，确保 animation 每次切换都重新触发
+        void panel.offsetWidth;
+        panel.classList.add('panel-enter');
+      }
     });
+    // 动画结束清理一次性 class
+    var activePanel = $('#panel-' + tab);
+    if (activePanel) {
+      activePanel.addEventListener('animationend', function handler(e) {
+        if (e.target === activePanel) {
+          activePanel.classList.remove('panel-enter');
+          activePanel.removeEventListener('animationend', handler);
+        }
+      });
+    }
     
     $('#page-title').textContent = tabTitles[tab] || tab;
     

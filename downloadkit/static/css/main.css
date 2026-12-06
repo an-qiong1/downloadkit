@@ -568,16 +568,41 @@ body {
   padding: var(--md-space-5) var(--md-space-6);
 }
 
-/* ========== Tab面板 ========== */
+/* ========== Tab面板 S4：切换用 token 动效 ==========
+   display 切换不重触发 animation，改由 JS 切换时加 .panel-enter 一次性触发 */
 .tab-panel {
   display: none;
-  animation: fadeIn 0.2s ease;
 }
 
 .tab-panel.active {
   display: block;
-  animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+.tab-panel.panel-enter {
+  animation: panel-in var(--md-motion-standard) var(--md-ease-emphasized) both;
+}
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* 动态列表项交错入场：音乐结果卡 / 队列行 / 订阅卡 / 文件行 */
+@keyframes list-item-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.results-grid > *,
+.queue-list > *,
+.files-list > *,
+#sub-list > .sub-card {
+  animation: list-item-in var(--md-motion-short) var(--md-ease-standard) both;
+}
+/* 前 8 项做轻微错峰，列表长了也不至于整体拖沓 */
+.results-grid > :nth-child(1), .queue-list > :nth-child(1), .files-list > :nth-child(1) { animation-delay: 0ms; }
+.results-grid > :nth-child(2), .queue-list > :nth-child(2), .files-list > :nth-child(2) { animation-delay: 30ms; }
+.results-grid > :nth-child(3), .queue-list > :nth-child(3), .files-list > :nth-child(3) { animation-delay: 60ms; }
+.results-grid > :nth-child(4), .queue-list > :nth-child(4), .files-list > :nth-child(4) { animation-delay: 90ms; }
+.results-grid > :nth-child(n+5), .queue-list > :nth-child(n+5), .files-list > :nth-child(n+5) { animation-delay: 120ms; }
 
 /* ========== 「下载」页子视图切换（进行中 / 已完成）========== */
 .dl-subtabs {
@@ -1944,7 +1969,7 @@ details[open] #dir-advanced-arrow {
   height: 100%;
   background: var(--md-primary);
   border-radius: 3px;
-  transition: width 0.3s var(--md-ease-standard);
+  transition: width var(--md-motion-standard) var(--md-ease-standard);
 }
 .pl-batch-label {
   font-size: 12px;
@@ -2240,7 +2265,7 @@ details[open] #dir-advanced-arrow {
   height: 100%;
   background: var(--md-primary);
   border-radius: 2px;
-  transition: width 0.5s var(--md-ease-standard);
+  transition: width var(--md-motion-long) var(--md-ease-standard);
 }
 
 .queue-item-progress-bar.completed {
@@ -3609,7 +3634,7 @@ details[open] #dir-advanced-arrow {
   width: 0;
   background: linear-gradient(90deg, var(--probe-blue), var(--probe-purple));
   border-radius: 3px;
-  transition: width 0.4s ease;
+  transition: width var(--md-motion-long) var(--md-ease-standard);
 }
 
 .probe-list {
