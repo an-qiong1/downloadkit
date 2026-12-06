@@ -2218,15 +2218,57 @@ details[open] #dir-advanced-arrow {
   margin-bottom: 16px;
 }
 
+/* N3 队列统计：带色点数据块 */
 .queue-stats {
-  font-size: 13px;
-  color: var(--text-secondary);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
 }
+.queue-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container);
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+  white-space: nowrap;
+}
+.queue-stat > span { font-weight: 600; color: var(--md-on-surface); }
+.stat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.queue-stat-dl .stat-dot { background: var(--md-primary); }
+.queue-stat-wait .stat-dot { background: var(--md-warning); }
+.queue-stat-done .stat-dot { background: var(--md-success); }
+.queue-stat-fail .stat-dot { background: var(--md-error); }
 
-.queue-stats span {
-  font-weight: 600;
-  color: var(--primary);
+/* 进行中总进度条 */
+.queue-overall {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  margin: -8px 0 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
+.queue-overall-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container-highest);
+  overflow: hidden;
+}
+.queue-overall-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--md-primary);
+  transition: width var(--md-motion-standard) var(--md-ease-standard);
+}
+.queue-overall-text { font-size: 12px; color: var(--md-on-surface-variant); white-space: nowrap; }
 
 .queue-list {
   display: flex;

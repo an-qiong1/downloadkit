@@ -300,10 +300,10 @@
         <div class="dl-view" id="dl-view-queue">
         <div class="queue-header">
           <div class="queue-stats">
-            <span id="queue-downloading">0</span> 下载中 · 
-            <span id="queue-pending">0</span> 等待中 · 
-            <span id="queue-completed">0</span> 已完成
-            <span id="queue-failed-stat" style="display:none"> · <span id="queue-failed">0</span> 失败</span>
+            <span class="queue-stat queue-stat-dl"><i class="stat-dot"></i><span id="queue-downloading">0</span> 下载中</span>
+            <span class="queue-stat queue-stat-wait"><i class="stat-dot"></i><span id="queue-pending">0</span> 等待中</span>
+            <span class="queue-stat queue-stat-done"><i class="stat-dot"></i><span id="queue-completed">0</span> 已完成</span>
+            <span class="queue-stat queue-stat-fail" id="queue-failed-stat" style="display:none"><i class="stat-dot"></i><span id="queue-failed">0</span> 失败</span>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
             <button class="btn btn-secondary" id="queue-cancel-active" style="display:none" title="取消所有下载中/等待中的任务">
@@ -316,6 +316,11 @@
               <i data-lucide="refresh-cw"></i>刷新
             </button>
           </div>
+        </div>
+
+        <div class="queue-overall" id="queue-overall" style="display:none">
+          <div class="queue-overall-bar"><div class="queue-overall-fill" id="queue-overall-fill"></div></div>
+          <span class="queue-overall-text" id="queue-overall-text"></span>
         </div>
 
         <div id="queue-status" class="status-msg" style="display:none"></div>

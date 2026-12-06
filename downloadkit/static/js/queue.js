@@ -265,6 +265,22 @@
       $('#queue-failed-stat').style.display = failedCount > 0 ? '' : 'none';
       $('#queue-retry-failed').style.display = failedCount > 0 ? '' : 'none';
 
+      // N3 总进度条：有任务时常驻显示，按完成占比推进
+      (function updateOverall() {
+        var bar = $('#queue-overall');
+        if (!bar) return;
+        var dl = data.downloading || 0, pend = data.pending || 0;
+        var done = data.completed || 0, fail = failedCount;
+        var total = dl + pend + done + fail;
+        if (!total) { bar.style.display = 'none'; return; }
+        bar.style.display = 'flex';
+        var pct = Math.round(done / total * 100);
+        var fill = $('#queue-overall-fill');
+        if (fill) fill.style.width = pct + '%';
+        var txt = $('#queue-overall-text');
+        if (txt) txt.textContent = '总进度 ' + pct + '%（' + done + '/' + total + '）';
+      })();
+
       var activeCount = (data.downloading || 0) + (data.pending || 0) + (data.paused || 0);
       $('#queue-cancel-active').style.display = activeCount > 0 ? '' : 'none';
 
