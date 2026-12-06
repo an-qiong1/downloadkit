@@ -404,7 +404,10 @@ async function clientDownload(page, item, hint) {
         (music && music.artist) || "",
       ].map((x) => String(x || "").trim()).filter(Boolean).join(" ").trim();
       if (!kw) kw = title;
-      kw = String(kw).replace(/\s*[-–—|]\s*(网易云音乐|酷狗音乐|酷我音乐|QQ音乐|咪咕音乐).*$/i, "").trim();
+      kw = String(kw)
+        .replace(/[\s_|]+(网易云音乐|酷狗音乐|酷我音乐|QQ音乐|咪咕音乐|酷狗|网易云|QQ)\s*$/i, "")
+        .replace(/[\s_|]+(歌词|歌曲下载|高音质在线试听|在线试听|歌词下载|试听|下载)\s*[|\-_]?\s*.*$/i, "")
+        .trim();
       if (!kw) throw new Error("没能识别到歌名，无法搜索匹配");
       const srch = await fetchServiceApi("/api/search?keyword=" + encodeURIComponent(kw) + "&count=8");
       if (!srch) throw new Error("DownloadKit 服务未启动");

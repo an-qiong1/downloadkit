@@ -29,11 +29,22 @@
     return {};
   }
 
-  /** 页面标题：og:title > JSON-LD > document.title（去站点后缀） */
-  function pageTitle() {
+  /** 去掉标题里的站点后缀与噪音（适配 _ 与 - 两种分隔）。
+   *  酷狗标题形如「歌名_歌手_高音质在线试听_..._歌词|歌曲下载_酷狗音乐」，
+   *  网易云形如「歌名 - 歌手 - 网易云音乐」，统一清洗后再用。 */
+function cleanTitle(t) {
+  return String(t || "").trim()
+    .replace(/[\s_|]+(网易云音乐|酷狗音乐|酷我音乐|QQ音乐|咪咕音乐|酷狗|网易云|QQ)\s*$/i, "")
+    .replace(/[\s_|]+(歌词|歌曲下载|高音质在线试听|在线试听|歌词下载|试听|下载)\s*[|\-_]?\s*.*$/i, "")
+    .replace(/^[|\-_]+|[|\-_]+$/g, "")
+    .trim();
+}
+
+/** 页面标题：og:title > JSON-LD name > document.title（清洗站点后缀与噪音） */
+function pageTitle() {
     const t = meta("og:title") || meta("twitter:title") || jsonLd().name || jsonLd().headline ||
       (document.title || "");
-    return t.replace(/\s*[-|—]\s*(抖音|B站|哔哩哔哩|YouTube|小红书|网易云音乐|酷狗音乐|QQ音乐|酷狗|网易).*$/i, "").trim();
+    return cleanTitle(t);
   }
   function pageAuthor() {
     return meta("og:article:author") || meta("author") || meta("og:site_name") ||
@@ -72,7 +83,7 @@
 
   /** 音乐页语义：从标题 / JSON-LD 猜歌名歌手（"歌名 - 歌手 - 平台"）。 */
   function extractMusic() {
-    const t = meta("og:title") || meta("twitter:title") || jsonLd().name || pageTitle();
+    const t = cleanTitle(meta("og:title") || meta("twitter:title") || jsonLd().name || (document.title || ""));
     const artists = [];
     const ld = jsonLd();
     if (ld.byArtist) {
@@ -81,7 +92,7 @@
     }
     let title = t, artist = artists.join(" / ");
     if (!artist) {
-      const parts = t.split(/\s*[-–—]\s*/).filter(Boolean);
+      const parts = t.split(/[\-_|]/).map((p) => p.trim()).filter(Boolean);
       if (parts.length >= 2) { title = parts[0].trim(); artist = parts[1].trim(); }
     }
     const ldAlbum = ld.inAlbum && (ld.inAlbum.name || ld.inAlbum);
