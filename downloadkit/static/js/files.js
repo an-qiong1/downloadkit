@@ -11,6 +11,24 @@
   // 选中的文件
   var selectedFiles = {};
   
+  // 上一次渲染的文件集合指纹。
+  // refreshFiles 的调用点里有「每首歌下载完成」这条（music.js 轮询回调），
+  // 原先每次都整段 innerHTML 重写：.files-list > * 的行入场动画会对全部行
+  // 重放一遍，文件多时整页闪一下，勾选态也要重新恢复一遍。
+  // 集合本身没变就直接返回，只有增删/改名才重画。
+  var _filesRenderKey = null;
+
+  function filesRenderKey(files) {
+    // 只比「画出来的东西会不会变」：路径决定分组/图标/行内容，
+    // size 与 time 出现在 meta 里。name 和 category 由 path 推出，不比，省开销。
+    var parts = new Array(files.length);
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      parts[i] = f.path + '|' + f.size + '|' + f.time;
+    }
+    return parts.join(';');
+  }
+
   function refreshFiles() {
     var st = $('#files-status');
     var listEl = $('#files-list');
@@ -28,6 +46,7 @@
       selectedFiles = pruned;
       
       if (state.files.length === 0) {
+        _filesRenderKey = null;
         listEl.innerHTML = '';
         emptyEl.style.display = 'block';
         st.style.display = 'none';
@@ -38,6 +57,15 @@
         return;
       }
       
+      // 内容没变就不重画：行入场动画只对真正变化的列表重放。
+      var key = filesRenderKey(state.files);
+      if (key === _filesRenderKey && listEl.childElementCount > 0) {
+        emptyEl.style.display = 'none';
+        st.style.display = 'none';
+        return;
+      }
+      _filesRenderKey = key;
+
       emptyEl.style.display = 'none';
       st.style.display = 'none';
       
