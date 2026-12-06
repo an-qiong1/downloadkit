@@ -568,6 +568,9 @@ body {
   padding: var(--md-space-5) var(--md-space-6);
 }
 
+/* 订阅/设置页内容容器：与其他页一致顶满内容区，不居中收窄 */
+.panel-fill { width: 100%; }
+
 /* ========== Tab面板 S4：切换用 token 动效 ==========
    display 切换不重触发 animation，改由 JS 切换时加 .panel-enter 一次性触发 */
 .tab-panel {
@@ -1038,7 +1041,8 @@ input[type="checkbox"].switch:focus-visible {
   color: var(--text-secondary);
 }
 
-.f-row > select {
+.f-row > select,
+.f-row > .search-input {
   flex: none;
   width: 160px;
 }
@@ -1538,7 +1542,6 @@ details[open] #dir-advanced-arrow {
   border-radius: var(--md-shape-md);
   padding: var(--md-space-4);
   margin-bottom: var(--md-space-4);
-  box-shadow: var(--md-elevation-1);
 }
 
 .card-title {
