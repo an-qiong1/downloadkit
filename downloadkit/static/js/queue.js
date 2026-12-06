@@ -107,7 +107,8 @@
               '<i data-lucide="' + m[0] + '"></i></button>';
     });
     row.actions.innerHTML = html;
-    lucide.createIcons();
+    // 收窄到本行按钮容器（有 row.sig 守卫，只在组合变化时进这里）
+    lucide.createIcons({ root: row.actions });
 
     if (row.actionHandler) row.actions.removeEventListener('click', row.actionHandler);
     if (!want.length) return;
@@ -167,7 +168,7 @@
       // createIcons 会把 <i> 替换成 <svg>，旧引用会脱离 DOM，
       // 所以每次换图标都重建 innerHTML 再重新渲染，别改旧节点属性。
       row.icon.innerHTML = '<i data-lucide="' + iconName + '"></i>';
-      lucide.createIcons();
+      lucide.createIcons({ root: row.icon });
     }
 
     // 标题：视频任务 title 常是「douyin - https://...」占位，真实文件名
@@ -367,8 +368,8 @@
         listEl.appendChild(frag);
         // 关键：createIcons 只扫 document 里已挂载的节点。行是在 frag
         // （未挂载）里创建的，之前的调用扫不到 → 按钮只剩空心圆。
-        // 挂载后再统一渲染一次，所有 <i data-lucide> 才变成 svg。
-        lucide.createIcons();
+        // 挂载后再统一渲染一次（收窄到队列容器，覆盖 frag 里未逐行渲染的行）。
+        lucide.createIcons({ root: listEl });
       }
       return data;  // 供自适应轮询判断是否有活跃任务
     }).catch(function(err) {

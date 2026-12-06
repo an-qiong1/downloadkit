@@ -47,7 +47,7 @@
         '</div>' +
       '</div>';
 
-    lucide.createIcons();
+    lucide.createIcons({ root: container });
     bindEvents();
     loadList();
   }
@@ -131,7 +131,7 @@
       '</div>';
     }).join('');
 
-    lucide.createIcons();
+    lucide.createIcons({ root: list });
 
     // 点击卡片 → 查看详情
     list.querySelectorAll('.song-card').forEach(function(card, idx) {

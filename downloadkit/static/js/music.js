@@ -244,8 +244,8 @@
       '</div>';
     }).join('');
     
-    // 初始化新添加的Lucide图标
-    lucide.createIcons();
+    // 初始化新添加的Lucide图标（收窄到结果容器，避免全文档重建）
+    lucide.createIcons({ root: container });
     
     // 绑定卡片点击事件（批量选择）
     $$('.song-card').forEach(function(card) {

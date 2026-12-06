@@ -137,8 +137,8 @@
       
       listEl.innerHTML = html;
       
-      // 初始化新添加的Lucide图标
-      lucide.createIcons();
+      // 初始化新添加的Lucide图标（收窄到列表容器：全文档会重建 2000+ 图标）
+      lucide.createIcons({ root: listEl });
       
       // 绑定文件行点击事件（打开目录）
       $$('.file-row', listEl).forEach(function(row) {
@@ -267,7 +267,7 @@
     
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
-    lucide.createIcons();
+    lucide.createIcons({ root: overlay });
     
     // 关闭
     function closeDialog() { overlay.remove(); }
@@ -326,7 +326,7 @@
     var deleteBtn = $('#files-delete-selected');
     deleteBtn.disabled = count === 0;
     deleteBtn.innerHTML = '<i data-lucide="trash-2"></i> 删除选中' + (count > 0 ? ' (' + count + ')' : '');
-    lucide.createIcons();
+    lucide.createIcons({ root: deleteBtn });
   }
   
   // 全选/取消全选
