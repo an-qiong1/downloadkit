@@ -2311,7 +2311,7 @@ details[open] #dir-advanced-arrow {
   width: 0;
   border-radius: inherit;
   background: var(--md-primary);
-  transition: width var(--md-motion-standard) var(--md-ease-standard);
+  transition: width 200ms linear;
 }
 .queue-overall-text { font-size: 12px; color: var(--md-on-surface-variant); white-space: nowrap; }
 
@@ -2407,7 +2407,9 @@ details[open] #dir-advanced-arrow {
   height: 100%;
   background: var(--md-primary);
   border-radius: 2px;
-  transition: width var(--md-motion-long) var(--md-ease-standard);
+  /* 轮询 500ms 一刷，过渡必须短于节奏且线性，否则条子永远在追
+     上一个值，看着发黏（原来 --md-motion-long 400ms + 标准缓动）。 */
+  transition: width 200ms linear;
 }
 
 .queue-item-progress-bar.completed {
