@@ -63,7 +63,9 @@
 ## 五、待办（按优先级）
 
 1. **用户验收**：刷新 `http://127.0.0.1:8800` 整体过一遍；有不满意继续逐项改（模式同前：改→刷新→确认→提交）。
-2. **阶段 4（用户说满意后才做）**：更新 `docs/使用说明.md` 截图（当前截图与 UI 已不符）、README 功能描述；重新打包 exe（`build/build-release.ps1`）让 8765 消费版跟上；打包前记得退出运行中的 exe（全量 pytest 同理）。
+2. **阶段 4（进行中）**：
+   - ✅ 已重新打包 exe（2026-12-06 13:34，`build/build-release.ps1` → `dist/downloadkit.exe` 114.79MB / `dist/DownloadKit-portable.zip` 188MB）。用 `scripts/verify_exe_static.py` 抽出内嵌 static 与磁盘逐字节比对，index.html / main.css / utils.js / files.js 四个改动文件全部一致，确认本轮 6 笔 UI 已进 exe；启动新 exe 实测 8765 返回含 `adv-sub-panel`/`prefers-reduced-motion` 的新版界面。
+   - ⏳ 待做：更新 `docs/使用说明.md` 截图（与 UI 已不符）、README 功能描述——**建议随性能优化一并收尾**，避免中间态反复重截。打包前记得退出运行中的 exe。
 3. **UI 之外的适配**（满意后另开计划）：服务端/插件均未被本阶段触碰，无需回归；但若用户后续要求「真实数据预览」，可把 8800 换成源码全量服务（改 `server.py` 端口需先获用户同意，因超出只改 UI 红线）。
 4. 插件侧遗留（与本阶段无关，记录在案）：插件真机手动验收（见 DEVELOPMENT-INDEX.md）。
 
