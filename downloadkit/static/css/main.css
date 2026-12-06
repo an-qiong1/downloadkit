@@ -778,6 +778,31 @@ details[open] > summary.adv-sub-summary::before { transform: rotate(45deg); }
 
 details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 
+/* 次级折叠的展开面板（订阅页「本次检查策略」，原为裸内联样式）：
+   surface-container 底 + faint 描边 + shape-sm 圆角 + 8dp 间距，
+   展开淡入复用 .adv-block 的 adv-reveal，暗色主题随 token 自动跟上。 */
+#sub-check-strategy { margin: -4px 0 var(--md-space-3); }
+.adv-sub-panel {
+  display: flex;
+  gap: var(--md-space-4);
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: var(--md-space-2);
+  padding: 10px 12px;
+  background: var(--md-surface-container);
+  border: 1px solid var(--border-light);
+  border-radius: var(--md-shape-sm);
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+  animation: adv-reveal var(--md-motion-short) var(--md-ease-standard) both;
+}
+.adv-sub-panel > label { white-space: nowrap; cursor: pointer; }
+.adv-sub-check { display: inline-flex; align-items: center; gap: var(--md-space-2); }
+.adv-sub-panel select,
+.adv-sub-panel input[type="number"] { margin-left: var(--md-space-2); }
+.adv-sub-n { width: 66px; }
+.adv-sub-note { font-size: 11px; color: var(--md-text-tertiary); }
+
 /* 通用一句说明（原先只有 .f-switch 下的 .f-hint 有样式，
    代理那行裸 .f-hint 是未定义类） */
 .f-hint {
