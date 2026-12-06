@@ -11,6 +11,9 @@ TARGETS = [
     "downloadkit/static/css/main.css",
     "downloadkit/static/js/utils.js",
     "downloadkit/static/js/files.js",
+    "downloadkit/static/js/music.js",
+    "downloadkit/static/js/collections.js",
+    "downloadkit/static/js/queue.js",
 ]
 
 arc = CArchiveReader(EXE)
@@ -49,5 +52,31 @@ for t in TARGETS:
     if not ok:
         print("   exe_sha=%s disk_sha=%s" % (e_sha[:16], d_sha[:16]))
 
-print("\n结论:", "✅ 新 exe 内嵌的就是改后 static，6笔全部落地" if allmatch else "❌ 有不匹配，需排查")
-sys.exit(0 if allmatch else 2)
+print("\n结论:", "✅ 新 exe 内嵌的就是改后 static，全部改动落地" if allmatch else "❌ 有不匹配，需排查")
+
+# 追加：性能/动效特征串必须出现在 exe 内嵌字节里（直观证明本轮改动进去了）
+MARKERS = {
+    "downloadkit/static/css/main.css": [
+        b"content-visibility", b"contain-intrinsic-size", b"prefers-reduced-motion",
+        b"nth-child(n+25)", b"adv-sub-panel",
+    ],
+    "downloadkit/static/js/utils.js": [b"TOAST_MS", b"'leaving'"],
+    "downloadkit/static/js/music.js": [b"findDlBtn", b"createIcons({ root: container })"],
+    "downloadkit/static/js/files.js": [b"_filesRenderKey", b"createIcons({ root: listEl })"],
+    "downloadkit/static/js/collections.js": [b"createIcons({ root: container })", b"findDlBtn"],
+    "downloadkit/static/js/queue.js": [b"createIcons({ root: row.actions })"],
+    "downloadkit/static/index.html": [b'aria-live="polite"'],
+}
+print("\n=== 特征串断言（exe 内嵌字节里是否含本轮改动标记）===")
+mk_ok = True
+for t, marks in MARKERS.items():
+    try:
+        blob2 = arc.extract(t.replace("/", "\\"))
+    except Exception:
+        print("MISS", t); mk_ok = False; continue
+    for m in marks:
+        hit = m in blob2
+        mk_ok = mk_ok and hit
+        print("  %-22s %-34s %s" % (t.split("/")[-1], m.decode("utf-8", "replace"), "✓" if hit else "✗ 缺失"))
+print("\n特征串结论:", "✅ 全部命中" if mk_ok else "❌ 有缺失")
+sys.exit(0 if (allmatch and mk_ok) else 2)
