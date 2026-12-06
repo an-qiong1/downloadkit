@@ -2568,31 +2568,33 @@ details[open] #dir-advanced-arrow {
   flex-shrink: 0;
 }
 
-.icon-btn {
-  width: 28px;
+/* 行内小图标按钮（文件行 / 队列行 / 目录弹窗）：紧凑一档，28px 方形。
+   必须限定作用域 —— 裸 .icon-btn 会盖掉上面工具栏那套 44px 定义，
+   并把 min-height:44px 和 height:28px 叠成竖椭圆（主题切换按钮的毛病）。
+   圆角与全站按钮一致用 shape-sm，不用圆形，避免与直角语言打架。 */
+.file-row .icon-btn,
+.queue-item-actions .icon-btn,
+.remote-path-header .icon-btn,
+.remote-path-value-wrap .icon-btn {
+  min-height: 28px;
   height: 28px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  transition: all 0.15s ease;
+  width: 28px;
+  border-radius: var(--md-shape-sm);
+  transition: background-color var(--md-motion-short) var(--md-ease-standard),
+              color var(--md-motion-short) var(--md-ease-standard),
+              border-color var(--md-motion-short) var(--md-ease-standard);
 }
 
-.icon-btn:hover {
-  background: var(--background);
+.file-row .icon-btn:hover,
+.queue-item-actions .icon-btn:hover,
+.remote-path-header .icon-btn:hover,
+.remote-path-value-wrap .icon-btn:hover {
+  background: var(--surface-hover);
   color: var(--text-primary);
-  border-color: var(--text-tertiary);
-  transform: scale(1.05);
 }
 
 .icon-btn.danger:hover {
   background: color-mix(in srgb, var(--md-error) 12%, transparent);
-  border-color: var(--md-error);
   color: var(--md-error);
 }
 
