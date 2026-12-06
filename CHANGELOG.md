@@ -25,6 +25,15 @@
 - 音乐走 `/api/song-info` 解析 + `/api/download` 入库，复用现有匹配（版本一致性校验）与
   歌词/封面/标签补全链路；不突破 VIP/版权。桌面客户端 SMTC 识别明确不做。
 
+### 修复（2026-12-06 插件后台崩溃 / 全平台检测不到）
+
+- **根因**：`background.js` 顶层调用 `chrome.webRequest.onResponseReceived` —— 该事件名不存在。
+  Service Worker 启动即抛错，整个后台失效 → popup 一直「检测中」、任务提交/查询全部无响应。
+- **改法**：改用真实存在的 `chrome.webRequest.onHeadersReceived`（`extraInfoSpec: ["responseHeaders"]` 取 content-type）。
+- **配套**：popup 的 `init()` 加容错（checkService / getTabState 失败也继续渲染并给明确提示）；
+  版本号升 `0.5.0`，popup footer 同步，供用户确认「是否真的重载了新代码」。
+- 影响面：`extension/background.js`、`extension/popup.js`、`extension/popup.html`、`extension/manifest.json`。
+
 ### 文档整理（2026-12-06）
 
 - 软件主界面（`downloadkit/static/`）**解冻**，进入优化阶段，计划见 `PLAN-软件主界面优化-2026-12-06.md`。
