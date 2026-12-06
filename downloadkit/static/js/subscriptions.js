@@ -163,10 +163,9 @@
     var box = el('sub-list');
     if (!box) return;
     if (!creators || !creators.length) {
-      box.innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--text-secondary);' +
-        'font-size:13px;border:1px dashed var(--border);border-radius:8px">' +
-        '还没有订阅任何创作者<br><span style="font-size:12px;color:var(--text-tertiary)">' +
-        '在上面粘贴创作者主页链接就能订阅</span></div>';
+      box.innerHTML = '<div class="empty-state">' +
+        '<div class="empty-title">还没有订阅任何创作者</div>' +
+        '<div class="empty-text">在上面粘贴创作者主页链接就能订阅</div></div>';
       return;
     }
     box.innerHTML = creators.map(creatorCard).join('');
