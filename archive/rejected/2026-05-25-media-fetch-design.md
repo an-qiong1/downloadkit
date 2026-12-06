@@ -1,3 +1,5 @@
+> 归档状态：已被决策否决的方向，仅作历史留存（2026-12-06 整理），现行入口见 [DEVELOPMENT-INDEX.md](../../DEVELOPMENT-INDEX.md)。
+
 # Media Fetch — 多平台音视频下载管理系统
 
 > 版本: v1.0

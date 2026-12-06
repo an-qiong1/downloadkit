@@ -1,3 +1,5 @@
+> 归档状态：已完成的交接文档；其中工程红线/坑已提炼进根目录 DEVELOPMENT-INDEX.md（2026-12-06 整理），现行入口见 [DEVELOPMENT-INDEX.md](../../DEVELOPMENT-INDEX.md)。
+
 # DownloadKit × MDA 集成 — 交接文档
 
 > 2026-10-24 调研与实施记录。所有结论来自联网实测,非推测。

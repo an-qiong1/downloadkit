@@ -128,7 +128,7 @@ DownloadKit 是一个多平台资源下载工具，采用前后端分离架构�
 #### history.py
 - SQLite 持久化存储下载记录
 - `DownloadHistory` 模块提供 `get_records` / `search_records` / `delete_record` / `clear_history` / `get_total_count` 等读写能力
-- **注意**：HTTP 层（`server.py`）目前只调 `add_record` 写入，**没有暴露任何读取端点**，前端也没有历史 UI；CLI 同样没有 `history` 命令（见 PLAN.md P5-7 历史部分）
+- HTTP 层（`server.py`）已暴露 5 个 `/api/history/*` 读取端点（v0.6.0 起），前端有历史 UI，CLI 有 `history list/count/rm` 命令
 
 #### motion_photo.py
 - Google Motion Photo生成

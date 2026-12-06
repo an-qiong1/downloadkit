@@ -1,3 +1,5 @@
+> 归档状态：已完成/已被取代的历史计划（2026-12-06 整理），现行入口见 [DEVELOPMENT-INDEX.md](../../DEVELOPMENT-INDEX.md)。
+
 # downloadkit 资源嗅探批量下载 · 实施计划书
 
 > 版本：v1.0 ｜ 日期：2026-09-30 ｜ 范围：桌面版（`run.py` → `server.py` → `downloadkit/`）

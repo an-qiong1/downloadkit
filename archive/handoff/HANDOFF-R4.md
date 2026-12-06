@@ -1,3 +1,5 @@
+> 归档状态：已完成的交接文档；其中工程红线/坑已提炼进根目录 DEVELOPMENT-INDEX.md（2026-12-06 整理），现行入口见 [DEVELOPMENT-INDEX.md](../../DEVELOPMENT-INDEX.md)。
+
 # 交接文档：DownloadKit 抖音插件与音乐主线（R0–R3 完成，下一步 R4）
 
 > 交接时间：2026-12-03

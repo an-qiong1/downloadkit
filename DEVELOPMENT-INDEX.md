@@ -1,0 +1,80 @@
+# DownloadKit 开发总纲（现行入口）
+
+> 整理日期：2026-12-06。本文是本项目**唯一的现行开发入口**：当前状态、文档导航、常驻红线都在这里。
+> 历史计划/交接/报告已移入 [archive/](archive/)，每份头部有归档状态标记，仅作追溯，不再当现行依据。
+
+## 1. 当前状态（2026-12-06）
+
+| 项 | 现状 |
+|---|---|
+| 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。**2026-12-06 解冻，进入优化阶段** → 见 [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) |
+| 软件 | v0.8.0（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例） |
+| 浏览器插件 | v0.4.4（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量，native host 在 `native-host/` |
+| 测试基线 | 全量 pytest 约 **1785 passed / 6 skipped**（跑前先退出 exe）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
+| 下载引擎 | 沿用 yt-dlp，不自研；音乐走八级源链（平台直链→itzo→gequbao→migu→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
+| NAS / Docker 多容器版 | `backend/` `frontend/` `docs/nas/` —— 已决策「冻结、择机删除」，不再投入功能 |
+| 网易云 MUSIC_U | 源码已改读环境变量 `DLK_MUSIC_U`；旧 token 仍在 Git 历史/公开 GitHub，用户拍板「历史先不管」，**AI 不擅自重写历史**；建议用户本人重新扫码作废旧 token |
+
+### 产品定位（v1.3 决策，2026-12-06 修订）
+
+- 插件 = 猫爪生态位：只做页面识别/悬停/批量，**不内置下载引擎**。
+- 软件 = 歌单下载器：导入链接解析下载 + 歌单管理 + 本地曲库 + 下载管理界面；**仅自用**。
+- 视频解析使用率低，仅保留「实况图/实况照片」差异化。
+- ~~近期重心全放插件，软件 UI 冻结~~ → **2026-12-06 解冻软件 UI**，本轮重心为软件主界面优化；插件已完成 M5–M8 重构，进入维护 + 收尾真机验收。
+
+## 2. 文档导航
+
+### 现行（必读）
+
+| 文档 | 内容 |
+|---|---|
+| [README.md](README.md) | 项目总览、安装/配置/FAQ、三套部署 |
+| [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md)（本文） | 当前状态 + 红线 + 文档导航 |
+| [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) | 本轮软件 UI 优化计划（解冻后第一份计划） |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 四层架构 + 三套部署判别（部分历史数字过时，以本文为准） |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加平台、调试、发版（发版流程以 exe 打包为准） |
+| [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源，Unreleased 按日期记） |
+| [docs/使用说明.md](docs/使用说明.md) | 新手图文教程（UI 优化落地后同步更新截图） |
+| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 八级源链、死源冷却等权威结论（含未结 TODO） |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 实为 CLI 退出码约定（0/1/2），非贡献流程 |
+
+### 归档（仅追溯，切勿当现行）
+
+| 分组 | 内容 |
+|---|---|
+| [archive/planning/](archive/planning/) | 7 份历史计划：PLAN.md、抖音插件与音乐主线（v1.3 决策原文）、下一阶段、功能性方向评估、资源嗅探、插件界面重构、第五轮测试计划 |
+| [archive/handoff/](archive/handoff/) | 6 份交接：MDA 集成、R4、四轮审查、插件阶段、插件界面重构、真机测试 4 问题 —— **常驻红线已提炼到本文第 3 节** |
+| [archive/reports/](archive/reports/) | 4 份一次性报告：TESTING、性能优化、抖音路线验证、T3 实测 |
+| [archive/rejected/](archive/rejected/) | 3 份被否决方向：NAS media-fetch 设计/计划、MDA 集成方案 |
+
+## 3. 常驻红线（从归档交接文档提炼，全部现行）
+
+### 工程提交
+
+1. 禁 `git add -A` / `git add .`；逐文件 `git add` 本次改过的路径；code / probe / docs 分笔提交。
+2. 混有非本会话遗留改动时，只提交本次改过的文件，其余留给用户。
+3. 改服务端任意 `.py` → 全量 pytest（`pytest tests/ -q --ignore=tests/test_e2e_full_flow.py --ignore=tests/test_server_entry.py`），跑前退出 exe。
+4. 只动 `extension/` → 跑对应 `scripts/probe/*` + `background.js`/`content.js`/`popup.js` 三套 `node --check`。
+5. **probe 绿 ≠ 功能可用**：probe 入口（`/video/{id}` 直接 goto）与用户真实路径（首页精选→点卡片→弹层→全屏）不一致；真机测试只有用户能跑，交付说清结论来自 probe 还是真机；每步单独真机复测，不攒批交付。
+6. Windows 中文文件显式 `encoding='utf-8'`；`PYTHONIOENCODING=utf-8`；禁 PowerShell `Out-File`/`>` 写中文 md；写文件显式 LF；终端 GBK 打不出 emoji 不算失败（把结果写进 UTF-8 文件再读）。
+7. `git status` 假 modified 用 `git diff --quiet` 判；SQLite 连接未释放时删库会 PermissionError；临时脚本/probe 产物用完即删，但**已跟踪的 probe JSON 是历史证据别误删**。
+8. 提交信息：软件 `feat/fix/chore(downloadkit): ...`，插件 `feat/fix(chrome-ext): ...`，文档 `docs: ...`，测试脚本 `test/probe: ...`。
+
+### 插件口径（仍有效部分）
+
+9. 悬停入列：`DWELL_MS=2000`（停 2 秒入列），矩形每 250ms 实时重取 + `RECT_PAD=8`，判定收口在 `content.js`；播放页/弹层不自动入列，只给手动按钮。
+10. 主页主播放器与卡片内预览都用 `xgplayer`，**不能用 `xgplayer` 排除预览**；可靠区分信号是卡片容器特征类。
+11. 扩展 ID 三处一致不改；改 manifest 后用户须在 `edge://extensions` 点「重新加载」；真实端口写 `~/.downloadkit/service.json`（8765→8800 顺延），bridge 读该文件 + 健康探测。
+12. native host manifest 由 `make_manifest.py` 生成别手写；host 必须是 PyInstaller 真 exe（bat 在 CREATE_NO_WINDOW 下起不来）；冻结后 `__file__` 在 `_MEIPASS`，找项目根用 `sys.executable`；拉起命令绝不漏 `run.py`。
+13. 服务不可用且带 `imageUrls` 时图文走 `chrome.downloads` 直下兜底，视频无直链必须靠服务。
+14. 抖音签名体系已换代，不能主动驱动分页：走 route 拦截页面自身请求，`has_more=0` 判完整性；登录过期返回 `incomplete/blocked_403`，不谎报成功。
+
+### 音乐/下载口径
+
+15. 无 VIP 拿不到真 320k；版本一致与 320k 互斥；转码 320k 必须 ffprobe 实测标注，不谎报。
+16. MDA（GPL-3.0）只能子进程调用，不得移植代码；未安装/未登录优雅降级。R5 主线是「去 MDA 自研链路」，接入 MDA 的方案已作废（见 archive/rejected/）。
+17. 时长不能单独判版本（不同录音差可达 ±92s），须配合专辑+版本标记；MDA `auth_status` 不可靠，直接测 `stream()`。
+
+### 双版本号口径
+
+18. 插件 v0.4.4 = `extension/manifest.json` + popup footer；软件 v0.8.0 = `pyproject.toml` / cli / index.html / installer。两套独立，别混。

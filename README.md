@@ -17,7 +17,7 @@
 
 **下载能力**
 
-- **音乐下载**：网易云、QQ 音乐、歌曲宝、咪咕等多源，**五级回退**（源站直链 → itzo 换链 → 曲库源 → CDN → yt-dlp 兜底），MP3 带 ID3 标签；单曲 / 搜索选曲 / 歌单批量
+- **音乐下载**：网易云、QQ 音乐、酷狗、酷我、汽水等多源，**八级回退**（平台直链 → itzo → gequbao → migu → kuwo → kugou → soda → yt-dlp 兜底；itzo/migu 已作死源移除），MP3 带 ID3 标签；单曲 / 搜索选曲 / 歌单批量
 - **视频下载**：抖音（无水印）、B站、YouTube、小红书，外加 generic 兜底（任意网页/直链）
 - **资源解析**：`L0 直链 → L1 yt-dlp 静态解析 → L2 浏览器嗅探` 三层降级；多行输入批量解析、播放页选集展开、多流勾选、解析期 Referer 透传
 - **探测能力**：书签 HTML 导入 → 批量并发探测 → 勾选批量下载，按剧名建子目录；已并入资源解析页，不再有独立 Tab
@@ -156,7 +156,7 @@ downloadkit queue open <task_id>       # 打开产物文件并移出列表
 
 ## 下载原理
 
-1. 音乐搜索走网易云 / QQ 音乐官方接口；下载按**五级回退**逐级尝试（源站 → itzo 换链 → 曲库 → CDN → yt-dlp）
+1. 音乐搜索走网易云 / QQ 音乐官方接口；下载按**八级回退**逐级尝试（平台直链 → itzo → gequbao → migu → kuwo → kugou → soda → yt-dlp），itzo/migu 已作死源移除
 2. 视频按平台分发到 `downloadkit/video_service.py`（`detect_platform` → `parse_url` → `download_parsed`），UI 与 CLI 共用同一套逻辑
 3. 通用网页走三层降级：直链识别 → yt-dlp 静态解析 → 浏览器嗅探（DrissionPage + Edge，可过 WAF）
 4. 断点续传只对**同一来源 URL** 生效，换源一律重下，避免拼接出坏文件
@@ -190,7 +190,9 @@ backend/  frontend/       # NAS 多容器版（FastAPI+Celery+Redis / React+AntD
 build/                    # 打包与验收脚本（build-release.ps1、test-exe-*）
 tests/                    # 测试用例（1056 passed / 6 skipped）
 docs/                     # 使用说明（图文）、验证与优化报告
-PLAN.md                   # 当前开发计划与进度（交接文档）
+DEVELOPMENT-INDEX.md      # 现行开发入口（状态/红线/文档导航）
+PLAN-软件主界面优化-2026-12-06.md  # 本轮软件 UI 优化计划
+archive/                  # 历史计划/交接/报告/被否决方向（仅追溯）
 ARCHITECTURE.md           # 架构与三套部署形态判别
 DEVELOPMENT.md            # 开发环境、加平台、发版流程
 CHANGELOG.md              # 更新日志
@@ -272,13 +274,22 @@ python build\test-exe-douyin.py             # 抖音 9 项
 
 ## 文档索引
 
+**唯一现行入口：[DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md)**（当前状态、常驻红线、全部文档导航都在这里；开发前先读它）。
+
+现行必读：
+
 | 文档 | 内容 |
 |------|------|
+| [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) | 开发总纲：当前状态 + 常驻红线 + 文档导航 |
+| [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) | 本轮计划：软件主界面解冻后的 UI 优化 |
 | [docs/使用说明.md](docs/使用说明.md) | 新手图文教程（exe、扫码登录、订阅） |
-| [PLAN.md](PLAN.md) | 下一阶段开发计划与逐条进度（交接文档） |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 分层架构、三套部署形态判别、功能落差 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加新平台、调试与发版 |
-| [CHANGELOG.md](CHANGELOG.md) | 更新日志 |
+| [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源） |
+| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 八级源链、死源冷却等权威结论 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | CLI 退出码约定（0/1/2），非贡献流程 |
+
+历史文档已移入 [archive/](archive/)（planning / handoff / reports / rejected 四组，每份头部有状态标记，仅作追溯，不作现行依据）。
 
 ## 常见问题
 

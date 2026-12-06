@@ -264,15 +264,19 @@ pytest --cov=downloadkit
 ### 5. 提交代码
 
 ```bash
-# 添加更改
-git add .
+# 逐文件添加本次改过的路径（红线：禁 git add -A / git add .）
+git add path/to/changed_file.py
 
-# 提交更改
-git commit -m "feat: 添加新功能"
+# 分笔提交：code / probe / docs 各一笔，混有他人改动时只提交本次文件
+git commit -m "feat(downloadkit): 添加新功能"
 
 # 推送到远程
 git push origin feature/新功能名称
 ```
+
+> **提交红线**：逐文件 `git add`，禁 `git add -A`/`git add .`；code / probe / docs 分笔提交。
+> 改服务端任意 `.py` → 全量 pytest（跑前先退出 exe）；只动 `extension/` → 跑 `scripts/probe/*` + 三套 JS `node --check`。
+> probe 绿 ≠ 功能可用，真机只有用户能跑。完整红线见 [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) 第 3 节。
 
 ## 添加新平台
 
