@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DownloadKit 下载助手",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "全平台网页媒体识别与下载：视频/音频自动分流，直链浏览器直下，分片与音乐自动调本机 DownloadKit 入库（抖音支持作者主页批量）。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5+SXxlDag/d7YFL4FgSD6IrhB6tiq1mXGVwPcy+dWLxqwOoofmJc9qN09A/lLxQPK4pG+SvuXIm53rh/EcNJEjj+X7uAMrukn2dQFfG0mUnVlNDpEoSLRXR1y5Zl5gCn2wTWRnk6kXeofz249Y0N/B7whsalstgC2FxxLiJyVfFdF4uuqxCW7kHv//2cv1Xp47QYjkgivNG+cWZCEmAPN7xDQSjtcLWp+F8mJw1t8uVTTCSmBNnMVf4XZ7ftEmArj9FtTqwPU6ELiKlMpfKYN+wC02Y01RF7qFN0Vb8yUZK7uEBveTVbPMen3lyqnnAJJTpsziVukw/2fU+S64OhCQIDAQAB",
   "permissions": [
