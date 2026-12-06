@@ -589,7 +589,9 @@ body {
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* 动态列表项交错入场：音乐结果卡 / 队列行 / 订阅卡 / 文件行 */
+/* 动态列表项交错入场：音乐结果卡 / 队列行 / 文件分组 / 收藏歌单卡。
+   注：订阅卡（subscriptions.js 产出裸 div[data-sec]，无 sub-card class）
+   从来就没有入场动画，原来的 `#sub-list > .sub-card` 是永不命中的死规则，已删。 */
 @keyframes list-item-in {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -597,15 +599,25 @@ body {
 .results-grid > *,
 .queue-list > *,
 .files-list > *,
-#sub-list > .sub-card {
+#coll-list > .song-card {
   animation: list-item-in var(--md-motion-short) var(--md-ease-standard) both;
 }
-/* 前 8 项做轻微错峰，列表长了也不至于整体拖沓 */
+/* 错峰只给前 4 项（0/30/60/90ms），5 项起统一 120ms 封顶 */
 .results-grid > :nth-child(1), .queue-list > :nth-child(1), .files-list > :nth-child(1) { animation-delay: 0ms; }
 .results-grid > :nth-child(2), .queue-list > :nth-child(2), .files-list > :nth-child(2) { animation-delay: 30ms; }
 .results-grid > :nth-child(3), .queue-list > :nth-child(3), .files-list > :nth-child(3) { animation-delay: 60ms; }
 .results-grid > :nth-child(4), .queue-list > :nth-child(4), .files-list > :nth-child(4) { animation-delay: 90ms; }
 .results-grid > :nth-child(n+5), .queue-list > :nth-child(n+5), .files-list > :nth-child(n+5) { animation-delay: 120ms; }
+/* 上千行时不能每行都挂合成动画：fill:both + delay 会让全部卡片在前 120ms
+   处于 opacity:0（实测 renderResults 1000 首从 ~60ms 涨到 130ms+，且 1000 个
+   并发合成层）。第 25 项起直接不入场——它们在首屏之外，肉眼看不见差别。
+   特异度 (0,2,0) 高于上面两条，源顺序也在其后，确定覆盖。 */
+.results-grid > :nth-child(n+25),
+.queue-list > :nth-child(n+25),
+.files-list > :nth-child(n+25),
+#coll-list > .song-card:nth-child(n+25) {
+  animation: none;
+}
 
 /* L2 订阅频率徽标：常驻显示当前自动检查频率 */
 .sub-freq-badge {
@@ -1299,11 +1311,6 @@ details[open] #dir-advanced-arrow {
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes cardIn {
-  from { opacity: 0; transform: translateY(16px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
 @keyframes toastSlideIn {
   from { opacity: 0; transform: translateX(100%) scale(0.95); }
   to { opacity: 1; transform: translateX(0) scale(1); }
@@ -1724,7 +1731,10 @@ details[open] #dir-advanced-arrow {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: default;
   position: relative;
-  animation: cardIn 0.4s ease backwards;
+  /* 原来这里写 animation: cardIn 0.4s ease backwards，与上面
+     .results-grid > * 的 list-item-in 特异度相同、源顺序更后，
+     把设计意图（200ms 轻位移）悄悄改成 400ms scale+位移。
+     入场动画现由列表规则统一提供，此处不再自带。 */
 }
 
 .song-card:hover {
@@ -2738,8 +2748,7 @@ details[open] #dir-advanced-arrow {
   .results-grid > *,
   .queue-list > *,
   .files-list > *,
-  #sub-list > .sub-card,
-  .song-card,
+  #coll-list > .song-card,
   .adv-block,
   .adv-sub-panel,
   .status-msg,
