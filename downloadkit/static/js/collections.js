@@ -282,7 +282,9 @@
       toast('开始下载 ' + songs.length + ' 首歌曲...', 'info');
       songs.forEach(function(s, i) {
         setTimeout(function() {
-          var btn = document.querySelector('.dl-btn[data-id="' + s.song_id + '"]');
+          var btn = (typeof findDlBtn === 'function')
+            ? findDlBtn(s.song_id)
+            : document.querySelector('.dl-btn[data-id="' + s.song_id + '"]');
           if (btn && typeof handleDownload === 'function') {
             handleDownload(btn);
           }
