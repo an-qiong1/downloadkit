@@ -21,21 +21,31 @@ let hideDone = true;           // 已下过项默认收起来（M8）
 // ── 初始化 ────────────────────────────────────────────────────────
 
 async function init() {
-  await refreshServiceStatus();
-
-  // 取当前活动标签页状态
-  const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-  const tabId = tabs[0] && tabs[0].id;
-  const resp = await chrome.runtime.sendMessage({ type: "getTabState", tabId });
-  if (!resp || !resp.ok) {
-    showEmpty("无法读取当前页面状态");
-    return;
+  // background 未就绪（扩展刚重载 / service worker 启动中）时不卡死，继续取页面状态
+  try {
+    await refreshServiceStatus();
+  } catch (_) {
+    const text = $("svcText");
+    if (text) text.textContent = "服务状态未知";
   }
-  renderState(resp.state);
-  // 先读最近下载任务表（清单项状态要靠它判断），再渲染清单
-  await loadTaskRows();
-  await loadQueueAndRender();
-  applyServiceGate();
+
+  try {
+    // 取当前活动标签页状态
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tabId = tabs[0] && tabs[0].id;
+    const resp = await chrome.runtime.sendMessage({ type: "getTabState", tabId });
+    if (!resp || !resp.ok) {
+      showEmpty("无法读取当前页面状态，请刷新页面或重载扩展");
+      return;
+    }
+    renderState(resp.state);
+    // 先读最近下载任务表（清单项状态要靠它判断），再渲染清单
+    await loadTaskRows();
+    await loadQueueAndRender();
+    applyServiceGate();
+  } catch (e) {
+    showEmpty(`读取页面状态失败：${(e && e.message) || e}`);
+  }
 }
 
 /** 只拉取任务表到 taskRows，不渲染任务区（供清单状态判断用）。 */

@@ -117,9 +117,13 @@ function noteMedia(tabId, url, mime) {
   }
 }
 
-chrome.webRequest.onResponseReceived.addListener(
-  (d) => { noteMedia(d.tabId, d.url, (d.responseHeaders || []).find((h) => h.name.toLowerCase() === "content-type")?.value || ""); },
-  { urls: ["<all_urls>"] }
+chrome.webRequest.onHeadersReceived.addListener(
+  (d) => {
+    const ct = (d.responseHeaders || []).find((h) => h.name.toLowerCase() === "content-type");
+    noteMedia(d.tabId, d.url, ct ? ct.value : "");
+  },
+  { urls: ["<all_urls>"] },
+  ["responseHeaders"]
 );
 
 /** 取某 tab 当前嗅探到的新鲜媒体（给下载/UI 用）。 */
