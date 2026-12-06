@@ -512,7 +512,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg.type === "queryTask") {
-    queryTask(msg.taskId)
+    (msg.pollPath ? queryTaskByPath(msg.taskId, msg.pollPath) : queryTask(msg.taskId))
       .then((d) => sendResponse({ ok: true, task: d }))
       .catch((e) => sendResponse({ ok: false, error: String(e) }));
     return true;

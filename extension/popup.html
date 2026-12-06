@@ -158,6 +158,19 @@
     color: var(--err); font-size: 12px; padding: 2px 4px; cursor: pointer;
   }
   .qitem .qrm:hover { text-decoration: underline; }
+  /* ── 通用媒体面板（v0.5.0，工具端直角） ── */
+  .platform-chip {
+    display: inline-block; margin-left: 6px; padding: 1px 6px;
+    font-size: 10px; font-weight: 500; border-radius: 3px;
+    background: #eef2ff; color: #4338ca; letter-spacing: 0;
+  }
+  .mode-hint {
+    margin-top: 6px; padding: 6px 8px; font-size: 11px; line-height: 1.5;
+    background: #f3f4f6; border-left: 3px solid var(--accent); border-radius: 2px;
+    color: var(--text);
+  }
+  .mode-hint.light { border-left-color: var(--ok); }
+  .mode-hint.client { border-left-color: var(--warn); }
   footer { padding: 8px 14px; font-size: 11px; color: var(--muted); }
   .link { color: var(--accent); cursor: pointer; }
 </style>
@@ -212,6 +225,25 @@
   </div>
   <div class="qlist" id="queueList"></div>
   <div class="result" id="queueResult"></div>
+</section>
+
+<section id="secGeneric" style="display:none;">
+  <div class="sec-title">当前媒体 <span id="genPlatform" class="platform-chip"></span></div>
+  <div class="item">
+    <div class="prow">
+      <img class="pthumb" id="genThumb" alt="" hidden>
+      <div class="ptext">
+        <div class="t" id="genTitle">…</div>
+        <div class="s" id="genAuthor"></div>
+      </div>
+    </div>
+    <div class="s" id="genMusic" style="display:none;"></div>
+    <div class="mode-hint" id="genMode">检测中…</div>
+    <div class="row">
+      <button id="btnSmartDownload" aria-label="自动下载当前媒体：直链浏览器直下，分片或音乐自动调 DownloadKit">下载当前媒体</button>
+    </div>
+    <div class="result" id="genResult"></div>
+  </div>
 </section>
 
 <section id="secNone">

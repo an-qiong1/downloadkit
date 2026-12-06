@@ -108,8 +108,106 @@ function applyServiceGate() {
 
 // ── 渲染 ──────────────────────────────────────────────────────────
 
+// ── 通用平台面板（v0.5.0）────────────────────────────────────────
+const PLATFORM_LABELS = {
+  netease: "网易云音乐", kugou: "酷狗音乐", kuwo: "酷我音乐", qqmusic: "QQ音乐",
+  bilibili: "哔哩哔哩", youtube: "YouTube", xiaohongshu: "小红书",
+  tiktok: "TikTok", generic: "网页", music: "音乐网站",
+};
+let genericItems = []; // 当前 tab 合并后的媒体列表（DOM + 嗅探）
+
+async function renderGeneric(state) {
+  const page = state.page || {};
+  const platform = page.platform || "generic";
+  lastState = state;
+
+  // 隐藏抖音四区，显示通用面板
+  $("secCreators").style.display = "none";
+  $("secPreview").style.display = "none";
+  $("secQueue").style.display = "none";
+  $("secNone").style.display = "none";
+  $("secGeneric").style.display = "";
+
+  $("genPlatform").textContent = PLATFORM_LABELS[platform] || platform;
+  const title = page.title || "未识别到标题";
+  $("genTitle").textContent = title;
+  $("genTitle").title = title;
+  $("genAuthor").textContent = page.author || "";
+
+  const thumb = $("genThumb");
+  if (page.cover && /^https?:/.test(page.cover)) {
+    thumb.hidden = false;
+    thumb.addEventListener("error", () => { thumb.hidden = true; }, { once: true });
+    thumb.src = page.cover;
+  } else {
+    thumb.hidden = true;
+  }
+
+  // 音乐页：显示识别到的歌名/歌手
+  const mBox = $("genMusic");
+  if (state.music && (state.music.title || state.music.artist)) {
+    mBox.style.display = "";
+    mBox.textContent = `识别歌曲：${state.music.title || "?"}${state.music.artist ? " — " + state.music.artist : ""}（自动匹配歌词/封面入库）`;
+  } else {
+    mBox.style.display = "none";
+  }
+
+  // 合并 DOM 媒体 + webRequest 嗅探流（嗅探按 tab 查）
+  let items = Array.isArray(state.items) ? state.items.slice() : [];
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tabId = tabs[0] && tabs[0].id;
+    if (tabId != null) {
+      const sniff = await chrome.runtime.sendMessage({ type: "getSniffed", tabId });
+      if (sniff && sniff.ok && Array.isArray(sniff.items)) {
+        const seen = new Set(items.map((i) => i.url));
+        for (const s of sniff.items) if (!seen.has(s.url)) { items.push(s); seen.add(s.url); }
+      }
+    }
+  } catch (_) { /* 嗅探拿不到不影响 DOM 媒体 */ }
+  genericItems = items;
+
+  // 模式提示（复用 background 的判定规则展示给用户）
+  const decision = decideModeLocal(page, items);
+  const hint = $("genMode");
+  const modeText = decision.mode === "light"
+    ? "直接下载：检测到完整文件，浏览器秒下，不启动客户端"
+    : `自动调客户端：${reasonText(decision.reason)}（下载完会通知你）`;
+  hint.textContent = modeText;
+  hint.className = "mode-hint " + decision.mode;
+}
+
+function reasonText(reason) {
+  return {
+    music: "音乐平台，需匹配歌词封面并入库",
+    stream: "检测到分片流，需客户端合并成完整文件",
+    "no-media": "页面暂未暴露直链，交给客户端解析",
+    unknown: "媒体类型不确定，客户端兜底保证完整",
+  }[reason] || "客户端处理";
+}
+
+/** 与 background.decideMode 同规则的展示版（不触发下载）。 */
+function decideModeLocal(page, items) {
+  const p = (page && page.platform) || "generic";
+  const MUSIC = ["netease", "kugou", "kuwo", "qqmusic", "music"];
+  const STREAM = /\.(m3u8|mpd)(\?|$)/i;
+  const DIRECT = /\.(mp4|mp3|m4a|aac|flac|ogg|wav|opus|webm|mkv)(\?|$)/i;
+  if (MUSIC.includes(p)) return { mode: "client", reason: "music" };
+  if (!items || !items.length) return { mode: "client", reason: "no-media" };
+  if (items.find((i) => STREAM.test(i.url) || i.mediaKind === "stream")) return { mode: "client", reason: "stream" };
+  if (items.find((i) => DIRECT.test(i.url) || i.mediaKind === "video" || i.mediaKind === "audio")) return { mode: "light", reason: "direct" };
+  return { mode: "client", reason: "unknown" };
+}
+
 function renderState(state) {
   lastState = state || null;
+
+  // ── 通用平台页（v2 契约）：走通用面板，抖音相关区全隐藏 ──
+  if (state && state.version === 2) {
+    renderGeneric(state);
+    return;
+  }
+
   const page = (state && state.page) || null;
   const preview = (state && state.preview) || null;
   const creator = (state && state.creator) || null;
@@ -498,10 +596,10 @@ function queueItemStatus(it) {
 
 /** 轮询一个任务到终态。按 taskId 各自一条定时器——多处同时下载互不干扰（S1）。
  *  同 taskId 重复调用会先停掉旧的，不会叠加。 */
-function startPoll(taskId, onUpdate, onDone) {
+function startPoll(taskId, onUpdate, onDone, pollPath) {
   stopPoll(taskId);
   const timer = setInterval(async () => {
-    const resp = await chrome.runtime.sendMessage({ type: "queryTask", taskId });
+    const resp = await chrome.runtime.sendMessage({ type: "queryTask", taskId, pollPath });
     if (!resp || !resp.ok) {
       stopPoll(taskId);
       onDone(null, resp && resp.error);
@@ -740,6 +838,54 @@ $("btnQueueToggleDone").addEventListener("click", async () => {
 $("btnQueueClear").addEventListener("click", async () => {
   const resp = await chrome.runtime.sendMessage({ type: "queueClear" });
   if (resp && resp.ok) await loadQueueAndRender();
+});
+
+// ── 通用面板：智能下载按钮 ────────────────────────────────────────
+$("btnSmartDownload").addEventListener("click", async () => {
+  const btn = $("btnSmartDownload");
+  const st = await getActiveState();
+  if (!st || !st.page) {
+    showResult($("genResult"), "读不到当前页面，请刷新扩展后重试", "err");
+    return;
+  }
+  btn.disabled = true;
+  const wasText = btn.textContent;
+  btn.textContent = "提交中…";
+  const result = $("genResult");
+  result.textContent = "";
+  result.className = "result";
+
+  try {
+    const sub = await chrome.runtime.sendMessage({
+      type: "smartDownload",
+      page: st.page,
+      items: genericItems,
+      music: st.music || null,
+      hint: { url: st.page.url || "" },
+    });
+    if (!sub || !sub.ok) throw new Error((sub && sub.error) || "提交失败");
+    const t = sub.task || {};
+    if (t.direct) {
+      showResult(result, "已用浏览器直接下载，无需启动客户端", "ok");
+    } else {
+      const extra = t.fallbackFrom ? `（${t.fallbackFrom}）` : "";
+      showResult(result, `已提交${t.kind === "music" ? "音乐入库" : "下载"}任务，完成后会通知你${extra}`, "ok");
+      const taskId = t.task_id;
+      if (taskId) {
+        startPoll(taskId,
+          () => {},
+          (task, err) => {
+            if (err) showResult(result, `失败：${err}`, "err");
+            else showResult(result, t.kind === "music" ? "音乐已入库" : "下载完成", "ok");
+          }, t.pollPath);
+      }
+    }
+  } catch (e) {
+    showResult(result, `失败：${e.message}`, "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = wasText;
+  }
 });
 
 init();
