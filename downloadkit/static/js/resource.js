@@ -988,6 +988,7 @@
     probeState.launchBtns = launchBtns || [];
     setProbeButtons(true);
     ui.results.style.display = 'none';
+    ui.results._probeResults = null;   // 新探测运行：丢弃上一次的勾选快照
 
     return api('/api/bookmarks/probe', {
       method: 'POST',
@@ -1094,8 +1095,17 @@
       html += '</div>';
     });
     html += '</div>';
+    // 重画前记录用户当前的勾选与选流（探测结果是追加、不重排，按 idx 暂存）。
+    var _prev = box._probeResults || [];
+    var _keepCb = {}, _keepSel = {};
+    if (_prev.length) {
+      box.querySelectorAll('.probe-cb').forEach(function (cb) { _keepCb[cb.dataset.idx] = cb.checked; });
+      box.querySelectorAll('.probe-stream-sel').forEach(function (s) { _keepSel[s.dataset.idx] = s.value; });
+    }
     box.innerHTML = html;
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+    // 收窄到本容器：探测每秒轮询一次，全文档 createIcons 会重建整页 2000+ 图标，
+    // 而探测行本身没有 lucide 图标（只有汇总按钮 1 个），收窄后每秒只重建 1 个。
+    if (typeof lucide !== 'undefined') lucide.createIcons({ root: box });
 
     function updateCheckedN() {
       var n = box.querySelectorAll('.probe-cb:checked').length;
@@ -1128,6 +1138,26 @@
         downloadResource(su, 'generic', b);
       });
     });
+
+    // 还原用户选择：只有该 idx 对应的 url 与上轮完全一致才还原，
+    // 万一服务端重排了结果，宁可退回默认（全选）也不把勾选安到别的行上。
+    if (_prev.length) {
+      var restored = 0;
+      box.querySelectorAll('.probe-cb').forEach(function (cb) {
+        var i = +cb.dataset.idx;
+        if (_prev[i] && results[i] && _prev[i].url === results[i].url && i in _keepCb) {
+          cb.checked = _keepCb[i]; restored++;
+        }
+      });
+      box.querySelectorAll('.probe-stream-sel').forEach(function (s) {
+        var i = +s.dataset.idx;
+        if (_prev[i] && results[i] && _prev[i].url === results[i].url && _keepSel[i]) {
+          s.value = _keepSel[i];
+        }
+      });
+      if (restored) updateCheckedN();
+    }
+    box._probeResults = results;
   }
 
   // 选流下拉的显示标签：类型 + 路径尾两段（完整 URL 悬浮 title）
