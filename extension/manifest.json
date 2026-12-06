@@ -10,7 +10,8 @@
     "notifications",
     "alarms",
     "nativeMessaging",
-    "downloads"
+    "downloads",
+    "webRequest"
   ],
   "host_permissions": [
     "<all_urls>",

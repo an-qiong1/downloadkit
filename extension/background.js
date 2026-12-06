@@ -91,6 +91,53 @@ async function ensureService() {
 // 每个标签页最近一次上报的状态；popup 打开时据此渲染
 const tabStates = new Map(); // tabId -> {page, creator, preview, ts}
 
+// ── 媒体嗅探（猫爪式，v0.5.0）─────────────────────────────────────
+// MV3 的 webRequest 能观察 URL/响应头（读不到 body，够用）。
+// 按 tabId 归集命中的媒体请求；popup/下载时与 content 上报的 DOM 媒体合并去重。
+const MEDIA_EXTS = /\.(m3u8|mpd|mp4|m4s|ts|flv|webm|mkv|mp3|m4a|aac|flac|ogg|wav|opus)(\?|$)/i;
+const MEDIA_MIMES = /^(video|audio)\//i;
+const MAX_SNIFFED = 40;
+const SNIFF_TTL_MS = 5 * 60 * 1000; // 5 分钟内的流算新鲜（签名类地址会过期）
+const sniffed = new Map(); // tabId -> Map<url, {url, mediaKind, mime, ts, from:'sniff'}>
+
+/** 记录一条媒体请求。 */
+function noteMedia(tabId, url, mime) {
+  if (tabId == null || tabId < 0 || !url || !/^https?:/.test(url)) return;
+  const isSeg = /\.m3u8|\.mpd/i.test(url);
+  let isMedia = isSeg || MEDIA_EXTS.test(url) || MEDIA_MIMES.test(mime || "");
+  if (!isMedia) return;
+  let m = sniffed.get(tabId);
+  if (!m) { m = new Map(); sniffed.set(tabId, m); }
+  const mediaKind = /^audio\//i.test(mime || "") || /\.(mp3|m4a|aac|flac|ogg|wav|opus)(\?|$)/i.test(url)
+    ? "audio" : (isSeg ? "stream" : "video");
+  m.set(url, { url, mediaKind, mime: mime || "", ts: Date.now(), from: "sniff" });
+  if (m.size > MAX_SNIFFED) {
+    const oldest = m.keys().next().value;
+    m.delete(oldest);
+  }
+}
+
+chrome.webRequest.onResponseReceived.addListener(
+  (d) => { noteMedia(d.tabId, d.url, (d.responseHeaders || []).find((h) => h.name.toLowerCase() === "content-type")?.value || ""); },
+  { urls: ["<all_urls>"] }
+);
+
+/** 取某 tab 当前嗅探到的新鲜媒体（给下载/UI 用）。 */
+function getSniffed(tabId) {
+  const m = sniffed.get(tabId);
+  if (!m) return [];
+  const now = Date.now();
+  const out = [];
+  for (const [url, rec] of m) {
+    if (now - rec.ts > SNIFF_TTL_MS) { m.delete(url); continue; }
+    out.push(rec);
+  }
+  return out;
+}
+
+// 标签页关闭时清理嗅探缓存
+chrome.tabs.onRemoved.addListener((tabId) => { sniffed.delete(tabId); });
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!sender.tab || sender.tab.id === undefined) return;
   if (msg && msg.type === "pageState") {
@@ -195,6 +242,162 @@ async function submitDownload(input, opts = {}) {
   return data;
 }
 
+// ── 自动双模式路由（v0.5.0）─────────────────────────────────────
+// 规则（无开关，全自动）：
+//   1. 音乐平台 → client（轻量给不了命名/歌词/封面/入库）
+//   2. 分片流(m3u8/mpd) → client（浏览器只下到索引文件）
+//   3. 完整文件直链(mp4/mp3/m4a/...) → light（浏览器直下，秒下）
+//   4. 拿不准 → client（兜底，绝不给用户废文件）
+//   5. light 下载失败/异常小 → 自动转 client 重下
+
+const DIRECT_EXTS = /\.(mp4|mp3|m4a|aac|flac|ogg|wav|opus|webm|mkv)(\?|$)/i;
+const STREAM_EXTS = /\.(m3u8|mpd)(\?|$)/i;
+const MUSIC_PLATFORMS = ["netease", "kugou", "kuwo", "qqmusic", "music"];
+
+/** 决定下载模式。@returns {{mode:'light'|'client', reason:string, item:object|null}} */
+function decideMode(page, items) {
+  const p = (page && page.platform) || "generic";
+  if (MUSIC_PLATFORMS.includes(p)) {
+    return { mode: "client", reason: "music", item: null };
+  }
+  if (!items || !items.length) return { mode: "client", reason: "no-media", item: null };
+  // 有分片流优先（选第一个流）；否则找直链
+  const stream = items.find((i) => STREAM_EXTS.test(i.url) || i.mediaKind === "stream");
+  if (stream) return { mode: "client", reason: "stream", item: stream };
+  const direct = items.find((i) => DIRECT_EXTS.test(i.url) || i.mediaKind === "video" || i.mediaKind === "audio");
+  if (direct) return { mode: "light", reason: "direct", item: direct };
+  return { mode: "client", reason: "unknown", item: items[0] };
+}
+
+/** 文件名：从页面标题/URL 生成安全名。 */
+function safeName(s, fallback) {
+  let n = String(s || "").replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim().slice(0, 80);
+  return n || fallback || "download";
+}
+
+/** 轻量模式：浏览器直下单个媒体 URL。返回 Promise<{ok, downloadId, url}>。 */
+function lightDownload(url, filename) {
+  return new Promise((resolve) => {
+    chrome.downloads.download({
+      url,
+      filename: filename || undefined,
+      conflictAction: "uniquify",
+      saveAs: false,
+    }, (id) => {
+      if (chrome.runtime.lastError || !id) {
+        resolve({ ok: false, error: String((chrome.runtime.lastError && chrome.runtime.lastError.message) || "download failed") });
+        return;
+      }
+      // 监听完成，检查文件大小是否异常小
+      const onChanged = (delta) => {
+        if (delta.id !== id || !delta.state) return;
+        if (delta.state.current === "interrupted") {
+          chrome.downloads.onChanged.removeListener(onChanged);
+          resolve({ ok: false, error: "下载被中断" });
+          return;
+        }
+        if (delta.state.current === "complete") {
+          chrome.downloads.onChanged.removeListener(onChanged);
+          chrome.downloads.search({ id }, (rows) => {
+            const bytes = rows && rows[0] ? (rows[0].totalBytes || 0) : 0;
+            resolve({ ok: true, downloadId: id, bytes });
+          });
+        }
+      };
+      chrome.downloads.onChanged.addListener(onChanged);
+    });
+  });
+}
+
+/** 客户端模式：按页面类型走对应后端端点。 */
+async function clientDownload(page, item, hint) {
+  const platform = (page && page.platform) || "generic";
+  const title = (page && page.title) || "";
+
+  if (MUSIC_PLATFORMS.includes(platform)) {
+    // 音乐：先 song-info 拿元数据，再 /api/download 入库
+    const songUrl = (page && page.url) || (hint && hint.url) || "";
+    const got = await fetchServiceApi("/api/song-info", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: songUrl }),
+    });
+    if (!got) throw new Error("DownloadKit 服务未启动");
+    const sr = await got.resp.json();
+    const song = sr.song || {};
+    if (song.unsupported) throw new Error(song.title || "该音乐平台暂不支持解析，请用软件搜索框下载");
+    if (!song.song_id) throw new Error("未能解析歌曲 ID");
+    const d = await fetchServiceApi("/api/download", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: song.title || title, artist: song.artist || "", platform: song.platform || platform, song_id: song.song_id }),
+    });
+    if (!d) throw new Error("DownloadKit 服务未启动");
+    const data = await d.resp.json();
+    if (!data.task_id) throw new Error("音乐任务提交失败");
+    return { task_id: data.task_id, kind: "music", pollPath: "/api/download/" };
+  }
+
+  // 视频/分片/兜底：走 /api/video/download（url + platform + 命名提示 + referer）
+  const mediaUrl = (item && item.url) || (page && page.url) || "";
+  if (!mediaUrl) throw new Error("没有可下载的媒体地址");
+  const d = await fetchServiceApi("/api/video/download", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url: mediaUrl,
+      platform: platform === "generic" ? "generic" : platform,
+      filename_hint: safeName(title || hint, "video"),
+      referer: (page && page.url) || "",
+    }),
+  });
+  if (!d) throw new Error("DownloadKit 服务未启动");
+  if (!d.resp.ok) {
+    const txt = await d.resp.text();
+    throw new Error(`视频任务提交失败 HTTP ${d.resp.status}: ${txt.slice(0, 160)}`);
+  }
+  const data = await d.resp.json();
+  if (!data.task_id) throw new Error("视频任务未返回 ID");
+  return { task_id: data.task_id, kind: "video", pollPath: "/api/video/" };
+}
+
+/** 智能下载总入口：自动选 light/client，light 失败自动转 client。 */
+async function downloadSmart(page, items, hint) {
+  const decision = decideMode(page, items);
+  const label = safeName((page && page.title) || (hint && hint.url) || "下载任务", "下载任务");
+
+  if (decision.mode === "light") {
+    const fname = label + extOf(decision.item.url);
+    const r = await lightDownload(decision.item.url, fname);
+    // 文件异常小（视频<100KB / 音频<50KB）→ 自动转 client
+    const tooSmall = r.ok && r.bytes > 0 && r.bytes < ((decision.item.mediaKind === "audio") ? 50 * 1024 : 100 * 1024);
+    if (r.ok && !tooSmall) {
+      return { task_id: "direct-" + r.downloadId, kind: "direct", status: "done", direct: true, label };
+    }
+    // 轻量失败/异常小 → client 重下
+    const r2 = await clientDownload(page, decision.item, hint);
+    r2.fallbackFrom = `轻量${r.ok ? "文件异常小" : "失败"}，已自动转客户端`;
+    r2.label = label;
+    return r2;
+  }
+
+  const r = await clientDownload(page, decision.item, hint);
+  r.label = label;
+  r.reason = decision.reason;
+  return r;
+}
+
+function extOf(url) {
+  const m = String(url).match(/\.(mp4|mp3|m4a|aac|flac|ogg|wav|opus|webm|mkv)(\?|$)/i);
+  return m ? "." + m[1].toLowerCase() : "";
+}
+
+/** 查询任务状态（按登记时的 pollPath 选端点）。 */
+async function queryTaskByPath(taskId, pollPath) {
+  const path = pollPath || "/api/agent/tasks/";
+  const got = await fetchServiceApi(`${path}${taskId}`);
+  if (!got) throw new Error("DownloadKit 服务未启动");
+  if (!got.resp.ok) throw new Error(`查询失败 HTTP ${got.resp.status}`);
+  return got.resp.json();
+}
+
 /** 查询任务状态。 */
 async function queryTask(taskId) {
   const got = await fetchServiceApi(`/api/agent/tasks/${taskId}`);
@@ -281,6 +484,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: true, task: d });
       })
       .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "smartDownload") {
+    (async () => {
+      // 确保服务可用（音乐/分片需要；直链不需要，但提前拉起不影响直链分支）
+      const items = Array.isArray(msg.items) ? msg.items : [];
+      const decision = decideMode(msg.page, items);
+      if (decision.mode === "client") await ensureService();
+      const d = await downloadSmart(msg.page, items, msg.hint);
+      if (d.direct) {
+        sendResponse({ ok: true, task: d });
+        return;
+      }
+      registerTask(d.task_id, {
+        input: (decision.item && decision.item.url) || (msg.page && msg.page.url) || "",
+        kind: d.kind,
+        label: d.label || msg.label || trimLabel(msg.page && msg.page.url),
+        options: { pollPath: d.pollPath, mode: "smart", reason: d.reason, fallbackFrom: d.fallbackFrom },
+      });
+      sendResponse({ ok: true, task: d });
+    })().catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg.type === "getSniffed") {
+    sendResponse({ ok: true, items: getSniffed(msg.tabId) });
     return true;
   }
   if (msg.type === "queryTask") {
@@ -683,7 +911,7 @@ async function pollTasks() {
   if (!active.length) return;
   for (const rec of active) {
     try {
-      const t = await queryTask(rec.taskId);
+      const t = await queryTaskByPath(rec.taskId, rec.options && rec.options.pollPath);
       const done = ["done", "failed", "cancelled", "error"].includes(t.status);
       await updateTask(rec.taskId, {
         status: t.status,
@@ -729,6 +957,7 @@ ensurePollAlarm();
 // ── 自检导出（供验证脚本/调试从 SW 上下文直接调用） ──────────────────
 globalThis.__dlk = {
   findService, clearServiceCache, ensureService, submitDownload, queryTask, cancelTask, pauseTask, resumeTask, getStateForTab,
+  decideMode, downloadSmart, clientDownload, lightDownload, getSniffed, noteMedia, queryTaskByPath,
   registerTask, listTasks, pollTasks, retryTask, downloadImagesDirect, makeTaskRecord, pruneTasks,
   queueAdd, queueRemove, queueClear, queueList, queueDownloadAll, queueAutoAdd,
   backfillQueueCover,
