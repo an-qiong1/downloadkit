@@ -253,7 +253,7 @@ allow_origins = ["http://127.0.0.1:8765", "http://localhost:8765"]
 ## 测试
 
 ```bash
-# 全量（当前 1006 passed / 6 skipped）
+# 全量（当前 1785 passed / 6 skipped）
 $env:PYTHONIOENCODING='utf-8'; .\.venv\Scripts\python.exe -m pytest tests -q
 
 # 指定用例
