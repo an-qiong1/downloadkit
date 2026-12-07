@@ -360,7 +360,7 @@
     }).finally(function() {
       $('#settings-save').disabled = false;
       $('#settings-save').innerHTML = '<i data-lucide="save"></i>保存';
-      lucide.createIcons();
+      lucide.createIcons({ root: $('#settings-save') });
     });
   }
 

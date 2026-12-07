@@ -11,7 +11,10 @@
     state.activeTab = tab;
     
     $$('.nav-item').forEach(function(item) {
-      item.classList.toggle('active', item.dataset.tab === tab);
+      var on = item.dataset.tab === tab;
+      item.classList.toggle('active', on);
+      if (on) item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
     });
     
     $$('.tab-panel').forEach(function(panel) {
@@ -103,8 +106,14 @@
   });
 
   $$('.nav-item').forEach(function(item) {
+    // <a> 没有 href：补可聚焦 + 键盘触发，aria-current 由 switchTab 维护
+    item.setAttribute('tabindex', '0');
+    item.setAttribute('role', 'button');
     item.addEventListener('click', function() {
       switchTab(item.dataset.tab);
+    });
+    item.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); }
     });
   });
 
@@ -202,7 +211,8 @@
       if (btn) {
         var dark = theme === 'dark' || (theme === null && systemPrefersDark());
         btn.innerHTML = '<i data-lucide="' + (dark ? 'sun' : 'moon') + '"></i>';
-        if (window.lucide && lucide.createIcons) lucide.createIcons();
+        // 只重建按钮自己的图标（PF1 口径：别做全文档 createIcons）
+        if (window.lucide && lucide.createIcons) lucide.createIcons({ root: btn });
       }
     }
 

@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261205-md3">
+<link rel="stylesheet" href="css/main.css?v=20261207a">
 </head>
 <body>
 
@@ -150,7 +150,7 @@
           <!-- 添加订阅 -->
           <div class="card">
             <div class="card-title">订阅抖音创作者</div>
-            <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;margin-bottom:12px">
+            <div class="hint-text hint-block">
               粘贴创作者主页链接，订阅后他会发的新作品会被自动发现并下载。
             </div>
             <div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">
@@ -164,7 +164,7 @@
                 <i data-lucide="eye"></i> 预览
               </button>
             </div>
-            <div id="sub-msg" style="display:none;margin-top:10px;padding:8px 10px;border-radius:6px;font-size:12px;line-height:1.6"></div>
+            <div id="sub-msg" style="display:none"></div>
           </div>
 
           <!-- 自动检查（A5） -->
@@ -172,17 +172,17 @@
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
               <div style="flex:1;min-width:240px">
                 <div class="card-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">自动检查新作品<span class="sub-freq-badge" id="sub-freq-badge">每 60 分钟</span></div>
-                <div style="font-size:12px;color:var(--text-secondary);line-height:1.6">
+                <div class="hint-text">
                   打开后按固定间隔在后台检查所有订阅并自动下载新作品（默认 60 分钟一次、带随机浮动，太频繁会触发验证码）。
                 </div>
               </div>
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;white-space:nowrap">
+              <label class="inline-switch-label">
                 <input type="checkbox" class="switch" id="sub-poller-toggle"> 启用
               </label>
             </div>
 
             <div id="sub-poller-options" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
-              <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--text-secondary)">
+              <div class="poller-row">
                 <label>检查方式
                   <select class="search-input compact" id="sub-poller-mode" style="margin-left:6px">
                     <option value="interval">按间隔</option>
@@ -213,12 +213,12 @@
                   </select>
                 </label>
               </div>
-              <div id="sub-poller-status" style="display:none;margin-top:10px;padding:8px 10px;border-radius:6px;font-size:12px;line-height:1.7"></div>
+              <div id="sub-poller-status" style="display:none"></div>
             </div>
           </div>
 
           <!-- 总览 -->
-          <div id="sub-stats" style="display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin-bottom:10px;align-items:center;flex-wrap:wrap"></div>
+          <div id="sub-stats"></div>
 
           <!-- 本次检查策略（P2-3）：常驻展示，点「检查全部更新」时读当前值。
                默认值 = 现有行为（下载、单轮 1 个、跟随各创作者设置），不改任何人的订阅配置。
@@ -589,8 +589,8 @@
           <div class="help-head">
             <button class="btn btn-secondary" id="help-back"><i data-lucide="arrow-left"></i>返回</button>
             <div>
-              <h3 style="margin-bottom:2px;font-weight:600">解答</h3>
-              <div style="font-size:12px;color:var(--text-secondary)">配置说明 · 常见问题 · 报错对照</div>
+              <h3 class="help-title">解答</h3>
+              <div class="hint-text">配置说明 · 常见问题 · 报错对照</div>
             </div>
             <input id="help-search" class="search-input" type="search" aria-label="搜索解答"
                    placeholder="搜索解答…（标题 / 报错 / 关键词）"
@@ -617,7 +617,7 @@
                   <li><code>images</code> — 图片</li>
                   <li><code>animated</code> — 实况照片</li>
                 </ul>
-                <p>设置页「下载」组第一行就是总目录，旁边「打开」可以直接打开；展开「高级设置」→「存放位置」会列出每个分类的实际路径。</p>
+                <p>设置 → 通用，「下载」组第一行就是总目录，旁边「打开」可以直接打开；下方「存放位置」会列出每个分类的实际路径。</p>
                 <p class="help-note">v0.4.1 起会把老版本散落在系统下载目录里的 music / videos / animated 文件自动搬进总目录；搬不动的留在原地，原目录非空不会删。</p>
               </section>
 
@@ -626,11 +626,11 @@
                 <h4>哪些平台要登录</h4>
                 <p><b>必须登录：</b></p>
                 <ul>
-                  <li><b>抖音</b> —— 解析作品、创作者订阅都要登录态。设置首屏就有「扫码登录」，用抖音 App 扫一次<b>长期有效</b>，之后不用再管。</li>
+                  <li><b>抖音</b> —— 解析作品、创作者订阅都要登录态。设置 → 账号登录就有「扫码登录」，用抖音 App 扫一次<b>长期有效</b>，之后不用再管。</li>
                 </ul>
                 <p><b>可选登录：</b></p>
                 <ul>
-                  <li><b>B站</b> —— 不登录也能下，但 1080P 高清要登录。设置 →「高级设置」→「B站登录」→「扫码登录」，在弹出的窗口里用 B站 App 扫一次即可，之后不用再管。</li>
+                  <li><b>B站</b> —— 不登录也能下，但 1080P 高清要登录。设置 → 账号登录 → B站「扫码登录」，在弹出的窗口里用 B站 App 扫一次即可，之后不用再管。</li>
                   <li><b>YouTube / 小红书 / 网易云 / QQ音乐 / 咪咕 / 酷狗 / 酷我</b> —— 公开内容不需要登录。</li>
                 </ul>
                 <p class="help-warn">登录窗口和下载不能同时进行，有下载任务时会暂时无法登录 —— 先把队列清空再扫码。</p>
@@ -642,13 +642,13 @@
                 <h4>常见问题</h4>
                 <dl class="help-faq">
                   <dt>刚装好，需要先配什么吗？</dt>
-                  <dd>不用。默认值开箱即用：搜索、粘贴链接解析、下载全都直接能跑。设置页首屏只有下载目录、重名策略、并发数、开机自启和抖音登录，其余都收在「高级设置」里，不展开也不影响使用。</dd>
+                  <dd>不用。默认值开箱即用：搜索、粘贴链接解析、下载全都直接能跑。设置页分「通用 / 账号登录 / 网络代理 / 关于」四类，日常只用「通用」（下载目录、重名策略、并发数、开机自启），不碰其他分类也不影响使用。</dd>
 
                   <dt>下载的文件找不到了？</dt>
-                  <dd>设置 →「下载」组第一行就是总目录，旁边「打开」可以直接打开；想知道每个分类落到哪，展开「高级设置」→「存放位置」。</dd>
+                  <dd>设置 → 通用，「下载」组第一行就是总目录，旁边「打开」可以直接打开；想知道每个分类落到哪，看下方「存放位置」。</dd>
 
                   <dt>抖音视频解析失败？</dt>
-                  <dd>多半是没登录，回设置页首屏点「扫码登录」扫一次（见上面「哪些平台要登录」）。如果链接本身失效了，重新复制一条分享链接再试。</dd>
+                  <dd>多半是没登录，到设置 → 账号登录 点「扫码登录」扫一次（见上面「哪些平台要登录」）。如果链接本身失效了，重新复制一条分享链接再试。</dd>
 
                   <dt>提示「短链解析失败(1/3) … 后重试」？</dt>
                   <dd>程序会自动隔一段时间重试。抖音的分享短链有频率限制，短时间内连续解析容易被挡，稍等几分钟再贴新链接。</dd>
@@ -657,13 +657,13 @@
                   <dd>常见三种原因：歌单不存在、链接里缺了歌单 id、或网络问题 —— 先核对链接是否完整，再看网络。</dd>
 
                   <dt>文件重名怎么处理？</dt>
-                  <dd>设置 →「文件重名策略」三选一：跳过（默认）/ 自动重命名 / 覆盖。改动需重启生效。</dd>
+                  <dd>设置 → 通用 →「文件重名策略」三选一：跳过（默认）/ 自动重命名 / 覆盖。改动需重启生效。</dd>
 
                   <dt>关掉窗口程序还在跑吗？</dt>
-                  <dd>「开机自动启动」在设置首屏；「关闭窗口时最小化到托盘」在「高级设置」→「启动行为」。开了托盘就常驻后台、订阅检查不中断。托盘是下次启动生效，自启勾上立即写注册表。</dd>
+                  <dd>「开机自动启动」「关闭窗口时最小化到托盘」都在设置 → 通用 →「启动行为」。开了托盘就常驻后台、订阅检查不中断。托盘是下次启动生效，自启勾上立即写注册表。</dd>
 
                   <dt>B站想下 1080P？</dt>
-                  <dd>1080P 需要登录态，到「高级设置」→「B站登录」→「扫码登录」，用 B站 App 扫一次即可，见上面「哪些平台要登录」。</dd>
+                  <dd>1080P 需要登录态，到设置 → 账号登录 → B站「扫码登录」，用 B站 App 扫一次即可，见上面「哪些平台要登录」。</dd>
                 </dl>
               </section>
 
@@ -693,7 +693,7 @@
                     <tr>
                       <td>返回的不是视频数据（错误页）</td>
                       <td>视频流签名过期，或被代理拦截</td>
-                      <td>在队列里点重试；内网环境检查「高级设置」里的代理</td>
+                      <td>在队列里点重试；内网环境检查设置 →「网络代理」</td>
                     </tr>
                     <tr>
                       <td>加载设置失败 / 设置保存失败</td>
@@ -702,7 +702,7 @@
                     </tr>
                   </tbody>
                 </table>
-                <p class="help-note">拿不准就把「高级设置」→「日志级别」调成 DEBUG（需重启），重现一次问题，报错会带出更多信息。</p>
+                <p class="help-note">拿不准就把设置 → 通用 →「下载行为」里的「日志级别」调成 DEBUG（需重启），重现一次问题，报错会带出更多信息。</p>
               </section>
 
               <!-- 搜索无结果时的空状态（help.js filterHelp 控制） -->
@@ -726,19 +726,19 @@
 <!-- Toast容器 -->
 <div class="toast-container" id="toast-container" role="status" aria-live="polite"></div>
 
-<script src="js/utils.js?v=20261003a"></script>
+<script src="js/utils.js?v=20261207a"></script>
 <script src="js/unified.js?v=20261204a"></script>
-<script src="js/music.js?v=20261019a"></script>
-<script src="js/resource.js?v=20261019a"></script>
+<script src="js/music.js?v=20261207a"></script>
+<script src="js/resource.js?v=20261207a"></script>
 <script src="js/files.js?v=20260927m"></script>
 <script src="js/queue.js?v=20261019a"></script>
-<script src="js/settings.js?v=20261019b"></script>
+<script src="js/settings.js?v=20261207a"></script>
 <script src="js/douyin-login.js?v=20261019b"></script>
 <script src="js/bilibili-login.js?v=20261019a"></script>
 <script src="js/netease-login.js?v=20261024a"></script>
-<script src="js/subscriptions.js?v=20260927m"></script>
-<script src="js/collections.js?v=20261019a"></script>
+<script src="js/subscriptions.js?v=20261207a"></script>
+<script src="js/collections.js?v=20261207a"></script>
 <script src="js/help.js?v=20260927g"></script>
-<script src="js/app.js?v=20260927c"></script>
+<script src="js/app.js?v=20261207a"></script>
 </body>
 </html>

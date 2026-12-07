@@ -223,10 +223,14 @@
     init();
   }
 
-  // 切到设置页时刷新一次，避免状态过期
+  // 进设置页 / 在设置页内切到「账号登录」分类时刷新一次，避免状态过期。
+  // nav-item 是 <a>、分类按钮里有图标，点击目标常是内部元素，必须 closest 向上找；
+  // 2026-12-07 三级菜单重构后登录块挪进 account 分类，切分类也要触发刷新。
   document.addEventListener('click', function (e) {
     var t = e.target;
-    if (t && t.dataset && t.dataset.tab === 'settings' && elRefresh()) {
+    if (!t || !t.closest) return;
+    var hit = t.closest('[data-tab="settings"]') || t.closest('[data-settings-section="account"]');
+    if (hit && elRefresh()) {
       setTimeout(refresh, 200);
     }
   });

@@ -56,6 +56,7 @@
     $('#coll-add-btn').addEventListener('click', function() {
       $('#coll-add-url').value = '';
       $('#coll-add-modal').style.display = 'flex';
+      $('#coll-add-url').focus();
     });
     $('#coll-add-cancel').addEventListener('click', function() {
       $('#coll-add-modal').style.display = 'none';

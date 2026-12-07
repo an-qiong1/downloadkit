@@ -23,8 +23,8 @@
     m.style.display = 'block';
     m.textContent = text;
     var bg = 'var(--bg-tertiary)', fg = 'var(--text-secondary)';
-    if (kind === 'error') { bg = 'rgba(220,38,38,0.10)'; fg = 'var(--error)'; }
-    else if (kind === 'ok') { bg = 'rgba(22,163,74,0.10)'; fg = 'var(--success)'; }
+    if (kind === 'error') { bg = 'var(--md-error-container)'; fg = 'var(--error)'; }
+    else if (kind === 'ok') { bg = 'var(--md-success-container)'; fg = 'var(--success)'; }
     else if (kind === 'busy') { fg = 'var(--warning)'; }
     m.style.background = bg;
     m.style.color = fg;
@@ -274,7 +274,7 @@
     var inBackoff = !!(bo && bo.getTime() > Date.now());
 
     var tone = 'var(--bg-tertiary)', fg = 'var(--text-secondary)';
-    if (inBackoff || p.needs_login) { tone = 'rgba(220,38,38,0.10)'; fg = 'var(--error)'; }
+    if (inBackoff || p.needs_login) { tone = 'var(--md-error-container)'; fg = 'var(--error)'; }
 
     var lines = [];
     if (isDaily) {
@@ -293,7 +293,7 @@
     }
 
     if (p.needs_login) {
-      lines.push('登录已失效，请到「设置 → 抖音账号登录」重新扫码，' +
+      lines.push('登录已失效，请到「设置 → 账号登录」重新扫码，' +
                  '否则不会再自动检查');
     }
 
