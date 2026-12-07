@@ -344,20 +344,9 @@ body {
   padding: 0 var(--md-space-2) var(--md-space-4);
 }
 
-.nav-section {
-  margin-bottom: 8px;
-}
-
-.nav-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  padding: 12px 12px 6px;
-}
-
-/* 导航项 —— MD3 状态层 + 选中指示条 */
+/* 导航项 —— MD3 状态层 + 选中指示条
+   2026-12-07 取消「功能/管理」分组，七个入口平铺（订阅与歌单同为内容清单，
+   分组标准不统一）；对应 .nav-section/.nav-label 死规则已删。 */
 .nav-item {
   position: relative;
   display: flex;
