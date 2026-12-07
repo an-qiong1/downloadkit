@@ -253,6 +253,10 @@
     var dlLabel = el('sub-poller-daily-label');
     if (dlLabel) dlLabel.style.display = isDaily ? '' : 'none';
 
+    // 服务端回写后同步 MD3 控件：必须在上面原生 select 的 value 全部写完之后，
+    // 否则 stepper 读到的是上一次的值（间隔会卡在 15 而不是服务端的 60）。
+    syncAllEnhance();
+
     if (!box) return;
     if (!p.enabled) {
       box.style.display = 'none';
@@ -671,6 +675,159 @@
 
   // 策略区的控件是静态 HTML，init 时绑一次即可。
   // data-prev 记「上次确认过的值」，选 all 被取消时靠它回滚。
+  // ---------- 少值控件渐进增强：原生 select → MD3 chip 组 / 数字 stepper ----------
+  // 原生 select 在 WebView2 里是系统控件：字体不跟随主题、展开是系统菜单，
+  // 跟卡片区和 MD3 token 体系割裂（用户反馈「像上世纪老网页」）。
+  // 策略：保留 select 在 DOM 当数据源（bindPollerField / readStrategy / bindStrategy
+  // 全部零改动），视觉隐藏它，前面挂一层 MD3 控件；用户点 MD3 控件时写回 select
+  // 并派发 change，服务端回写（renderPoller）时反向同步 MD3 控件。
+  var ENHANCE = {
+    'sub-poller-mode': 'chips',
+    'sub-poller-maxnew': 'chips',
+    'strat-maxnew': 'chips',
+    'strat-scope': 'chips',
+    'sub-poller-interval': 'stepper'
+  };
+  var STEP_MIN = 15, STEP_MAX = 1440, STEP_BY = 15;
+
+  function ensureOption(sel, value, label) {
+    value = String(value);
+    var opts = sel.options, opt = null;
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i].value === value) { opt = opts[i]; break; }
+    }
+    if (!opt) {
+      opt = document.createElement('option');
+      opt.value = value;
+      opt.textContent = label || value;
+      sel.appendChild(opt);
+    }
+    return opt;
+  }
+
+  // quiet：只写值不派发 change（服务端回写用，避免触发 savePoller 死循环）
+  function setNativeQuiet(sel, value, label) {
+    if (sel && sel.tagName === 'SELECT') ensureOption(sel, value, label);
+    if (sel) sel.value = String(value);
+  }
+
+  // loud：写值 + 派发 change（用户点 MD3 控件用，驱动既有业务逻辑）
+  function setNativeLoud(sel, value, label) {
+    setNativeQuiet(sel, value, label);
+    if (sel) sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function syncEnhance(sel) {
+    if (!sel) return;
+    var host = sel.parentNode;
+    if (!host || !host.classList || !host.classList.contains('enhance-host')) return;
+    var val = String(sel.value);
+    if (host.classList.contains('is-chips')) {
+      host.querySelectorAll('.seg-chip').forEach(function (b) {
+        var on = b.dataset.value === val;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    } else if (host.classList.contains('is-stepper')) {
+      var inp = host.querySelector('.step-value');
+      var unit = host.querySelector('.step-unit');
+      var n = parseInt(val, 10); if (!(n >= STEP_MIN)) n = 60;
+      if (inp) inp.value = String(n);
+      if (unit) unit.textContent = fmtInterval(n);
+    }
+  }
+
+  function syncAllEnhance() {
+    Object.keys(ENHANCE).forEach(function (id) { syncEnhance(el(id)); });
+  }
+
+  function buildChips(sel) {
+    var host = document.createElement('span');
+    host.className = 'enhance-host is-chips';
+    sel.parentNode.insertBefore(host, sel);
+    host.appendChild(sel);
+    [].slice.call(sel.options).forEach(function (o) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg-chip';
+      b.dataset.value = o.value;
+      b.textContent = o.textContent;
+      b.addEventListener('click', function (e) {
+        e.preventDefault();   // 别让外层 label 把点击转发给隐藏的原生 select
+        if (sel.disabled) return;
+        setNativeLoud(sel, o.value);
+        syncEnhance(sel);
+      });
+      host.appendChild(b);
+    });
+    sel.addEventListener('change', function () { syncEnhance(sel); });
+  }
+
+  function buildStepper(sel) {
+    var host = document.createElement('span');
+    host.className = 'enhance-host is-stepper';
+    sel.parentNode.insertBefore(host, sel);
+    host.appendChild(sel);
+
+    function mk(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    var minus = mk('button', 'step-btn', '−');
+    minus.type = 'button'; minus.dataset.d = '-1'; minus.setAttribute('aria-label', '减少');
+    var wrap = mk('span', 'step-value-wrap');
+    var inp = mk('input', 'step-value');
+    inp.type = 'number'; inp.min = STEP_MIN; inp.max = STEP_MAX; inp.step = STEP_BY;
+    var unit = mk('span', 'step-unit');
+    wrap.appendChild(inp); wrap.appendChild(unit);
+    var plus = mk('button', 'step-btn', '+');
+    plus.type = 'button'; plus.dataset.d = '1'; plus.setAttribute('aria-label', '增加');
+    host.appendChild(minus); host.appendChild(wrap); host.appendChild(plus);
+
+    function commit(raw) {
+      var n = parseInt(raw, 10);
+      if (!(n >= STEP_MIN)) n = STEP_MIN;
+      if (n > STEP_MAX) n = STEP_MAX;
+      n = Math.round(n / STEP_BY) * STEP_BY;          // 对齐 15 分钟网格
+      n = Math.min(STEP_MAX, Math.max(STEP_MIN, n));
+      setNativeLoud(sel, n, fmtInterval(n));
+      inp.value = String(n);
+      unit.textContent = fmtInterval(n);
+    }
+    minus.addEventListener('click', function (e) {
+      e.preventDefault();
+      var cur = parseInt(sel.value, 10); if (!(cur >= STEP_MIN)) cur = 60;
+      commit(cur - STEP_BY);
+    });
+    plus.addEventListener('click', function (e) {
+      e.preventDefault();
+      var cur = parseInt(sel.value, 10); if (!(cur >= STEP_MIN)) cur = 60;
+      commit(cur + STEP_BY);
+    });
+    inp.addEventListener('change', function () { commit(inp.value); });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); commit(inp.value); }
+    });
+    sel.addEventListener('change', function () {
+      var n = parseInt(sel.value, 10); if (!(n >= STEP_MIN)) n = 60;
+      inp.value = String(n);
+      unit.textContent = fmtInterval(n);
+    });
+  }
+
+  function enhanceControls() {
+    Object.keys(ENHANCE).forEach(function (id) {
+      var sel = el(id);
+      if (!sel) return;
+      sel.classList.add('enhanced-native');
+      if (ENHANCE[id] === 'chips') buildChips(sel);
+      else buildStepper(sel);
+      syncEnhance(sel);
+    });
+  }
+
   function bindStrategy() {
     var sc = el('strat-scope');
     if (sc) {
@@ -729,6 +886,8 @@
     });
     // 检查策略（P2-3）：静态控件，直接绑
     bindStrategy();
+    // 少值控件渐进增强：select → MD3 chip / 数字 stepper（业务逻辑零改动）
+    enhanceControls();
 
     var input = el('sub-url');
     if (input) {
