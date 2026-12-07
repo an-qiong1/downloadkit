@@ -203,6 +203,12 @@
       return;
     }
     box.innerHTML = creators.map(creatorCard).join('');
+    // 卡片内的「往回补 N」数字框是每次 render 新建的，需要重新挂 stepper。
+    // 增强前它自带 style="display:none"（非 backfill 的卡），enhanceOne 会把
+    // 显隐状态迁到外层 host，所以这里只管挂、不用再手动设显隐。
+    document.querySelectorAll('#sub-list .sub-scope-n').forEach(function (inp) {
+      enhanceOne(inp, ENHANCE['sub-scope-n']);
+    });
     // 图片加载失败时切到首字回退头像（在容器上收窄 createIcons，避免全文档重建）。
     box.querySelectorAll('.sub-avatar-img').forEach(function (img) {
       img.addEventListener('error', function () {
@@ -653,9 +659,9 @@
     var card = sel.closest('div[data-sec]');
     var nInput = card ? card.querySelector('.sub-scope-n') : null;
     if (scope === 'backfill_n') {
-      if (nInput) nInput.style.display = '';
+      if (nInput) setEnhancedVisible(nInput, true);
     } else if (nInput) {
-      nInput.style.display = 'none';
+      setEnhancedVisible(nInput, false);
     }
 
     var param = '';
@@ -686,9 +692,10 @@
     'sub-poller-maxnew': 'chips',
     'strat-maxnew': 'chips',
     'strat-scope': 'chips',
-    'sub-poller-interval': 'stepper'
+    'sub-poller-interval': { kind: 'stepper', min: 15, max: 1440, by: 15, unit: 'interval' },
+    'strat-n': { kind: 'stepper', min: 1, max: 9999, by: 1, unit: '' },
+    'sub-scope-n': { kind: 'stepper', min: 1, max: 9999, by: 1, unit: '' }
   };
-  var STEP_MIN = 15, STEP_MAX = 1440, STEP_BY = 15;
 
   function ensureOption(sel, value, label) {
     value = String(value);
@@ -717,7 +724,11 @@
     if (sel) sel.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  function syncEnhance(sel) {
+  function unitText(cfg, n) {
+    return cfg.unit === 'interval' ? fmtInterval(n) : (cfg.unit || '');
+  }
+
+  function syncEnhance(sel, cfg) {
     if (!sel) return;
     var host = sel.parentNode;
     if (!host || !host.classList || !host.classList.contains('enhance-host')) return;
@@ -728,17 +739,24 @@
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
-    } else if (host.classList.contains('is-stepper')) {
+    } else if (host.classList.contains('is-stepper') && cfg) {
       var inp = host.querySelector('.step-value');
       var unit = host.querySelector('.step-unit');
-      var n = parseInt(val, 10); if (!(n >= STEP_MIN)) n = 60;
+      var n = parseInt(val, 10); if (!(n >= cfg.min)) n = cfg.min;
       if (inp) inp.value = String(n);
-      if (unit) unit.textContent = fmtInterval(n);
+      if (unit) unit.textContent = unitText(cfg, n);
     }
   }
 
   function syncAllEnhance() {
-    Object.keys(ENHANCE).forEach(function (id) { syncEnhance(el(id)); });
+    Object.keys(ENHANCE).forEach(function (id) {
+      var cfg = ENHANCE[id];
+      if (cfg && cfg.kind === 'stepper') {
+        document.querySelectorAll('#' + id).forEach(function (s) { syncEnhance(s, cfg); });
+      } else {
+        syncEnhance(el(id), typeof cfg === 'object' ? cfg : null);
+      }
+    });
   }
 
   function buildChips(sel) {
@@ -763,7 +781,7 @@
     sel.addEventListener('change', function () { syncEnhance(sel); });
   }
 
-  function buildStepper(sel) {
+  function buildStepper(sel, cfg) {
     var host = document.createElement('span');
     host.className = 'enhance-host is-stepper';
     sel.parentNode.insertBefore(host, sel);
@@ -779,7 +797,7 @@
     minus.type = 'button'; minus.dataset.d = '-1'; minus.setAttribute('aria-label', '减少');
     var wrap = mk('span', 'step-value-wrap');
     var inp = mk('input', 'step-value');
-    inp.type = 'number'; inp.min = STEP_MIN; inp.max = STEP_MAX; inp.step = STEP_BY;
+    inp.type = 'number'; inp.min = cfg.min; inp.max = cfg.max; inp.step = cfg.by;
     var unit = mk('span', 'step-unit');
     wrap.appendChild(inp); wrap.appendChild(unit);
     var plus = mk('button', 'step-btn', '+');
@@ -788,43 +806,59 @@
 
     function commit(raw) {
       var n = parseInt(raw, 10);
-      if (!(n >= STEP_MIN)) n = STEP_MIN;
-      if (n > STEP_MAX) n = STEP_MAX;
-      n = Math.round(n / STEP_BY) * STEP_BY;          // 对齐 15 分钟网格
-      n = Math.min(STEP_MAX, Math.max(STEP_MIN, n));
-      setNativeLoud(sel, n, fmtInterval(n));
+      if (!(n >= cfg.min)) n = cfg.min;
+      if (n > cfg.max) n = cfg.max;
+      n = Math.round(n / cfg.by) * cfg.by;          // 对齐网格（分钟 15、N 为 1）
+      n = Math.min(cfg.max, Math.max(cfg.min, n));
+      setNativeLoud(sel, n, unitText(cfg, n));
       inp.value = String(n);
-      unit.textContent = fmtInterval(n);
+      unit.textContent = unitText(cfg, n);
     }
     minus.addEventListener('click', function (e) {
       e.preventDefault();
-      var cur = parseInt(sel.value, 10); if (!(cur >= STEP_MIN)) cur = 60;
-      commit(cur - STEP_BY);
+      var cur = parseInt(sel.value, 10); if (!(cur >= cfg.min)) cur = cfg.min;
+      commit(cur - cfg.by);
     });
     plus.addEventListener('click', function (e) {
       e.preventDefault();
-      var cur = parseInt(sel.value, 10); if (!(cur >= STEP_MIN)) cur = 60;
-      commit(cur + STEP_BY);
+      var cur = parseInt(sel.value, 10); if (!(cur >= cfg.min)) cur = cfg.min;
+      commit(cur + cfg.by);
     });
     inp.addEventListener('change', function () { commit(inp.value); });
     inp.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); commit(inp.value); }
     });
-    sel.addEventListener('change', function () {
-      var n = parseInt(sel.value, 10); if (!(n >= STEP_MIN)) n = 60;
-      inp.value = String(n);
-      unit.textContent = fmtInterval(n);
-    });
+    sel.addEventListener('change', function () { syncEnhance(sel, cfg); });
+  }
+
+  function enhanceOne(sel, cfg) {
+    if (!sel || sel.parentNode && sel.parentNode.classList &&
+        sel.parentNode.classList.contains('enhance-host')) return;   // 已增强，幂等
+    // 增强前先记下原始显隐：原控件内联 display:none 的（如非 backfill 的 N 框），
+    // 增强后要把这个状态转移到外层 host，否则 host 会露出来。
+    var wasHidden = sel.style && sel.style.display === 'none';
+    sel.classList.add('enhanced-native');
+    if (cfg === 'chips') buildChips(sel);
+    else buildStepper(sel, cfg);
+    syncEnhance(sel, cfg && cfg.kind === 'stepper' ? cfg : null);
+    if (wasHidden) setEnhancedVisible(sel, false);
+  }
+
+  // 显隐作用于外层 host（原生控件已被视觉隐藏），没有 host 时回退到自身。
+  function setEnhancedVisible(inp, show) {
+    var host = inp && inp.parentNode;
+    var t = (host && host.classList && host.classList.contains('enhance-host')) ? host : inp;
+    if (t) t.style.display = show ? '' : 'none';
   }
 
   function enhanceControls() {
     Object.keys(ENHANCE).forEach(function (id) {
-      var sel = el(id);
-      if (!sel) return;
-      sel.classList.add('enhanced-native');
-      if (ENHANCE[id] === 'chips') buildChips(sel);
-      else buildStepper(sel);
-      syncEnhance(sel);
+      var cfg = ENHANCE[id];
+      if (cfg && cfg.kind === 'stepper') {
+        document.querySelectorAll('#' + id).forEach(function (s) { enhanceOne(s, cfg); });
+      } else {
+        enhanceOne(el(id), cfg);
+      }
     });
   }
 
@@ -844,6 +878,8 @@
         sc.dataset.prev = sc.value;
         var lab = el('strat-n-label');
         if (lab) lab.style.display = sc.value === 'backfill_n' ? '' : 'none';
+        // host 的显隐由 label 控制，但 label 里的 stepper 值要与原生同步
+        syncEnhance(el('strat-n'), ENHANCE['strat-n']);
       });
     }
     var n = el('strat-n');

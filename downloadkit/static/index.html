@@ -225,10 +225,14 @@
           <!-- 总览 -->
           <div id="sub-stats" style="display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin-bottom:10px;align-items:center;flex-wrap:wrap"></div>
 
-          <!-- 本次检查策略（P2-3）：默认收起，点「检查全部更新」时读当前值。
-               默认值 = 现有行为（下载、单轮 1 个、跟随各创作者设置），不改任何人的订阅配置 -->
-          <details id="sub-check-strategy">
-            <summary class="adv-sub-summary">本次检查策略（手动检查时展开）</summary>
+          <!-- 本次检查策略（P2-3）：常驻展示，点「检查全部更新」时读当前值。
+               默认值 = 现有行为（下载、单轮 1 个、跟随各创作者设置），不改任何人的订阅配置。
+               2026-12-07 去掉折叠：项数少、每次手动检查都要用，藏起来反而多一次点击。 -->
+          <div class="card strategy-card" id="sub-check-strategy">
+            <div class="card-title strategy-title">
+              本次检查策略
+              <span class="strategy-hint">手动检查时生效，不改订阅设置</span>
+            </div>
             <div class="adv-sub-panel">
               <label class="adv-sub-check">
                 <input type="checkbox" class="switch" id="strat-download" checked> 发现新作品就下载
@@ -250,12 +254,11 @@
                 </select>
               </label>
               <label id="strat-n-label" style="display:none">N
-                <input type="number" id="strat-n" min="1" max="9999" value="3"
+                <input type="number" id="strat-n" min="1" max="9999" step="1" value="3"
                        class="search-input compact adv-sub-n">
               </label>
-              <span class="adv-sub-note">仅对本次手动检查生效，不修改各创作者的订阅设置</span>
             </div>
-          </details>
+          </div>
 
           <!-- 列表 -->
           <div id="sub-list"></div>

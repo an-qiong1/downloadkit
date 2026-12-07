@@ -1021,6 +1021,28 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 .adv-sub-n { width: 66px; }
 .adv-sub-note { font-size: 11px; color: var(--md-text-tertiary); }
 
+/* 本次检查策略：2026-12-07 去掉折叠，改成常驻卡片。
+   原来藏在 <details> 里，但每次手动检查都要用，藏起来白多一次点击。 */
+.strategy-card { margin-bottom: var(--md-space-4); }
+.strategy-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+}
+.strategy-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--md-text-tertiary);
+}
+.strategy-card .adv-sub-panel {
+  margin-top: var(--md-space-2);
+  animation: none;                 /* 常驻内容不再需要展开淡入 */
+}
+/* N stepper 在 label 里跟文字留出间距（原来 .adv-sub-panel input 有 margin-left，
+   但 stepper 是 span 包着的，补一条） */
+.adv-sub-panel .enhance-host.is-stepper { margin-left: var(--md-space-2); }
+
 /* 通用一句说明（原先只有 .f-switch 下的 .f-hint 有样式，
    代理那行裸 .f-hint 是未定义类） */
 .f-hint {
