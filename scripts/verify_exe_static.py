@@ -15,6 +15,10 @@ TARGETS = [
     "downloadkit/static/js/collections.js",
     "downloadkit/static/js/queue.js",
     "downloadkit/static/js/resource.js",
+    # 2026-12-07 三级菜单/侧栏/chip 增强那批的主力文件
+    "downloadkit/static/js/app.js",
+    "downloadkit/static/js/settings.js",
+    "downloadkit/static/js/subscriptions.js",
 ]
 
 arc = CArchiveReader(EXE)
@@ -61,13 +65,17 @@ MARKERS = {
         b"content-visibility", b"contain-intrinsic-size", b"prefers-reduced-motion",
         b"nth-child(n+25)", b"adv-sub-panel",
     ],
-    "downloadkit/static/js/utils.js": [b"TOAST_MS", b"'leaving'"],
+    "downloadkit/static/js/utils.js": [b"TOAST_MS", b"'leaving'", b".remote-path-overlay"],
     "downloadkit/static/js/music.js": [b"findDlBtn", b"createIcons({ root: container })"],
     "downloadkit/static/js/files.js": [b"_filesRenderKey", b"createIcons({ root: listEl })"],
     "downloadkit/static/js/collections.js": [b"createIcons({ root: container })", b"findDlBtn"],
     "downloadkit/static/js/queue.js": [b"createIcons({ root: row.actions })"],
     "downloadkit/static/js/resource.js": [b"createIcons({ root: box })", b"_probeResults", b"url === results[i].url"],
     "downloadkit/static/index.html": [b'aria-live="polite"'],
+    # 2026-12-07 改动标记：三级菜单 / 侧栏吸底 / chip 增强 / Esc 兜底
+    "downloadkit/static/js/app.js": [b"dataset.settingsSection", b"aria-current"],
+    "downloadkit/static/js/settings.js": [b"enhance-host is-chips"],
+    "downloadkit/static/js/subscriptions.js": [b"seg-chip", b"var(--md-error-container)"],
 }
 print("\n=== 特征串断言（exe 内嵌字节里是否含本轮改动标记）===")
 mk_ok = True
