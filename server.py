@@ -3070,6 +3070,27 @@ async def api_subscriptions_poller_config(req: PollerConfigRequest):
         raise HTTPException(500, f"更新失败：{e}")
 
 
+@app.post("/api/subscriptions/{sec_uid}/refresh")
+async def api_subscriptions_refresh(sec_uid: str):
+    """只补抓创作者的头像/昵称，不抓作品、不建基线、不入队。
+
+    订阅时没抓到头像的旧记录用这个入口补一张，避免卡片一直显示占位。
+    """
+    from downloadkit.subscription_service import (
+        LoginRequired, refresh_creator_avatar,
+    )
+    try:
+        avatar = await refresh_creator_avatar(sec_uid)
+        return {"ok": True, "avatar": avatar}
+    except LoginRequired as e:
+        raise HTTPException(401, str(e))
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        logger.error(f"补抓头像失败: {e}", exc_info=True)
+        raise HTTPException(500, f"补抓失败：{e}")
+
+
 @app.get("/api/subscriptions/{sec_uid}")
 async def api_subscriptions_detail(sec_uid: str, limit: int = 50):
     """单个创作者详情 + 已发现的作品列表"""

@@ -108,54 +108,86 @@
     var t = c.last_result || '';
     if (!t) return '';
     var failed = t.indexOf('失败') === 0;
-    return '<span' + (failed ? ' style="color:var(--error)"' : '') + '>' +
+    return '<span class="sub-meta-status' + (failed ? ' is-error' : '') + '">' +
       escHtml(t) + '</span>';
+  }
+
+  // 头像回退色：按 sec_uid 取一个稳定的 MD3 容器配色，保证同一创作者颜色不变。
+  // 用调色板里的 token 角色，深色主题也会跟着走。
+  function avatarTone(seed) {
+    var palette = [
+      ['var(--md-primary-container)', 'var(--md-on-primary-container)'],
+      ['var(--md-secondary-container)', 'var(--md-on-secondary-container)'],
+      ['var(--md-tertiary-container)', 'var(--md-on-tertiary-container)'],
+      ['var(--md-success-container)', 'var(--md-on-success-container)'],
+      ['var(--md-warning-container)', 'var(--md-on-warning-container)']
+    ];
+    var h = 0;
+    seed = seed || '';
+    for (var i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+    return palette[h % palette.length];
+  }
+
+  // 头像：有 URL 用 img，加载失败 / 没 URL 时回退到昵称首字圆形头像。
+  // 旧版没 URL 时是一个 emoji 👤，既不是头像也不合 MD3。
+  function avatarMarkup(c) {
+    var nick = c.nickname || '';
+    var initial = (Array.from(nick)[0] || '?').toUpperCase();
+    var tone = avatarTone(c.sec_uid || nick);
+    var hasImg = !!c.avatar;
+    return '<span class="sub-avatar' + (hasImg ? '' : ' is-failed') + '" aria-hidden="true" ' +
+      'style="--av-bg:' + tone[0] + ';--av-fg:' + tone[1] + '">' +
+      (hasImg
+        ? '<img class="sub-avatar-img" src="' + escAttr(c.avatar) + '" alt="" ' +
+          'referrerpolicy="no-referrer" loading="lazy">'
+        : '') +
+      '<span class="sub-avatar-fallback">' + escHtml(initial) + '</span></span>';
   }
 
   function creatorCard(c) {
     var paused = !c.enabled;
-    var avatar = c.avatar
-      ? '<img src="' + escAttr(c.avatar) + '" referrerpolicy="no-referrer" ' +
-        'style="width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--bg-tertiary);flex-shrink:0">'
-      : '<div style="width:44px;height:44px;border-radius:50%;background:var(--bg-tertiary);' +
-        'display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px">👤</div>';
+    var nick = escHtml(c.nickname || '(未获取昵称)');
+    var avatar = avatarMarkup(c);
 
-    var link = c.home_url
-      ? '<a href="' + escAttr(c.home_url) + '" target="_blank" rel="noopener" ' +
-        'style="color:inherit;text-decoration:none;display:flex;gap:12px;align-items:center">' + avatar +
-        '<div style="min-width:0"><div style="font-size:14px;font-weight:500">' +
-        escHtml(c.nickname || '(未获取昵称)') + '</div>' +
-        '<div style="font-size:11px;color:var(--text-tertiary);overflow:hidden;' +
-        'text-overflow:ellipsis;white-space:nowrap;max-width:320px">' +
-        escHtml(c.sec_uid) + '</div></div></a>'
-      : '<div style="display:flex;gap:12px;align-items:center">' + avatar +
-        '<div><div style="font-size:14px;font-weight:500">' +
-        escHtml(c.nickname || '(未获取昵称)') + '</div></div></div>';
+    var title = c.home_url
+      ? '<a class="sub-card-title" href="' + escAttr(c.home_url) + '" target="_blank" ' +
+        'rel="noopener" title="打开主页">' + nick +
+        '<i data-lucide="external-link" class="sub-ext-icon"></i></a>'
+      : '<span class="sub-card-title">' + nick + '</span>';
 
-    return '<div data-sec="' + escAttr(c.sec_uid) + '" style="display:flex;gap:12px;' +
-      'align-items:center;padding:12px 14px;border:1px solid var(--border);' +
-      'border-radius:8px;margin-bottom:8px;background:var(--bg-secondary);' +
-      (paused ? 'opacity:0.6;' : '') + '">' +
-      '<div style="flex:1;min-width:0">' + link +
-      '<div style="margin-top:6px;font-size:11px;color:var(--text-secondary);display:flex;' +
-      'gap:12px;flex-wrap:wrap">' +
-      '<span>作品 ' + (c.works_count || 0) + ' 个</span>' +
-      '<span>上次检查 ' + fmtWhen(c.last_attempt || c.last_checked) + '</span>' +
-      statusSpan(c) +
-      '<span class="sub-scope-cell">范围 ' + scopeSelect(c) + '</span>' +
-      (paused ? '<span style="color:var(--warning)">已暂停</span>' : '') +
-      '</div></div>' +
-      '<div style="display:flex;gap:6px;flex-shrink:0">' +
-      (paused ? '' :
-        '<button class="btn btn-tonal" data-act="check" data-sec="' + escAttr(c.sec_uid) + '"' +
-        ' style="padding:5px 10px;font-size:12px">检查更新</button>') +
-      '<button class="btn btn-secondary" data-act="toggle" data-sec="' + escAttr(c.sec_uid) + '"' +
-      ' data-enabled="' + (c.enabled ? 1 : 0) + '" style="padding:5px 10px;font-size:12px">' +
-      (paused ? '恢复' : '暂停') + '</button>' +
-      '<button class="btn btn-secondary" data-act="detail" data-sec="' + escAttr(c.sec_uid) + '"' +
-      ' style="padding:5px 10px;font-size:12px">已发现</button>' +
-      '<button class="btn btn-secondary" data-act="remove" data-sec="' + escAttr(c.sec_uid) + '"' +
-      ' style="padding:5px 10px;font-size:12px;color:var(--error)">删除</button>' +
+    // 头像缺失时给一个补抓入口，不自动抓（抓主页要走浏览器、可能触发风控）。
+    var avatarFix = c.avatar ? '' :
+      '<button class="sub-avatar-fix" data-act="refresh" data-sec="' +
+      escAttr(c.sec_uid) + '" title="抓取头像"><i data-lucide="camera"></i></button>';
+
+    var meta = [
+      '<span class="sub-meta-item"><i data-lucide="film"></i>作品 ' + (c.works_count || 0) + '</span>',
+      '<span class="sub-meta-item"><i data-lucide="clock-3"></i>上次检查 ' +
+        escHtml(fmtWhen(c.last_attempt || c.last_checked)) + '</span>',
+      statusSpan(c),
+      '<span class="sub-scope-cell" title="下载范围（下次检查生效）">' +
+        '<i data-lucide="list-filter"></i>' + scopeSelect(c) + '</span>',
+      paused ? '<span class="sub-paused-chip">已暂停</span>' : ''
+    ].filter(Boolean).join('');
+
+    return '<div class="sub-card' + (paused ? ' is-paused' : '') + '" data-sec="' +
+      escAttr(c.sec_uid) + '">' +
+      '<div class="sub-card-avatar">' + avatar + avatarFix + '</div>' +
+      '<div class="sub-card-body">' +
+        '<div class="sub-card-head">' + title + '</div>' +
+        '<div class="sub-card-meta">' + meta + '</div>' +
+      '</div>' +
+      '<div class="sub-card-actions">' +
+        (paused ? '' :
+          '<button class="btn btn-tonal btn-xs" data-act="check" data-sec="' +
+          escAttr(c.sec_uid) + '"><i data-lucide="refresh-cw"></i>检查更新</button>') +
+        '<button class="btn btn-secondary btn-xs" data-act="toggle" data-sec="' +
+        escAttr(c.sec_uid) + '" data-enabled="' + (c.enabled ? 1 : 0) + '">' +
+        (paused ? '恢复' : '暂停') + '</button>' +
+        '<button class="btn btn-secondary btn-xs" data-act="detail" data-sec="' +
+        escAttr(c.sec_uid) + '">已发现</button>' +
+        '<button class="btn btn-danger btn-xs" data-act="remove" data-sec="' +
+        escAttr(c.sec_uid) + '">删除</button>' +
       '</div></div>';
   }
 
@@ -164,11 +196,20 @@
     if (!box) return;
     if (!creators || !creators.length) {
       box.innerHTML = '<div class="empty-state">' +
+        '<div class="empty-icon"><i data-lucide="users"></i></div>' +
         '<div class="empty-title">还没有订阅任何创作者</div>' +
         '<div class="empty-text">在上面粘贴创作者主页链接就能订阅</div></div>';
+      if (window.lucide) lucide.createIcons({ root: box });
       return;
     }
     box.innerHTML = creators.map(creatorCard).join('');
+    // 图片加载失败时切到首字回退头像（在容器上收窄 createIcons，避免全文档重建）。
+    box.querySelectorAll('.sub-avatar-img').forEach(function (img) {
+      img.addEventListener('error', function () {
+        img.parentNode.classList.add('is-failed');
+      });
+    });
+    if (window.lucide) lucide.createIcons({ root: box });
   }
 
   // ---------- 自动检查（A5） ----------
@@ -522,6 +563,23 @@
       btn.disabled = true;
       api(API + '/' + encodeURIComponent(sec), { method: 'DELETE' })
         .then(function () { toast('已取消订阅', 'success'); return refresh(); })
+        .catch(function (err) {
+          showMsg(err.message || String(err), 'error');
+          btn.disabled = false;
+        });
+      return;
+    }
+
+    if (act === 'refresh') {
+      // 补抓头像：后端走一次主页抓取（可能触发风控），只更新头像不下载作品。
+      btn.disabled = true;
+      showMsg('正在补抓头像，约需 10~20 秒…', 'busy');
+      api(API + '/' + encodeURIComponent(sec) + '/refresh', { method: 'POST' })
+        .then(function (d) {
+          toast(d.avatar ? '头像已更新' : '主页没返回头像，稍后再试',
+                d.avatar ? 'success' : 'info');
+          return refresh();
+        })
         .catch(function (err) {
           showMsg(err.message || String(err), 'error');
           btn.disabled = false;

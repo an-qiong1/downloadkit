@@ -659,6 +659,184 @@ body {
   white-space: nowrap;
 }
 
+/* ========== 创作者订阅卡（MD3）==========
+   订阅列表过去靠 subscriptions.js 里一长串内联样式堆出来：
+   没有头像回退、emoji 占位、字号间距各自硬编码，跟 MD3 token 体系脱节。
+   这里把卡片收敛成一组语义类，全部走 token，深色主题自动跟随。 */
+#sub-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-2);
+}
+
+.sub-card {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+  padding: var(--md-space-3) var(--md-space-4);
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  position: relative;
+  transition: background-color var(--md-motion-short) var(--md-ease-standard),
+              box-shadow var(--md-motion-short) var(--md-ease-standard);
+}
+
+.sub-card:hover {
+  background: var(--md-surface-container);
+  box-shadow: var(--md-elevation-1);
+}
+
+.sub-card.is-paused {
+  /* 暂停态不用整体 opacity（会把文字也压灰看不清），只压头像与标题 */
+  border-style: dashed;
+}
+
+/* 头像：48dp，圆形，MD3 avatar 规格；img 失败回退到首字 */
+.sub-card-avatar {
+  position: relative;
+  flex: none;
+}
+
+.sub-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--md-shape-full);
+  overflow: hidden;
+  background: var(--av-bg, var(--md-primary-container));
+  color: var(--av-fg, var(--md-on-primary-container));
+  font: var(--md-font-title);
+}
+
+.sub-avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 有图盖住首字；加载失败时 .is-failed 隐藏 img 露出首字 */
+.sub-avatar:not(.is-failed) .sub-avatar-fallback { display: none; }
+.sub-avatar.is-failed .sub-avatar-img { display: none; }
+
+.sub-avatar-fix {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid var(--md-surface-container-low);
+  border-radius: var(--md-shape-full);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  cursor: pointer;
+  transition: background-color var(--md-motion-short) var(--md-ease-standard);
+}
+.sub-avatar-fix:hover { background: var(--md-primary-container); }
+.sub-avatar-fix [data-lucide] { width: 12px; height: 12px; }
+.sub-avatar-fix:disabled { opacity: 0.5; cursor: default; }
+
+.sub-card.is-paused .sub-avatar { opacity: 0.6; }
+
+/* 卡片主体 */
+.sub-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.sub-card-head { margin-bottom: var(--md-space-1); }
+
+.sub-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-1);
+  max-width: 100%;
+  color: var(--md-on-surface);
+  font: var(--md-font-title-sm);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.sub-card-title:hover { color: var(--md-primary); }
+.sub-card.is-paused .sub-card-title { color: var(--md-on-surface-variant); }
+
+.sub-ext-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  opacity: 0.55;
+}
+
+.sub-card-meta {
+  display: flex;
+  gap: var(--md-space-1) var(--md-space-3);
+  flex-wrap: wrap;
+  color: var(--md-on-surface-variant);
+  font: var(--md-font-label-sm);
+}
+
+.sub-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sub-meta-item [data-lucide] { width: 12px; height: 12px; opacity: 0.7; }
+
+.sub-meta-status {
+  display: inline-block;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sub-meta-status.is-error { color: var(--md-error); }
+
+.sub-paused-chip {
+  padding: 1px 8px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-warning-container);
+  color: var(--md-on-warning-container);
+  font-weight: 500;
+}
+
+/* 卡片操作区：小按钮一行，窄屏换行 */
+.sub-card-actions {
+  display: flex;
+  gap: var(--md-space-1);
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* 下载范围：图标 + 下拉，MD3 紧凑尺度 */
+.sub-scope-cell [data-lucide] {
+  width: 13px;
+  height: 13px;
+  opacity: 0.7;
+  flex: none;
+}
+
+.sub-scope {
+  padding: 2px 6px;
+  font: var(--md-font-label-sm);
+  font-family: var(--font);
+}
+
+@media (max-width: 720px) {
+  .sub-card { flex-wrap: wrap; }
+  .sub-card-actions { width: 100%; justify-content: flex-start; }
+}
+
 /* ========== 「下载」页子视图切换（进行中 / 已完成）========== */
 .dl-subtabs {
   display: flex;

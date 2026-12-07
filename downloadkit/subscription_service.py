@@ -196,6 +196,41 @@ async def add_subscription(url: str, fetch_profile: bool = True) -> dict:
     return rec
 
 
+async def refresh_creator_avatar(sec_uid: str) -> str:
+    """只补抓头像/昵称，不抓作品、不建基线、不入队。
+
+    订阅时若用了 fetch_profile=false（或当时主页没加载出头像），
+    库里 avatar 是空的，卡片只能显示占位。这个接口给用户一个
+    「补一张头像」的入口：走一次浏览器只取资料（max_scrolls=0），
+    成功就写回库并返回头像 URL。
+
+    Args:
+        sec_uid: 创作者 ID
+
+    Returns:
+        头像 URL（抓不到时返回空串）
+
+    Raises:
+        ValueError: 没有订阅这个创作者
+        LoginRequired: 需要登录
+    """
+    rec = store.get_creator(sec_uid)
+    if not rec:
+        raise ValueError("没有订阅这个创作者")
+
+    await _require_login()
+    browser = _browser()
+    info = await browser.fetch_creator(sec_uid, max_scrolls=0)
+
+    avatar = info.avatar or ""
+    nickname = info.nickname or rec["nickname"]
+    if avatar or (nickname and nickname != rec["nickname"]):
+        store.add_creator(
+            sec_uid, nickname, avatar or rec["avatar"], rec["home_url"]
+        )
+    return avatar
+
+
 async def remove_subscription(sec_uid: str) -> bool:
     """取消订阅。已发现的作品记录保留，重新加回不会重复下载。"""
     return store.remove_creator(sec_uid)
