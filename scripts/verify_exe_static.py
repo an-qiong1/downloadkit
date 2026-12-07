@@ -70,7 +70,12 @@ MARKERS = {
     "downloadkit/static/js/files.js": [b"_filesRenderKey", b"createIcons({ root: listEl })"],
     "downloadkit/static/js/collections.js": [b"createIcons({ root: container })", b"findDlBtn"],
     "downloadkit/static/js/queue.js": [b"createIcons({ root: row.actions })"],
-    "downloadkit/static/js/resource.js": [b"createIcons({ root: box })", b"_probeResults", b"url === results[i].url"],
+    # 2026-12-07 起 resource.js 的书签/探测死代码已整块删除，
+    # 特征串换成仍存活的深度嗅探 / 灯箱 / 批量解析
+    "downloadkit/static/js/resource.js": [
+        b"runDeepSniff", b"sniff-stream-row", b"preview-lightbox",
+        b"inline-batch-summary",
+    ],
     "downloadkit/static/index.html": [b'aria-live="polite"'],
     # 2026-12-07 改动标记：三级菜单 / 侧栏吸底 / chip 增强 / Esc 兜底
     "downloadkit/static/js/app.js": [b"dataset.settingsSection", b"aria-current"],
