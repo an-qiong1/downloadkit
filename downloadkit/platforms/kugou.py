@@ -20,6 +20,9 @@ VIP 曲，于是"每首歌都拿不到直链"。实测同一关键词里免费�
 
 import hashlib
 import logging
+import re
+import time
+from urllib.parse import unquote
 
 import httpx
 
@@ -360,3 +363,163 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
 
         logger.warning(f"[kugou] 所有下载源均不可用，跳过: {keyword}")
         return None
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 酷狗概念版歌单解析（t1.kugou.com 短链）
+#
+# 2026-12-06 实测：概念版分享的歌单走 t1.kugou.com/<code> 短链，
+# 一次性 302 到 activity.kugou.com/share/...?global_specialid=collection_3_xxx_13_0。
+# 歌单列表要走 pubsongscdn.kugou.com 的签名接口，签名算法：
+#   md5(salt + "".join(f"{k}={v}" for k in sorted(params)) + salt)
+#  salt = NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt
+# 实测样本 https://t1.kugou.com/1wRkn2fG8V2 免登录拿到完整 726 首。
+# 注意：这条只做「读歌单列表」，不碰 search_and_get_url 那条下载链。
+# ══════════════════════════════════════════════════════════════════════
+
+_SIGN_SALT = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt"
+_CONCEPT_LIST_URL = "https://pubsongscdn.kugou.com/v2/get_other_list_file"
+_MOBILE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) "
+              "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 "
+              "Mobile/15E148 Safari/604.1")
+
+# 匹配酷狗概念版歌单短链 / 分享落地页
+KUGOU_PLAYLIST_PATTERNS = (
+    "t1.kugou.com/",
+    "activity.kugou.com/share/",
+)
+
+
+def _is_kugou_playlist_url(url: str) -> bool:
+    """是不是酷狗概念版歌单链接。"""
+    return isinstance(url, str) and any(p in url for p in KUGOU_PLAYLIST_PATTERNS)
+
+
+def _extract_global_collection_id(url: str) -> str | None:
+    """从短链或展开后的落地页 URL 里抠 global_specialid。
+
+    落地页参数形如 ``global_specialid=collection_3_1739667364_13_0``。
+    URL 编码过的（如 ``%5F``）先 unquote。
+    """
+    if not url:
+        return None
+    m = re.search(r"[?&]global_specialid=([^&#]+)", url)
+    return unquote(m.group(1)) if m else None
+
+
+def _concept_sign(params: dict) -> str:
+    """酷狗 H5 接口签名。
+
+    把除 signature 外的全部参数按 key 字典序拼成 ``k=v``（无分隔符直接相连），
+    前后各拼一次 salt，整体 md5。
+    """
+    raw = _SIGN_SALT + "".join(f"{k}={params[k]}" for k in sorted(params)) + _SIGN_SALT
+    return hashlib.md5(raw.encode("utf-8")).hexdigest()
+
+
+async def _resolve_kugou_short_url(client: httpx.AsyncClient, url: str) -> str:
+    """跟 302 展开短链，返回最终 URL。"""
+    resp = await client.get(url, headers={"User-Agent": _MOBILE_UA})
+    return str(resp.url)
+
+
+async def _fetch_concept_page(client: httpx.AsyncClient, gid: str,
+                              page: int, pagesize: int = 20) -> dict:
+    """拉一页概念版歌单，返回解析后的 JSON。"""
+    t = str(int(time.time() * 1000))
+    params = {
+        "srcappid": "2919", "clientver": "20000", "clienttime": t,
+        "mid": t, "uuid": t, "dfid": "-", "appid": "1058",
+        "type": "0", "module": "playlist", "page": str(page),
+        "pagesize": str(pagesize), "global_collection_id": gid,
+    }
+    params["signature"] = _concept_sign(params)
+    resp = await client.get(_CONCEPT_LIST_URL, params=params,
+                            headers={"User-Agent": _MOBILE_UA})
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _parse_concept_song(item: dict) -> dict | None:
+    """把接口返回的歌曲对象转成统一 dict。
+
+    歌名规则：``name`` 字段是「歌手 - 歌名」，按 ' - ' 拆分取后半段；
+    歌手优先取 ``singerinfo[].name``（多歌手数组）。
+    """
+    raw_name = (item.get("name") or "").strip()
+    parts = raw_name.split(" - ", 1)
+    title = parts[1].strip() if len(parts) > 1 else raw_name
+    artist = "/".join(
+        s.get("name", "").strip()
+        for s in (item.get("singerinfo") or [])
+        if s.get("name", "").strip()
+    )
+    if not artist and len(parts) > 1:
+        artist = parts[0].strip()
+    if not title:
+        return None
+    return {
+        "song_id": item.get("hash") or "",
+        "name": title,
+        "artist": artist,
+        "album": (item.get("albuminfo") or {}).get("name") or "",
+        "platform": "kugou",
+    }
+
+
+async def parse_playlist(url: str) -> dict | None:
+    """解析酷狗概念版歌单短链，返回统一 dict。
+
+    返回 ``{"name", "song_count", "songs":[{song_id,name,artist,album,platform}]}``；
+    不是酷狗歌单链接或解析失败返回 None（由上层决定报错文案）。
+    """
+    if not _is_kugou_playlist_url(url):
+        return None
+
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True,
+                                 trust_env=False) as client:
+        # 短链先跟 302 展开
+        final_url = await _resolve_kugou_short_url(client, url)
+        gid = _extract_global_collection_id(final_url) or _extract_global_collection_id(url)
+        if not gid:
+            logger.warning(f"[kugou] 无法从链接提取 global_specialid: {final_url}")
+            return None
+
+        songs: list[dict] = []
+        page = 1
+        total = None
+        max_pages = 200  # 防御性上限：200*20=4000 首
+        while page <= max_pages:
+            try:
+                data = await _fetch_concept_page(client, gid, page)
+            except Exception as e:
+                logger.warning(f"[kugou] 歌单第 {page} 页拉取失败: {type(e).__name__}: {e}")
+                break
+            if data.get("error_code") not in (0, None) or data.get("status") != 1:
+                logger.warning(f"[kugou] 歌单接口返回异常: {data}")
+                break
+            payload = data.get("data") or {}
+            if total is None:
+                total = int(payload.get("count") or 0)
+            infos = payload.get("info") or []
+            if not infos:
+                break
+            for item in infos:
+                parsed = _parse_concept_song(item)
+                if parsed:
+                    songs.append(parsed)
+            if len(songs) >= total:
+                break
+            page += 1
+
+        if not songs:
+            logger.warning(f"[kugou] 概念版歌单没解析出歌曲: gid={gid}")
+            return None
+
+        logger.info(f"[kugou] 概念版歌单解析完成: {len(songs)}/{total} 首")
+        return {
+            "name": "酷狗概念版歌单",
+            "platform": "kugou",
+            "song_count": total or len(songs),
+            "songs": songs,
+        }

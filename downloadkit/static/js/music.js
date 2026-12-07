@@ -54,7 +54,9 @@
            text.includes('music.163.com/#/playlist') ||
            text.includes('c6.y.qq.com/base/fcgi-bin') ||
            text.includes('qishui.douyin.com/s/') ||
-           text.includes('douyin.com/qishui/');
+           text.includes('douyin.com/qishui/') ||
+           text.includes('t1.kugou.com/') ||
+           text.includes('activity.kugou.com/share/');
   }
   
   // 检测是否为单曲链接

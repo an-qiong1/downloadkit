@@ -161,7 +161,7 @@ def search(keyword: str, count: int, sel: str):
 @click.option("--dry-run", is_flag=True,
               help="只预览歌单内容，不实际下载")
 def playlist(url: str, output: str | None, dry_run: bool):
-    """导入歌单并批量下载（QQ 音乐 / 网易云）。"""
+    """导入歌单并批量下载（QQ 音乐 / 网易云 / 汽水 / 酷狗概念版）。"""
     with console.status("[bold]解析歌单中...[/bold]"):
         try:
             pl = run_async(parse_playlist(url))
