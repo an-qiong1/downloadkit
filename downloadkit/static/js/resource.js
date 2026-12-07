@@ -121,17 +121,11 @@
       st.innerHTML = '<span class="sniff-l1-err">解析失败：' + escHtml(err.message) + '</span>' +
         ' <button class="btn btn-secondary status-sniff-btn">' +
         '<i data-lucide="search"></i>深度嗅探</button>' +
-        ' <button class="btn btn-secondary status-episodes-btn">' +
-        '<i data-lucide="list"></i>展开选集</button>' +
         '<div class="sniff-result" style="display:none"></div>';
       lucide.createIcons();
       var sb = st.querySelector('.status-sniff-btn');
       if (sb) {
         sb.onclick = function() { runDeepSniff(url, { title: '' }, sb, tgt.status); };
-      }
-      var eb = st.querySelector('.status-episodes-btn');
-      if (eb) {
-        eb.onclick = function() { expandEpisodes(url, eb); };
       }
       // 自动深度嗅探：直接触发，状态由 runDeepSniff 的 loading 盒子接管
       if (sb) runDeepSniff(url, { title: '' }, sb, tgt.status);
@@ -328,26 +322,22 @@
     var contentType = data.content_type || 'video';
     var iconName = getContentTypeIcon(contentType);
 
-    var platformColors = {
-      'douyin': { bg: '#FF6B6B20', color: '#FF6B6B', label: '抖音' },
-      'bilibili': { bg: '#00A1D620', color: '#00A1D6', label: 'B站' },
-      'youtube': { bg: '#FF000020', color: '#FF0000', label: 'YouTube' },
-      'xiaohongshu': { bg: '#FF244220', color: '#FF2442', label: '小红书' },
-      'generic': { bg: '#BF5AF220', color: '#BF5AF2', label: '网页' }
+    var platformLabels = {
+      'douyin': '抖音', 'bilibili': 'B站', 'youtube': 'YouTube',
+      'xiaohongshu': '小红书', 'generic': '网页'
     };
-    var p = platformColors[platform] || platformColors.douyin;
+    var plabel = platformLabels[platform] || platformLabels.douyin;
 
     var html = '' +
       '<div class="preview-header">' +
         '<div class="preview-header-icon ' + contentType + '"><i data-lucide="' + iconName + '"></i></div>' +
         '<div class="preview-header-info">' +
           '<div class="preview-header-title">' + escHtml(data.title || '无标题') + '</div>' +
-          '<div class="preview-header-meta">' + escHtml(data.author || '未知作者') + ' · <span class="platform-tag" style="background:' + p.bg + ';color:' + p.color + ';margin-top:0">' + p.label + '</span></div>' +
+          '<div class="preview-header-meta">' + escHtml(data.author || '未知作者') + ' · <span class="platform-tag plat-' + escAttr(platform) + '">' + plabel + '</span></div>' +
         '</div>' +
         '<button class="btn btn-primary preview-download-btn"><i data-lucide="download"></i>下载</button>' +
         (platform === 'generic'
-          ? '<button class="btn btn-secondary preview-sniff-btn"><i data-lucide="search"></i>深度嗅探</button>' +
-            '<button class="btn btn-secondary preview-episodes-btn"><i data-lucide="list"></i>展开选集</button>'
+          ? '<button class="btn btn-secondary preview-sniff-btn"><i data-lucide="search"></i>深度嗅探</button>'
           : '') +
       '</div>' +
       // L2 嗅探结果容器（点击「深度嗅探」后填充流列表；class 化避免双 Tab id 冲突）
@@ -413,10 +403,10 @@
 
       html += '<div class="preview-body">';
 
-      // 实况照片横幅
-      html += '<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;background:linear-gradient(135deg,#5856D620,#5856D610);border-bottom:1px solid var(--border)">' +
-        '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:100px;background:#5856D6;color:white;font-size:11px;font-weight:600"><i data-lucide="sparkles" style="width:12px;height:12px"></i> 实况照片</span>' +
-        '<span style="font-size:12px;color:var(--text-secondary)">' + liveImages.length + ' 张</span>' +
+      // 实况照片横幅（MD3 token 配色，不再内联 hex）
+      html += '<div class="live-banner">' +
+        '<span class="live-banner-chip"><i data-lucide="sparkles"></i>实况照片</span>' +
+        '<span class="live-banner-count">' + liveImages.length + ' 张</span>' +
       '</div>';
 
       // 图片网格（同普通图文）
@@ -561,12 +551,6 @@
       sniffBtn.onclick = function() {
         runDeepSniff(url, data, sniffBtn, tgt.preview);
       };
-    }
-
-    // 绑定展开选集按钮（P4：播放页 → 集数列表 → 勾选探测批量下载）
-    var epBtn = preview.querySelector('.preview-episodes-btn');
-    if (epBtn) {
-      epBtn.onclick = function() { expandEpisodes(url, epBtn); };
     }
 
     // 绑定画廊点击事件（灯箱）
@@ -1195,122 +1179,3 @@
   $('#bookmark-probe-btn').addEventListener('click', probeSelectedBookmarks);
   // 停止按钮按 class 绑定（书签 bar 与选集弹窗 bar 各一个）
   $$('.probe-stop-btn').forEach(function(b) { b.addEventListener('click', stopProbe); });
-
-  // ================= 选集展开（P4：播放页 → 集数列表 → 勾选探测批量下载） =================
-  // 三级回退在后端（episodes.py）；本模块只做弹窗、勾选与探测复用（startProbe）。
-
-  var epState = { items: [], series: '' };
-
-  function expandEpisodes(url, btn) {
-    if (btn.disabled) return;
-    var iconHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span>展开中…';
-    api('/api/video/episodes', { method: 'POST', body: { url: url, timeout: 60 }, timeout: 150 })
-      .then(function(res) {
-        if (!res.count || res.count < 3) {
-          toast(res.error || '未识别到选集（已回退为单集下载）', 'warning');
-          return;
-        }
-        openEpisodeModal(res);
-      })
-      .catch(function(err) {
-        toast('展开选集失败：' + err.message, 'error');
-      })
-      .finally(function() {
-        btn.disabled = false;
-        btn.innerHTML = iconHtml;
-        if (typeof lucide !== 'undefined') lucide.createIcons();
-      });
-  }
-
-  // 页面 title 常带「第05集在线播放」等当前集后缀 → 去掉，作剧名前缀；
-  // 去掉后缀后残留的尾部分隔符（「XXX-」「XXX |」）一并清掉
-  function cleanSeriesName(title) {
-    return String(title || '')
-      .replace(/\s*第\s*\d+\s*[集话期].*$/, '')
-      .replace(/[\s\-_—|:：·]+$/, '')
-      .trim();
-  }
-
-  function openEpisodeModal(res) {
-    var g = (res.groups && res.groups[0]) || { items: [] };
-    epState.series = cleanSeriesName(res.title);
-    epState.items = g.items || [];
-
-    $('#episode-title').textContent = epState.series || '选集展开';
-    var methodLabel = { ytdlp: 'yt-dlp 原生', static: '静态提取', browser: '浏览器提取' }[res.method] || res.method;
-    $('#episode-method').textContent =
-      g.count + ' 集 · ' + methodLabel +
-      ((res.groups || []).length > 1 ? ' · 另 ' + (res.groups.length - 1) + ' 组链接' : '') +
-      (res.elapsed != null ? ' · ' + res.elapsed + 's' : '');
-
-    renderEpisodeList();
-    $('#episode-probe-bar').style.display = 'none';
-    $('#episode-results').style.display = 'none';
-    $('#episode-overlay').style.display = 'flex';
-    if (typeof lucide !== 'undefined') lucide.createIcons();
-  }
-
-  function renderEpisodeList() {
-    var box = $('#episode-list');
-    box.innerHTML = epState.items.map(function(it, i) {
-      return '<label class="episode-item" title="' + escAttr(it.url) + '">' +
-        '<input type="checkbox" class="episode-cb" data-idx="' + i + '">' +
-        '<span class="episode-label">' + escHtml(it.label || ('第' + (i + 1) + '集')) + '</span>' +
-        '</label>';
-    }).join('');
-    $('#episode-total').textContent = epState.items.length;
-    $('#episode-selected').textContent = '0';
-    box.querySelectorAll('.episode-cb').forEach(function(cb) {
-      cb.addEventListener('change', updateEpisodeCount);
-    });
-  }
-
-  function updateEpisodeCount() {
-    var n = document.querySelectorAll('#episode-list .episode-cb:checked').length;
-    $('#episode-selected').textContent = n;
-  }
-
-  function probeSelectedEpisodes() {
-    var checked = $$('#episode-list .episode-cb:checked');
-    if (!checked.length) {
-      toast('请先勾选要下载的集数', 'error');
-      return;
-    }
-    var series = epState.series;
-    var items = checked.map(function(cb) {
-      var it = epState.items[+cb.dataset.idx];
-      // title = 剧名 + 集数 → P1 build_file_stem 解析命名；folder = 剧名目录
-      return {
-        url: it.url,
-        title: (series ? series + ' ' : '') + it.label,
-        folder: series || ''
-      };
-    });
-    startProbe(items,
-      { bar: $('#episode-probe-bar'), results: $('#episode-results') },
-      [$('#episode-probe-btn'), $('#episode-all-btn'), $('#episode-none-btn')]);
-  }
-
-  function closeEpisodeModal() {
-    // 关闭弹窗时若探测正在进行且落点是本弹窗 → 停止（书签探测不受影响）
-    if (probeState.running && probeState.bar === $('#episode-probe-bar')) {
-      stopProbe();
-    }
-    $('#episode-overlay').style.display = 'none';
-  }
-
-  $('#episode-all-btn').addEventListener('click', function() {
-    $$('#episode-list .episode-cb').forEach(function(cb) { cb.checked = true; });
-    updateEpisodeCount();
-  });
-  $('#episode-none-btn').addEventListener('click', function() {
-    $$('#episode-list .episode-cb').forEach(function(cb) { cb.checked = false; });
-    updateEpisodeCount();
-  });
-  $('#episode-probe-btn').addEventListener('click', probeSelectedEpisodes);
-  $('#episode-close-btn').addEventListener('click', closeEpisodeModal);
-  $('#episode-overlay').addEventListener('click', function(e) {
-    if (e.target === this) closeEpisodeModal();
-  });

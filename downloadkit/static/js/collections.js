@@ -14,8 +14,8 @@
 
   function render() {
     container.innerHTML =
-      '<div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center">' +
-        '<h3 style="margin:0;font-size:16px;font-weight:600">收藏歌单</h3>' +
+      '<div class="coll-head">' +
+        '<h3 class="coll-head-title">收藏歌单</h3>' +
         '<button class="btn btn-primary" id="coll-add-btn"><i data-lucide="plus"></i>添加收藏</button>' +
       '</div>' +
       '<div id="coll-loading" class="status-msg" style="display:none"><span class="spinner"></span> 加载中…</div>' +
@@ -25,8 +25,8 @@
       '<div class="modal-overlay" id="coll-add-modal" style="display:none">' +
         '<div class="modal-box">' +
           '<h3 class="modal-title">添加收藏歌单</h3>' +
-          '<p style="margin:0 0 12px;font-size:13px;color:var(--text-secondary)">粘贴歌单链接，系统将自动解析并获取名称</p>' +
-          '<input id="coll-add-url" class="search-input" type="text" placeholder="例如: https://music.163.com/playlist?id=..." style="width:100%;margin-bottom:12px">' +
+          '<p class="modal-hint">粘贴歌单链接，系统将自动解析并获取名称</p>' +
+          '<input id="coll-add-url" class="search-input modal-input" type="text" placeholder="例如: https://music.163.com/playlist?id=...">' +
           '<div class="modal-footer">' +
             '<button class="btn btn-secondary" id="coll-add-cancel">取消</button>' +
             '<button class="btn btn-primary" id="coll-add-confirm">添加</button>' +
@@ -37,8 +37,8 @@
       '<div class="modal-overlay" id="coll-detail-modal" style="display:none">' +
         '<div class="modal-box">' +
           '<h3 class="modal-title" id="coll-detail-title"></h3>' +
-          '<div id="coll-detail-info" style="margin-bottom:16px;font-size:13px;color:var(--text-secondary)"></div>' +
-          '<div id="coll-detail-tracks" style="margin-bottom:16px"></div>' +
+          '<div id="coll-detail-info" class="modal-hint"></div>' +
+          '<div id="coll-detail-tracks" class="modal-tracks"></div>' +
           '<div class="modal-footer">' +
             '<button class="btn btn-secondary" id="coll-detail-refresh"><i data-lucide="refresh-cw"></i>刷新</button>' +
             '<button class="btn btn-primary" id="coll-detail-download"><i data-lucide="download"></i>下载全部</button>' +
@@ -113,20 +113,22 @@
       var pl = c.platform || 'unknown';
       var label = platformLabels[pl] || pl;
       var refreshed = c.refreshed_at ? c.refreshed_at : '<span style="color:var(--text-secondary)">未刷新</span>';
-      return '<div class="song-card" style="display:flex;align-items:center;padding:12px 16px;margin-bottom:8px;border-radius:10px;border:1px solid var(--border);cursor:pointer">' +
-        '<div style="flex-shrink:0;width:40px;height:40px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;margin-right:12px">🎵</div>' +
-        '<div style="flex:1;min-width:0">' +
-          '<div style="font-weight:500;margin-bottom:4px">' + escHtml(c.name) + '</div>' +
-          '<div style="font-size:12px;color:var(--text-secondary)">' +
+      // 头像回退：取歌单名首字，配色按平台走 MD3 容器色（不再是 emoji 🎵）
+      var initial = (String(c.name || '?')[0] || '?').toUpperCase();
+      return '<div class="coll-card">' +
+        '<span class="coll-avatar plat-' + escAttr(pl) + '" aria-hidden="true">' + escHtml(initial) + '</span>' +
+        '<div class="coll-body">' +
+          '<div class="coll-name">' + escHtml(c.name) + '</div>' +
+          '<div class="coll-meta">' +
             '<span class="plat-badge plat-' + escAttr(pl) + '">' + escHtml(label) + '</span>' +
             '<span>' + c.song_count + ' 首</span>' +
-            '<span style="margin-left:12px">上次: ' + refreshed + '</span>' +
+            '<span>上次: ' + refreshed + '</span>' +
           '</div>' +
         '</div>' +
-        '<div style="display:flex;gap:4px;flex-shrink:0;margin-left:8px">' +
-          '<button class="btn btn-xs coll-refresh" data-id="' + c.id + '" title="刷新"><i data-lucide="refresh-cw"></i></button>' +
-          '<button class="btn btn-xs coll-download" data-id="' + c.id + '" title="下载全部"><i data-lucide="download"></i></button>' +
-          '<button class="btn btn-xs coll-delete" data-id="' + c.id + '" title="删除"><i data-lucide="trash-2"></i></button>' +
+        '<div class="coll-actions">' +
+          '<button class="btn btn-secondary btn-xs coll-refresh" data-id="' + c.id + '" title="刷新"><i data-lucide="refresh-cw"></i></button>' +
+          '<button class="btn btn-tonal btn-xs coll-download" data-id="' + c.id + '" title="下载全部"><i data-lucide="download"></i></button>' +
+          '<button class="btn btn-danger btn-xs coll-delete" data-id="' + c.id + '" title="删除"><i data-lucide="trash-2"></i></button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -222,20 +224,20 @@
       info.innerHTML =
         '<span class="plat-badge plat-' + escAttr(data.platform) + '">' + escHtml(plLabels[data.platform] || data.platform) + '</span>' +
         '<span>' + data.song_count + ' 首</span>' +
-        '<span style="margin-left:12px">创建: ' + data.created_at + '</span>' +
-        '<span style="margin-left:12px">刷新: ' + (data.refreshed_at || '未刷新') + '</span>';
+        '<span>创建: ' + data.created_at + '</span>' +
+        '<span>刷新: ' + (data.refreshed_at || '未刷新') + '</span>';
 
       var tracks = $('#coll-detail-tracks');
       if (!data.tracks || data.tracks.length === 0) {
-        tracks.innerHTML = '<div class="status-msg" style="padding:20px 0">暂无歌曲，请点击刷新</div>';
+        tracks.innerHTML = '<div class="coll-tracks-empty">暂无歌曲，请点击刷新</div>';
       } else {
-        tracks.innerHTML = '<div style="font-weight:500;margin-bottom:8px">歌曲列表 (' + data.tracks.length + ' 首)</div>' +
-          '<div style="max-height:350px;overflow-y:auto;border:1px solid var(--border);border-radius:8px">' +
+        tracks.innerHTML = '<div class="coll-tracks-title">歌曲列表 (' + data.tracks.length + ' 首)</div>' +
+          '<div class="coll-tracks">' +
           data.tracks.map(function(t, i) {
-            return '<div style="display:flex;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border);font-size:13px">' +
-              '<span style="width:28px;flex-shrink:0;color:var(--text-secondary)">' + (i + 1) + '</span>' +
-              '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(t.title) + '</span>' +
-              '<span style="flex-shrink:0;color:var(--text-secondary);margin-left:8px">' + (t.artist ? escHtml(t.artist) : '') + '</span>' +
+            return '<div class="coll-track">' +
+              '<span class="coll-track-idx">' + (i + 1) + '</span>' +
+              '<span class="coll-track-title">' + escHtml(t.title) + '</span>' +
+              '<span class="coll-track-artist">' + (t.artist ? escHtml(t.artist) : '') + '</span>' +
             '</div>';
           }).join('') + '</div>';
       }

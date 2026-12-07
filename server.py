@@ -51,7 +51,6 @@ from downloadkit.generic_video import (
     is_http_url, is_direct_media_url, build_file_stem, probe_static,
 )
 from downloadkit.bookmarks import parse_bookmarks_html
-from downloadkit.episodes import expand_episodes
 from downloadkit.sniffer import sniff as sniff_l2
 from downloadkit.stream_filter import stream_key
 from downloadkit.download_queue import download_queue, TaskStatus, DownloadTask
@@ -1351,7 +1350,7 @@ from downloadkit.video_service import detect_platform
 # 先看这里定位是网络慢、单站重试还是接口挂起。
 _SLOW_API_PATHS = {
     "/api/video/parse", "/api/video/batch-parse",
-    "/api/sniff", "/api/video/episodes",
+    "/api/sniff",
 }
 
 
@@ -2262,40 +2261,6 @@ async def api_bookmarks_probe_stop(probe_id: str):
 
 
 # ---------------- 选集展开（P4：§4.6 三级回退） ----------------
-
-class EpisodesRequest(BaseModel):
-    url: str
-    timeout: float = 60.0  # 整体预算（主要约束 L2 段；路1 yt-dlp 固定 20s、L1 5s）
-
-
-@app.post("/api/video/episodes")
-async def api_video_episodes(req: EpisodesRequest):
-    """选集展开：yt-dlp 原生 playlist → 通用模板聚类（L1 静态 → L2 浏览器
-    过 WAF 取 DOM）→ 回退单集（count=0 + error）。L2 段与嗅探共用单例锁，
-    会排队。"""
-    url = (req.url or "").strip()
-    if not is_http_url(url):
-        raise HTTPException(400, "无效链接")
-    timeout = max(20.0, min(float(req.timeout or 60.0), 120.0))
-    plat = detect_platform(url)
-    try:
-        result = await expand_episodes(
-            url,
-            timeout=timeout,
-            # generic 影视站 yt-dlp generic extractor 几乎必失败，跳过省 20s；
-            # 已知平台（B站合集/YouTube…）先走路1
-            try_ytdlp=(plat != "generic"),
-            use_browser=True,
-        )
-    except Exception as e:  # noqa: BLE001 — 兜底：任何漏抛都转可读错误 + 留日志定位
-        logger.exception(f"[Episodes] 展开异常 {url[:80]}: {type(e).__name__}: {e}")
-        raise HTTPException(500, f"展开选集出错（{type(e).__name__}）")
-    logger.info(
-        f"[Episodes] {plat} {url[:60]} -> method={result['method']} "
-        f"count={result['count']} ({result['elapsed']}s)"
-    )
-    return result
-
 
 @app.get("/api/video/batch/{task_id}")
 async def api_batch_status(task_id: str):

@@ -256,20 +256,14 @@
     }
     if (!r || r.available) return;
     var banner = document.createElement('div');
-    banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;'
-      + 'background:#fde68a;color:#92400e;padding:10px 14px;font-size:13px;'
-      + 'border-bottom:1px solid #f59e0b;box-shadow:0 2px 4px rgba(0,0,0,.15);'
-      + 'display:flex;align-items:center;gap:8px;';
-    var msg = document.createElement('span');
-    msg.style.flex = '1';
-    msg.innerHTML = '<strong>⚠ 抖音不可用：</strong>' + escHtml(r.detail)
-      + ' <span style="opacity:.7">（B站/小红书/音乐/YouTube 不受影响）</span>';
-    var close = document.createElement('span');
-    close.textContent = '×';
-    close.style.cssText = 'cursor:pointer;font-size:18px;font-weight:bold;padding:0 6px;';
-    close.onclick = function() { banner.remove(); };
-    banner.appendChild(msg);
-    banner.appendChild(close);
+    banner.className = 'engine-warning';
+    banner.innerHTML =
+      '<i data-lucide="triangle-alert" class="engine-warning-icon"></i>' +
+      '<span class="engine-warning-text"><strong>抖音不可用：</strong>' + escHtml(r.detail) +
+      ' <span class="engine-warning-sub">（B站/小红书/音乐/YouTube 不受影响）</span></span>' +
+      '<button type="button" class="icon-btn engine-warning-close" aria-label="关闭"><i data-lucide="x"></i></button>';
+    banner.querySelector('.engine-warning-close').onclick = function() { banner.remove(); };
     document.body.appendChild(banner);
+    if (window.lucide) lucide.createIcons({ root: banner });
   }).catch(function() {});
 })();

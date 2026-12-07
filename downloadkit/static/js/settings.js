@@ -111,17 +111,19 @@
         actualEl.textContent = info.absolute || '(未解析)';
         actualEl.title = info.absolute || '';
         if (info.ok) {
-          statusEl.innerHTML = '<span style="color:var(--success)">✓ 可用</span>';
+          statusEl.innerHTML = '<span class="dir-ok"><i data-lucide="circle-check"></i>可用</span>';
         } else {
           var msg = (typeof info.message === 'string') ? info.message : (info.message && (info.message.error || info.message.detail)) || '不可用';
           var tip = (typeof info.message === 'string') ? info.message : JSON.stringify(info.message || '');
-          statusEl.innerHTML = '<span style="color:var(--error)" title="' + escAttr(tip) + '">✗ ' + escHtml(msg) + '</span>';
+          statusEl.innerHTML = '<span class="dir-bad" title="' + escAttr(tip) + '"><i data-lucide="circle-x"></i>' + escHtml(msg) + '</span>';
         }
+        if (window.lucide) lucide.createIcons({ root: statusEl });
       })
       .catch(function(err) {
         actualEl.textContent = '(检查失败)';
         var errMsg = (err && err.message) ? err.message : String(err);
-        statusEl.innerHTML = '<span style="color:var(--error)">✗ ' + escHtml(errMsg) + '</span>';
+        statusEl.innerHTML = '<span class="dir-bad"><i data-lucide="circle-x"></i>' + escHtml(errMsg) + '</span>';
+        if (window.lucide) lucide.createIcons({ root: statusEl });
       });
   }
 
