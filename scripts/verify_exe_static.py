@@ -80,7 +80,8 @@ MARKERS = {
     # 2026-12-07 改动标记：三级菜单 / 侧栏吸底 / chip 增强 / Esc 兜底
     "downloadkit/static/js/app.js": [b"dataset.settingsSection", b"aria-current"],
     "downloadkit/static/js/settings.js": [b"enhance-host is-chips"],
-    "downloadkit/static/js/subscriptions.js": [b"seg-chip", b"var(--md-error-container)"],
+    "downloadkit/static/js/subscriptions.js": [b"seg-chip", b"var(--md-error-container)",
+                                               b"enhance-host is-menu", b"ensureMenuDoc"],
 }
 print("\n=== 特征串断言（exe 内嵌字节里是否含本轮改动标记）===")
 mk_ok = True
