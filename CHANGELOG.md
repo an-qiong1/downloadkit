@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### 打包前 UI 复检与收尾（2026-12-07）
+
+- **过时文案修正（11 处）**：设置页三级菜单重构后，解答页 8 处、订阅页 1 处、请求超时提示 1 处仍指「高级设置 / 下载组 / 抖音账号登录」旧路径，另有 3 处「设置首屏」说法过时；全部改为「设置 → 通用 / 账号登录 / 网络代理」新路径，超时提示去掉已删除的「展开选集」。
+- **死代码清理**：`details.adv` 高级折叠与 `.adv-block`、账号折叠卡 `.account-card`、书签导入与批量探测整块移除（含隐藏 GHOST 占位 hack）——`resource.js` 减 443 行、`main.css` 减 175 行；`--av-bg/--av-fg` 头像回退变量补定义（原引用未定义，靠 fallback 兜底）。
+- **交互补齐**：自定义弹窗（收藏添加/详情、图片灯箱、远程路径弹窗）支持 Esc 关闭（`uiConfirm` 的 capture 处理不受影响）；侧栏六入口补 `tabindex/role/aria-current` 与 Enter/Space 键盘触发；三平台登录状态刷新改 `closest` 委托（修点击图标不触发），并覆盖设置页内切「账号登录」分类。
+- **内联样式收编**：订阅页与解答页 8 处内联字号/圆角/颜色收进 `.hint-text / .poller-row / #sub-msg / .help-title` 等 token 规则；`subscriptions.js` 硬编码 rgba 红绿改 `--md-error/success-container`；主题切换与保存按钮的 `createIcons` 收窄到按钮本身（PF1 口径）。
+- **缓存版本号**：本轮改动的 8 个文件 `?v=` 统一 bump 到 `20261207a`（升级 exe 后防 WebView2 磁盘缓存吃旧 JS）。
+- **测试对齐**：14 个结构契约测试更新到三级菜单新结构（分组顺序/徽标语义/文案/增强控件），全量 pytest 回绿；`scripts/verify_exe_static.py` 的 TARGETS 扩到 `app.js / settings.js / subscriptions.js` 并新增本轮特征串断言。
+
 ### 软件 UI 全量 MD3 化（2026-12-07，用户确认收工）
 
 - **订阅创作者卡片**：头像回退（无 URL / 加载失败显示昵称首字 + MD3 容器色），emoji 👤 删除；头像缺失带相机按钮可补抓（新增 `POST /api/subscriptions/{sec}/refresh`，只抓昵称头像、不抓作品不建基线）。卡片改为语义类，全走 token，明暗主题自动跟随。
