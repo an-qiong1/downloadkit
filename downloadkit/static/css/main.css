@@ -353,7 +353,7 @@ body {
   color: var(--text-primary);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--md-space-2);
 }
 
 /* Logo 图标尺寸统一在文件末尾的「Lucide 图标样式」一节里定义 */
@@ -371,7 +371,7 @@ body {
   display: flex;
   align-items: center;
   min-height: var(--md-touch-target);
-  padding: 8px 14px;
+  padding: var(--md-space-2) 14px;
   margin: 1px 0;
   border-radius: var(--md-shape-sm);
   color: var(--text-primary);
@@ -497,7 +497,7 @@ body {
   justify-content: center;
   gap: var(--md-space-1);
   min-height: var(--md-touch-target);
-  padding: 8px 14px;
+  padding: var(--md-space-2) 14px;
   border: 1px solid var(--border);
   border-radius: var(--md-shape-sm);
   background: var(--surface);
@@ -664,7 +664,7 @@ body {
 /* L2 订阅频率徽标：常驻显示当前自动检查频率 */
 .sub-freq-badge {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px var(--md-space-2);
   border-radius: var(--md-shape-full);
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
@@ -802,7 +802,7 @@ a.sub-card-title:hover { color: var(--md-primary); }
 .sub-meta-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--md-space-1);
 }
 .sub-meta-item [data-lucide] { width: 12px; height: 12px; opacity: 0.7; }
 
@@ -816,7 +816,7 @@ a.sub-card-title:hover { color: var(--md-primary); }
 .sub-meta-status.is-error { color: var(--md-error); }
 
 .sub-paused-chip {
-  padding: 1px 8px;
+  padding: 1px var(--md-space-2);
   border-radius: var(--md-shape-full);
   background: var(--md-warning-container);
   color: var(--md-on-warning-container);
@@ -885,15 +885,15 @@ a.sub-card-title:hover { color: var(--md-primary); }
 /* ========== 设置页：分组卡片（P1-2）========== */
 .setting-group {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 14px 16px 16px;
+  border-radius: var(--md-shape-sm);
+  padding: 14px var(--md-space-4) var(--md-space-4);
   margin-bottom: 14px;
 }
 
 .setting-group-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--md-space-2);
   margin: 0 0 14px;
   font-size: var(--md-fs-13-5);
   font-weight: 600;
@@ -912,7 +912,7 @@ a.sub-card-title:hover { color: var(--md-primary); }
   font-size: var(--md-fs-13);
   font-weight: 600;
   color: var(--text-primary);
-  margin-bottom: 8px;
+  margin-bottom: var(--md-space-2);
 }
 
 /* ========== 展开淡入动画（#dir-advanced / .adv-sub-panel 共用）==========
@@ -965,7 +965,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   flex-wrap: wrap;
   align-items: center;
   margin-top: var(--md-space-2);
-  padding: 10px 12px;
+  padding: 10px var(--md-space-3);
   background: var(--md-surface-container);
   border: 1px solid var(--border-light);
   border-radius: var(--md-shape-sm);
@@ -1012,8 +1012,8 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 
 /* 分类路径只读预览 */
 .dir-preview {
-  margin-top: 8px;
-  padding: 10px 12px;
+  margin-top: var(--md-space-2);
+  padding: 10px var(--md-space-3);
   background: var(--md-surface-container);
   border: 1px solid var(--border-light);
   border-radius: var(--md-shape-sm);
@@ -1035,7 +1035,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   gap: 6px;
   align-items: center;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: var(--md-space-2);
 }
 
 /* 平台名固定一列宽，两行的按钮才能左对齐 */
@@ -1049,13 +1049,13 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 /* ========== 设置页：生效方式徽标（P1-4 统一成一种样式）========== */
 .eff {
   display: inline-block;
-  margin-left: 8px;
+  margin-left: var(--md-space-2);
   padding: 0 7px;
   font-size: var(--md-fs-10-5);
   line-height: 1.6;
   font-weight: 500;
   border: 1px solid currentColor;
-  border-radius: 999px;
+  border-radius: var(--md-shape-full);
   vertical-align: 1px;
   white-space: nowrap;
 }
@@ -1188,7 +1188,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 .dir-status-row code {
   background: var(--md-surface-container);
   color: var(--md-on-surface-variant);
-  padding: 2px 8px;
+  padding: 2px var(--md-space-2);
   border-radius: var(--md-shape-xs);
   word-break: break-all;
 }
@@ -1216,8 +1216,8 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   color: var(--md-on-surface-variant);
 }
 .login-box {
-  margin: 0 0 8px;
-  padding: 8px 10px;
+  margin: 0 0 var(--md-space-2);
+  padding: var(--md-space-2) 10px;
   background: var(--md-surface-container);
   border-radius: var(--md-shape-sm);
   font: var(--md-font-body-sm);
@@ -1230,7 +1230,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-sm);
   background: #fff;
-  padding: 4px;
+  padding: var(--md-space-1);
 }
 .login-box-qr div { margin-top: var(--md-space-1); color: var(--md-on-surface-variant); }
 
@@ -1241,7 +1241,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   justify-content: center;
   width: 15px;
   height: 15px;
-  margin-left: 4px;
+  margin-left: var(--md-space-1);
   border: 1px solid var(--md-outline);
   border-radius: var(--md-shape-full);
   color: var(--md-text-tertiary);
@@ -1262,7 +1262,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   transform: translateX(-50%);
   min-width: max-content;
   max-width: 260px;
-  padding: 8px 10px;
+  padding: var(--md-space-2) 10px;
   border-radius: var(--md-shape-sm);
   background: var(--md-inverse-surface);
   color: var(--md-inverse-on-surface);
@@ -1333,7 +1333,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
    B 开关带说明 .f-switch（复选框 + 标签 + 一句说明）
    C 下拉右对齐 .f-row（标签左，select 右，固定 160px）
    其余控件一律不要自定义宽度，宽度只有 100% 和 160px 两档。 */
-.f { margin-bottom: 16px; }
+.f { margin-bottom: var(--md-space-4); }
 
 .f-label {
   display: block;
@@ -1347,8 +1347,8 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 .f-switch {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--md-space-2);
+  margin-bottom: var(--md-space-3);
 }
 
 .f-switch label {
@@ -1474,8 +1474,8 @@ input[type="checkbox"].switch:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--md-space-3);
+  margin-bottom: var(--md-space-4);
 }
 
 .f-row > label {
@@ -1493,17 +1493,17 @@ input[type="checkbox"].switch:focus-visible {
 .sub-scope-cell {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--md-space-1);
 }
 
 .sub-scope {
-  padding: 1px 4px;
+  padding: 1px var(--md-space-1);
   font-size: var(--md-fs-11);
   line-height: 1.5;
   color: var(--text-secondary);
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--md-shape-xs);
   cursor: pointer;
 }
 
@@ -1516,12 +1516,12 @@ input[type="checkbox"].switch:focus-visible {
 
 .sub-scope-n {
   width: 52px;
-  padding: 1px 4px;
+  padding: 1px var(--md-space-1);
   font-size: var(--md-fs-11);
   color: var(--text-secondary);
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--md-shape-xs);
 }
 
 /* ========== 解答页（P1-5）========== */
@@ -1534,7 +1534,7 @@ input[type="checkbox"].switch:focus-visible {
 
 .help-body {
   display: flex;
-  gap: 24px;
+  gap: var(--md-space-5);
   align-items: flex-start;
 }
 
@@ -1543,8 +1543,8 @@ input[type="checkbox"].switch:focus-visible {
   top: 0;
   flex: 0 0 210px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 14px;
+  border-radius: var(--md-shape-sm);
+  padding: var(--md-space-3) 14px;
   background: var(--bg-tertiary);
 }
 
@@ -1579,8 +1579,8 @@ input[type="checkbox"].switch:focus-visible {
 
 .help-block {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 14px 18px 16px;
+  border-radius: var(--md-shape-sm);
+  padding: 14px 18px var(--md-space-4);
   margin-bottom: 14px;
   scroll-margin-top: 12px;
 }
@@ -1593,7 +1593,7 @@ input[type="checkbox"].switch:focus-visible {
 }
 
 .help-block p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--md-space-2);
   font-size: var(--md-fs-13);
   line-height: 1.8;
   color: var(--text-secondary);
@@ -1603,7 +1603,7 @@ input[type="checkbox"].switch:focus-visible {
 
 .help-block ul,
 .help-block ol {
-  margin: 0 0 8px;
+  margin: 0 0 var(--md-space-2);
   padding-left: 20px;
   font-size: var(--md-fs-13);
   line-height: 1.8;
@@ -1622,7 +1622,7 @@ input[type="checkbox"].switch:focus-visible {
 .help-note {
   background: var(--bg-tertiary);
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: var(--md-space-2) 10px;
   font-size: var(--md-fs-12) !important;
   color: var(--text-tertiary) !important;
 }
@@ -1633,7 +1633,7 @@ input[type="checkbox"].switch:focus-visible {
 }
 
 .help-faq dt {
-  margin-top: 12px;
+  margin-top: var(--md-space-3);
   font-size: var(--md-fs-13);
   font-weight: 600;
   color: var(--text-primary);
@@ -1642,7 +1642,7 @@ input[type="checkbox"].switch:focus-visible {
 .help-faq dt:first-child { margin-top: 0; }
 
 .help-faq dd {
-  margin: 4px 0 0;
+  margin: var(--md-space-1) 0 0;
   font-size: var(--md-fs-13);
   line-height: 1.8;
   color: var(--text-secondary);
@@ -1720,10 +1720,10 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px 16px;
+  border-radius: var(--md-shape-md);
+  padding: var(--md-space-3) var(--md-space-4);
   gap: 10px;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--md-motion-short) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .search-box:focus-within {
@@ -1744,7 +1744,7 @@ details[open] #dir-advanced-arrow {
   min-width: 0;
   border: 1px solid var(--border);
   outline: none;
-  padding: 8px 12px;
+  padding: var(--md-space-2) var(--md-space-3);
   font-size: var(--md-fs-13-5);
   font-family: var(--font);
   color: var(--text-primary);
@@ -1780,7 +1780,7 @@ details[open] #dir-advanced-arrow {
 .search-input.compact {
   flex: none;
   width: auto;
-  padding: 4px 8px;
+  padding: var(--md-space-1) var(--md-space-2);
   font-size: var(--md-fs-12);
 }
 
@@ -1814,7 +1814,7 @@ details[open] #dir-advanced-arrow {
   border-radius: var(--md-shape-sm);
   background: var(--md-surface-container-low);
   color: var(--md-on-surface-variant);
-  padding: 6px 12px;
+  padding: 6px var(--md-space-3);
   font: var(--md-font-label);
   font-family: var(--font);
   cursor: pointer;
@@ -1858,7 +1858,7 @@ details[open] #dir-advanced-arrow {
 .step-value-wrap {
   display: inline-flex;
   align-items: baseline;
-  gap: 4px;
+  gap: var(--md-space-1);
   padding: 0 6px;
   border-left: 1px solid var(--md-outline-variant);
   border-right: 1px solid var(--md-outline-variant);
@@ -1952,8 +1952,8 @@ details[open] #dir-advanced-arrow {
 /* 筛选器 */
 .filters {
   display: flex;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--md-space-2);
+  margin-top: var(--md-space-3);
   flex-wrap: wrap;
 }
 
@@ -1965,7 +1965,7 @@ details[open] #dir-advanced-arrow {
   justify-content: center;
   gap: var(--md-space-1);
   min-height: var(--md-touch-target);
-  padding: 8px 16px;
+  padding: var(--md-space-2) var(--md-space-4);
   font-size: var(--md-fs-13);
   font-weight: 500;
   border-radius: var(--md-shape-sm);
@@ -2058,7 +2058,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .btn-sm {
-  padding: 6px 12px;
+  padding: 6px var(--md-space-3);
   font-size: var(--md-fs-12);
   border-radius: var(--md-shape-sm);
 }
@@ -2094,7 +2094,7 @@ details[open] #dir-advanced-arrow {
 .card-title {
   font-size: var(--md-fs-14);
   font-weight: 500;
-  margin-bottom: 4px;
+  margin-bottom: var(--md-space-1);
 }
 
 /* ===== 卡片内说明文字 / 状态条 / 杂项行（2026-12-07 内联样式收编，全走 token） ===== */
@@ -2244,7 +2244,7 @@ details[open] #dir-advanced-arrow {
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
   vertical-align: middle;
-  margin-right: 8px;
+  margin-right: var(--md-space-2);
 }
 
 @keyframes spin {
@@ -2262,7 +2262,7 @@ details[open] #dir-advanced-arrow {
 .results-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
+  gap: var(--md-space-4);
   margin-top: 20px;
 }
 
@@ -2270,12 +2270,12 @@ details[open] #dir-advanced-arrow {
 .song-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px;
+  border-radius: var(--md-shape-md);
+  padding: var(--md-space-4);
   display: flex;
-  gap: 12px;
+  gap: var(--md-space-3);
   align-items: center;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--md-motion-short) cubic-bezier(0.4, 0, 0.2, 1);
   cursor: default;
   position: relative;
   /* 原来这里写 animation: cardIn 0.4s ease backwards，与上面
@@ -2350,7 +2350,7 @@ details[open] #dir-advanced-arrow {
 
 /* 跨平台来源标签（搜索结果合并后）：一条结果可能对应多个源 */
 .song-plats {
-  margin-top: 4px;
+  margin-top: var(--md-space-1);
   font-size: var(--md-fs-10-5);
   color: var(--text-tertiary);
   white-space: nowrap;
@@ -2362,7 +2362,7 @@ details[open] #dir-advanced-arrow {
 .src-btn {
   flex: none;
   padding: 2px 7px;
-  margin-right: 4px;
+  margin-right: var(--md-space-1);
   font-size: var(--md-fs-10-5);
   color: var(--text-secondary);
   background: var(--bg-tertiary);
@@ -2383,7 +2383,7 @@ details[open] #dir-advanced-arrow {
   font-weight: 500;
   padding: 2px 6px;
   border-radius: var(--radius-xs);
-  margin-top: 4px;
+  margin-top: var(--md-space-1);
   text-transform: uppercase;
 }
 
@@ -2448,7 +2448,7 @@ details[open] #dir-advanced-arrow {
 /* 歌曲操作区域 */
 .song-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--md-space-2);
   flex-shrink: 0;
 }
 
@@ -2457,11 +2457,11 @@ details[open] #dir-advanced-arrow {
   display: none;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: var(--md-space-3) var(--md-space-4);
   background: var(--primary-light);
   border: 1px solid var(--primary);
   border-radius: var(--radius-md);
-  margin-top: 16px;
+  margin-top: var(--md-space-4);
 }
 
 .bulk-bar.show {
@@ -2481,13 +2481,13 @@ details[open] #dir-advanced-arrow {
 
 .bulk-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--md-space-2);
 }
 
 /* 歌单预览 */
 .playlist-preview {
   display: none;
-  margin-top: 12px;
+  margin-top: var(--md-space-3);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -2500,7 +2500,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .pl-header {
-  padding: 16px;
+  padding: var(--md-space-4);
   border-bottom: 1px solid var(--border);
 }
 
@@ -2513,7 +2513,7 @@ details[open] #dir-advanced-arrow {
 .pl-meta {
   font-size: var(--md-fs-12);
   color: var(--text-secondary);
-  margin-top: 4px;
+  margin-top: var(--md-space-1);
 }
 
 .pl-songs {
@@ -2524,8 +2524,8 @@ details[open] #dir-advanced-arrow {
 .pl-song {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
+  gap: var(--md-space-3);
+  padding: 10px var(--md-space-4);
   font-size: var(--md-fs-13);
   border-bottom: 1px solid var(--border-light);
 }
@@ -2544,7 +2544,7 @@ details[open] #dir-advanced-arrow {
   height: 7px;
   border-radius: 50%;
   background: var(--border);
-  transition: background 0.2s ease;
+  transition: background var(--md-motion-short) ease;
 }
 
 .pl-song-state[data-state="downloading"] {
@@ -2594,8 +2594,8 @@ details[open] #dir-advanced-arrow {
 
 .pl-actions {
   display: flex;
-  gap: 8px;
-  padding: 16px;
+  gap: var(--md-space-2);
+  padding: var(--md-space-4);
   border-top: 1px solid var(--border);
 }
 
@@ -2603,7 +2603,7 @@ details[open] #dir-advanced-arrow {
 .pl-batch-progress {
   display: none;
   position: relative;
-  padding: 12px 16px;
+  padding: var(--md-space-3) var(--md-space-4);
   border-top: 1px solid var(--border);
   background: var(--surface-hover);
 }
@@ -2617,7 +2617,7 @@ details[open] #dir-advanced-arrow {
 .pl-batch-progress-inner {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--md-space-3);
   /* 给右上角按钮留位，标签再长也不叠上去 */
   padding-right: 96px;
 }
@@ -2696,14 +2696,14 @@ details[open] #dir-advanced-arrow {
 .batch-results-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--md-space-2);
+  margin-top: var(--md-space-4);
 }
 
 .batch-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--md-space-3);
   padding: 14px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -2764,7 +2764,7 @@ details[open] #dir-advanced-arrow {
 .batch-item-status {
   flex-shrink: 0;
   font-size: var(--md-fs-12);
-  padding: 4px 8px;
+  padding: var(--md-space-1) var(--md-space-2);
   border-radius: var(--radius-xs);
 }
 
@@ -2788,17 +2788,17 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: var(--md-space-3) var(--md-space-4);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  margin-top: 16px;
+  margin-top: var(--md-space-4);
 }
 
 .batch-select-all {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--md-space-2);
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
 }
@@ -2811,7 +2811,7 @@ details[open] #dir-advanced-arrow {
 
 .batch-download-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--md-space-2);
 }
 
 /* ========== 下载队列模块 ========== */
@@ -2819,17 +2819,17 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px;
+  padding: var(--md-space-4);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  margin-bottom: 16px;
+  margin-bottom: var(--md-space-4);
 }
 
 /* N3 队列统计：带色点数据块 */
 .queue-stats {
   display: flex;
-  gap: 8px;
+  gap: var(--md-space-2);
   flex-wrap: wrap;
   align-items: center;
 }
@@ -2837,7 +2837,7 @@ details[open] #dir-advanced-arrow {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  padding: var(--md-space-1) 10px;
   border-radius: var(--md-shape-full);
   background: var(--md-surface-container);
   font-size: var(--md-fs-12);
@@ -2855,9 +2855,9 @@ details[open] #dir-advanced-arrow {
 .queue-overall {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  margin: -8px 0 16px;
+  gap: var(--md-space-3);
+  padding: 10px var(--md-space-4);
+  margin: -8px 0 var(--md-space-4);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
@@ -2874,20 +2874,20 @@ details[open] #dir-advanced-arrow {
   width: 0;
   border-radius: inherit;
   background: var(--md-primary);
-  transition: width 200ms linear;
+  transition: width var(--md-motion-short) linear;
 }
 .queue-overall-text { font-size: var(--md-fs-12); color: var(--md-on-surface-variant); white-space: nowrap; }
 
 .queue-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--md-space-2);
 }
 
 .queue-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--md-space-3);
   padding: 14px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -2972,7 +2972,7 @@ details[open] #dir-advanced-arrow {
   border-radius: 2px;
   /* 轮询 500ms 一刷，过渡必须短于节奏且线性，否则条子永远在追
      上一个值，看着发黏（原来 --md-motion-long 400ms + 标准缓动）。 */
-  transition: width 200ms linear;
+  transition: width var(--md-motion-short) linear;
 }
 
 .queue-item-progress-bar.completed {
@@ -2995,8 +2995,8 @@ details[open] #dir-advanced-arrow {
 
 .queue-item-speed {
   display: flex;
-  gap: 16px;
-  margin-top: 4px;
+  gap: var(--md-space-4);
+  margin-top: var(--md-space-1);
   font-size: var(--md-fs-11);
 }
 
@@ -3022,7 +3022,7 @@ details[open] #dir-advanced-arrow {
 .files-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--md-space-4);
 }
 
 /* 文件分组 */
@@ -3036,8 +3036,8 @@ details[open] #dir-advanced-arrow {
 .file-group-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
+  gap: var(--md-space-2);
+  padding: var(--md-space-3) var(--md-space-4);
   font-size: var(--md-fs-13);
   font-weight: 600;
   color: var(--text-primary);
@@ -3057,7 +3057,7 @@ details[open] #dir-advanced-arrow {
   font-weight: 400;
   color: var(--text-tertiary);
   background: var(--surface);
-  padding: 2px 8px;
+  padding: 2px var(--md-space-2);
   border-radius: 10px;
 }
 
@@ -3071,17 +3071,17 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: var(--md-space-3) var(--md-space-4);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  margin-bottom: 16px;
+  margin-bottom: var(--md-space-4);
 }
 
 .files-select-all {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--md-space-2);
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
 }
@@ -3095,7 +3095,7 @@ details[open] #dir-advanced-arrow {
 
 .files-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--md-space-2);
 }
 
 /* 文件行：一次定义（历史上 .file-row 在这里被写过两遍，
@@ -3104,7 +3104,7 @@ details[open] #dir-advanced-arrow {
 .file-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--md-space-3);
   padding: 14px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -3213,7 +3213,7 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 56px 24px;
+  padding: 56px var(--md-space-5);
   margin: var(--md-space-4) 0;
   color: var(--text-secondary);
   border: 1px dashed var(--border);
@@ -3259,7 +3259,7 @@ details[open] #dir-advanced-arrow {
   z-index: 200;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--md-space-2);
   pointer-events: none;
 }
 
@@ -3269,7 +3269,7 @@ details[open] #dir-advanced-arrow {
   font: var(--md-font-label);
   font-weight: 500;
   color: #ffffff;
-  animation: toastSlideIn 0.3s var(--md-ease-standard) both;
+  animation: toastSlideIn var(--md-motion-standard) var(--md-ease-standard) both;
   box-shadow: var(--md-elevation-3);
   pointer-events: auto;
   max-width: 320px;
@@ -3279,7 +3279,7 @@ details[open] #dir-advanced-arrow {
 /* 退场改由 JS 计时加 .leaving 触发：支持悬停暂停 / 点击关闭，
    不再是原来写死的 2.7s 自动滑走（错误提示来不及读就被划掉）。 */
 .toast.leaving {
-  animation: toastSlideOut 0.3s var(--md-ease-standard) forwards;
+  animation: toastSlideOut var(--md-motion-standard) var(--md-ease-standard) forwards;
   pointer-events: none;
 }
 
@@ -3338,7 +3338,7 @@ details[open] #dir-advanced-arrow {
     left: -260px;
     width: 260px;
     z-index: 200;
-    transition: left 0.3s ease;
+    transition: left var(--md-motion-standard) ease;
   }
   
   .sidebar.open {
@@ -3358,7 +3358,7 @@ details[open] #dir-advanced-arrow {
   }
   
   .toolbar {
-    padding: 0 16px;
+    padding: 0 var(--md-space-4);
   }
   
   .menu-btn {
@@ -3366,7 +3366,7 @@ details[open] #dir-advanced-arrow {
   }
   
   .content {
-    padding: 16px;
+    padding: var(--md-space-4);
   }
   
   .results-grid {
@@ -3500,15 +3500,15 @@ details[open] #dir-advanced-arrow {
 
 /* ========== 资源预览窗口 ========== */
 .resource-preview-container {
-  margin-top: 16px;
-  animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  margin-top: var(--md-space-4);
+  animation: slideUp var(--md-motion-standard) cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* 预览卡片头部 */
 .preview-header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--md-space-3);
   padding: 14px 18px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -3543,7 +3543,7 @@ details[open] #dir-advanced-arrow {
 .live-banner-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--md-space-1);
   padding: 3px 10px;
   border-radius: var(--md-shape-full);
   background: var(--plat-migu);
@@ -3600,8 +3600,8 @@ details[open] #dir-advanced-arrow {
 /* 图片画廊 */
 .preview-gallery {
   display: grid;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--md-space-2);
+  padding: var(--md-space-3);
   grid-template-columns: 1fr; /* 默认单列 */
 }
 
@@ -3625,7 +3625,7 @@ details[open] #dir-advanced-arrow {
   display: block;
   max-height: 50vh;
   object-fit: contain;
-  transition: transform 0.2s ease;
+  transition: transform var(--md-motion-short) ease;
   background: var(--background);
 }
 
@@ -3640,8 +3640,8 @@ details[open] #dir-advanced-arrow {
   background: rgba(0,0,0,0.55);
   color: white;
   font-size: var(--md-fs-11);
-  padding: 3px 8px;
-  border-radius: 4px;
+  padding: 3px var(--md-space-2);
+  border-radius: var(--md-shape-xs);
   font-weight: 500;
   line-height: 1.4;
 }
@@ -3655,7 +3655,7 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: fadeIn 0.2s ease;
+  animation: fadeIn var(--md-motion-short) ease;
 }
 
 .preview-lightbox img {
@@ -3720,7 +3720,7 @@ details[open] #dir-advanced-arrow {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 3px 8px;
+  padding: 3px var(--md-space-2);
   border-radius: var(--radius-pill);
   font-size: var(--md-fs-10);
   font-weight: 600;
@@ -3746,7 +3746,7 @@ details[open] #dir-advanced-arrow {
 .preview-video-slow {
   position: absolute;
   inset: auto 0 0 0;
-  padding: 10px 16px;
+  padding: 10px var(--md-space-4);
   text-align: center;
   background: linear-gradient(transparent, rgba(0,0,0,0.7));
   color: rgba(255,255,255,0.75);
@@ -3761,10 +3761,10 @@ details[open] #dir-advanced-arrow {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 32px;
+  padding: var(--md-space-6);
   background: #000;
   color: rgba(255,255,255,0.5);
-  gap: 8px;
+  gap: var(--md-space-2);
   min-height: 200px;
   aspect-ratio: 16 / 9;
 }
@@ -3781,7 +3781,7 @@ details[open] #dir-advanced-arrow {
 
 .preview-video-refresh-btn {
   margin-top: 10px;
-  padding: 6px 16px;
+  padding: 6px var(--md-space-4);
   font-size: var(--md-fs-12);
   border: 1px solid rgba(255,255,255,0.25);
   border-radius: 6px;
@@ -3799,8 +3799,8 @@ details[open] #dir-advanced-arrow {
 .resource-hint {
   font-size: var(--md-fs-11);
   color: var(--text-tertiary);
-  margin-top: 8px;
-  padding-left: 4px;
+  margin-top: var(--md-space-2);
+  padding-left: var(--md-space-1);
 }
 
 /* 内联批量下载按钮 */
@@ -3810,7 +3810,7 @@ details[open] #dir-advanced-arrow {
 
 /* 内联批量汇总栏 */
 .inline-batch-summary {
-  padding: 12px 18px;
+  padding: var(--md-space-3) 18px;
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
   border-bottom: 1px solid var(--border);
@@ -3835,8 +3835,8 @@ details[open] #dir-advanced-arrow {
 .preview-footer {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
+  gap: var(--md-space-3);
+  padding: var(--md-space-3) 18px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-top: none;
@@ -3849,9 +3849,9 @@ details[open] #dir-advanced-arrow {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 48px 20px;
+  padding: var(--md-space-7) 20px;
   color: var(--text-tertiary);
-  gap: 8px;
+  gap: var(--md-space-2);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
@@ -3879,7 +3879,7 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--md-space-5);
 }
 
 .modal-box {
@@ -3895,7 +3895,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .modal-title {
-  margin: 0 0 12px;
+  margin: 0 0 var(--md-space-3);
   font-size: var(--md-fs-15);
   font-weight: 600;
   color: var(--text-primary);
@@ -3903,21 +3903,21 @@ details[open] #dir-advanced-arrow {
 
 .modal-footer {
   display: flex;
-  gap: 8px;
+  gap: var(--md-space-2);
   justify-content: flex-end;
   flex-wrap: wrap;
-  margin-top: 16px;
+  margin-top: var(--md-space-4);
 }
 
 /* 平台徽标：一处定义，收藏列表 / 详情头部都用它，
    不再各自内联 hex（原来是 Bootstrap 色板，跟主题色盘脱节） */
 /* 弹窗内的辅助文字 / 输入框 / 列表（collections.js 原为内联样式） */
 .modal-hint {
-  margin: 0 0 12px;
+  margin: 0 0 var(--md-space-3);
   font: var(--md-font-body-sm);
   color: var(--md-on-surface-variant);
 }
-.modal-input { width: 100%; margin-bottom: 12px; }
+.modal-input { width: 100%; margin-bottom: var(--md-space-3); }
 .modal-tracks { margin-bottom: var(--md-space-4); }
 .coll-tracks-empty { padding: var(--md-space-5) 0; text-align: center; color: var(--md-text-tertiary); }
 .coll-tracks-title { font: var(--md-font-label); color: var(--md-on-surface); margin-bottom: var(--md-space-2); }
@@ -3931,7 +3931,7 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   gap: var(--md-space-2);
-  padding: 8px 12px;
+  padding: var(--md-space-2) var(--md-space-3);
   border-bottom: 1px solid var(--md-outline-faint);
   font: var(--md-font-body-sm);
 }
@@ -3986,12 +3986,12 @@ details[open] #dir-advanced-arrow {
 
 .plat-badge {
   display: inline-block;
-  padding: 1px 8px;
+  padding: 1px var(--md-space-2);
   font-size: var(--md-fs-11);
   font-weight: 500;
   color: #fff;
   border-radius: var(--radius-xs);
-  margin-right: 8px;
+  margin-right: var(--md-space-2);
   /* 兜底色：平台未知 / 没在下面登记时用次要文字色，
      避免出现一个「透明底白字 = 看不见」的徽标 */
   background: var(--text-tertiary);
@@ -4035,7 +4035,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .dir-browser-title {
-  margin: 0 0 12px;
+  margin: 0 0 var(--md-space-3);
   font-weight: 600;
   font-size: var(--md-fs-15);
   color: var(--text-primary);
@@ -4044,7 +4044,7 @@ details[open] #dir-advanced-arrow {
 .dir-browser-path-row {
   display: flex;
   gap: 6px;
-  margin-bottom: 12px;
+  margin-bottom: var(--md-space-3);
 }
 
 .dir-browser-path-row .search-input {
@@ -4056,7 +4056,7 @@ details[open] #dir-advanced-arrow {
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  padding: 4px;
+  padding: var(--md-space-1);
   min-height: 200px;
   background: var(--surface);
 }
@@ -4065,7 +4065,7 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 8px;
+  padding: 6px var(--md-space-2);
   border-radius: var(--radius-sm);
   margin-bottom: 2px;
   cursor: pointer;
@@ -4093,7 +4093,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .dir-browser-select-btn {
-  padding: 2px 8px;
+  padding: 2px var(--md-space-2);
   font-size: var(--md-fs-11);
 }
 
@@ -4105,12 +4105,12 @@ details[open] #dir-advanced-arrow {
 .dir-browser-footer {
   display: flex;
   gap: 6px;
-  margin-top: 12px;
+  margin-top: var(--md-space-3);
   justify-content: flex-end;
 }
 
 .dir-browser-footer .btn {
-  padding: 4px 12px;
+  padding: var(--md-space-1) var(--md-space-3);
   font-size: var(--md-fs-12);
 }
 
@@ -4163,12 +4163,12 @@ details[open] #dir-advanced-arrow {
   font-weight: 600;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--md-space-2);
   color: var(--text-primary);
 }
 
 .remote-path-body {
-  padding: 16px 20px;
+  padding: var(--md-space-4) 20px;
 }
 
 .remote-path-hint {
@@ -4178,7 +4178,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .remote-path-row {
-  margin-bottom: 12px;
+  margin-bottom: var(--md-space-3);
 }
 
 .remote-path-row:last-child {
@@ -4211,7 +4211,7 @@ details[open] #dir-advanced-arrow {
 
 .remote-path-value {
   flex: 1;
-  padding: 8px 12px;
+  padding: var(--md-space-2) var(--md-space-3);
   font-family: 'Cascadia Code', 'Fira Code', 'Consolas', var(--font);
   font-size: var(--md-fs-13);
   color: var(--text-primary);
@@ -4227,7 +4227,7 @@ details[open] #dir-advanced-arrow {
   border-left: 1px solid var(--border);
   cursor: pointer;
   color: var(--text-secondary);
-  padding: 8px 12px;
+  padding: var(--md-space-2) var(--md-space-3);
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -4239,7 +4239,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .remote-path-footer {
-  padding: 0 20px 16px;
+  padding: 0 20px var(--md-space-4);
   display: flex;
   justify-content: flex-end;
 }
@@ -4252,7 +4252,7 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--md-space-5);
   background: var(--md-scrim);
   animation: ui-modal-fade 0.15s ease;
 }
@@ -4268,7 +4268,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .ui-modal-title {
-  margin-bottom: 8px;
+  margin-bottom: var(--md-space-2);
   font-size: var(--md-fs-15);
   font-weight: 600;
   color: var(--text-primary);
@@ -4286,7 +4286,7 @@ details[open] #dir-advanced-arrow {
 .ui-modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--md-space-2);
 }
 
 .ui-modal-btn {
@@ -4320,8 +4320,8 @@ details[open] #dir-advanced-arrow {
 
 /* ========== 深度嗅探（P2：L2 浏览器嗅探结果） ========== */
 .sniff-result {
-  margin: 10px 0 4px;
-  padding: 10px 12px;
+  margin: 10px 0 var(--md-space-1);
+  padding: 10px var(--md-space-3);
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--background);
@@ -4331,7 +4331,7 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 2px;
+  padding: var(--md-space-1) 2px;
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
 }
@@ -4339,7 +4339,7 @@ details[open] #dir-advanced-arrow {
 .sniff-meta {
   font-size: var(--md-fs-12);
   color: var(--text-tertiary);
-  padding: 2px 2px 8px;
+  padding: 2px 2px var(--md-space-2);
   word-break: break-all;
 }
 
@@ -4349,7 +4349,7 @@ details[open] #dir-advanced-arrow {
   gap: 10px;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--md-shape-sm);
   margin-bottom: 6px;
   background: var(--surface);
 }
@@ -4382,15 +4382,15 @@ details[open] #dir-advanced-arrow {
 
 .sniff-stream-row .sniff-dl {
   flex: none;
-  padding: 4px 14px;
+  padding: var(--md-space-1) 14px;
   font-size: var(--md-fs-12);
 }
 
 .sniff-empty {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 4px 2px;
+  gap: var(--md-space-2);
+  padding: var(--md-space-1) 2px;
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
 }
