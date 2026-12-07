@@ -1,6 +1,8 @@
 # HANDOFF：软件主界面优化（2026-12-06 收工）
 
-> 给下一个窗口/接手人：本文 + [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) + [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) 三份看完即可开工。
+> **【已归档 2026-12-07】** 软件 UI 优化已于 2026-12-07 由用户确认收工。本文记录的是阶段 1-3 的历史交接，其中「待办」里的截图/README 更新由后续窗口按新界面另行处理；现行状态见 `DEVELOPMENT-INDEX.md`，最新变更见 `CHANGELOG.md`。
+
+> 给下一个窗口/接手人：本文 + [PLAN-软件主界面优化-2026-12-06.md](../planning/PLAN-软件主界面优化-2026-12-06.md) + [DEVELOPMENT-INDEX.md](../../DEVELOPMENT-INDEX.md) 三份看完即可开工。
 > 当前 HEAD：`59d78191`（校验脚本纳入 resource.js + PF5 特征串），工作树干净。今天（2026-12-06）共 41 笔提交
 > （`feat/fix(ui)` 24 + `perf(ui)` 5 + `docs` 9 + `chore(build)` 3；本文档自身的后续提交不计入）。
 
