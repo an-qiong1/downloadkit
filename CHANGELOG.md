@@ -15,6 +15,7 @@
 - **内联样式收编**：订阅页与解答页 8 处内联字号/圆角/颜色收进 `.hint-text / .poller-row / #sub-msg / .help-title` 等 token 规则；`subscriptions.js` 硬编码 rgba 红绿改 `--md-error/success-container`；主题切换与保存按钮的 `createIcons` 收窄到按钮本身（PF1 口径）。
 - **缓存版本号**：本轮改动的 8 个文件 `?v=` 统一 bump 到 `20261207a`（升级 exe 后防 WebView2 磁盘缓存吃旧 JS）。
 - **测试对齐**：14 个结构契约测试更新到三级菜单新结构（分组顺序/徽标语义/文案/增强控件），全量 pytest 回绿；`scripts/verify_exe_static.py` 的 TARGETS 扩到 `app.js / settings.js / subscriptions.js` 并新增本轮特征串断言。
+- **几何/动效 token 收尾**：`main.css` 里与 token 等值的裸值批量换成引用 —— 间距 163 处（4/8/12/16/24/32/48/64px → `--md-space-1..8`）、圆角 10 处（4/8/12/999px → `--md-shape-*`）、时长 11 处（0.2/0.3/0.4s → `--md-motion-*`），共 184 处。**只换等值、视觉零变化**：旧新 CSS 对 248 个元素 × 20 个计算样式（含宽高）做 A/B 对拍，4960 个值全部一致。没有等值 token 的裸值（2/6/10/14/20px、0.15s、`ease`）有意不动 —— 硬塞 8dp 网格等于偷偷改视觉。新增 3 条回归测试钉住「等值裸值不许写回来」。
 
 ### 软件 UI 全量 MD3 化（2026-12-07，用户确认收工）
 
