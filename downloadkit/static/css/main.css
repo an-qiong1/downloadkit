@@ -1158,15 +1158,238 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 /* 设置页 → 解答页的内链 */
 .help-link {
   margin-left: 6px;
-  font-size: 12px;
-  color: var(--primary);
+  font: var(--md-font-label-sm);
+  color: var(--md-primary);
   text-decoration: none;
-  border-bottom: 1px dashed currentColor;
+  border-bottom: 1px solid transparent;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.help-link:hover { border-bottom-style: solid; }
+.help-link:hover { border-bottom-color: var(--md-primary); }
+
+/* ========== 设置页：Windows 风格三级菜单（2026-12-07 重构）==========
+   分类 → 小节 → 设置项。左侧导航切分类，右侧只显示当前分类，
+   不再一屏塞满所有内容 + 多层 details 嵌套。控件 ID 全部保留，JS 零改动。 */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: var(--md-space-5);
+  align-items: start;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+  width: 100%;
+  padding: 11px 14px;
+  border: none;
+  border-radius: var(--md-shape-sm);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font: var(--md-font-label);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--md-motion-short) var(--md-ease-standard),
+              color var(--md-motion-short) var(--md-ease-standard);
+}
+.settings-nav-item [data-lucide] { width: 17px; height: 17px; flex: none; }
+.settings-nav-item:hover { background: var(--md-surface-container); color: var(--md-on-surface); }
+.settings-nav-item.is-active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-weight: 500;
+}
+.settings-nav-item:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+
+.settings-view { display: none; }
+.settings-view.is-active { display: block; animation: adv-reveal var(--md-motion-short) var(--md-ease-standard) both; }
+.settings-view-head { margin-bottom: var(--md-space-4); }
+.settings-view-head h2 {
+  font: var(--md-font-headline);
+  color: var(--md-on-surface);
+}
+.settings-view-head p {
+  font: var(--md-font-body-sm);
+  color: var(--md-text-tertiary);
+  margin-top: 2px;
+}
+
+/* 底部操作条：保存/恢复默认/导入导出，常驻在分类内容下方 */
+.settings-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+  margin-top: var(--md-space-6);
+  padding-top: var(--md-space-4);
+  border-top: 1px solid var(--md-outline-variant);
+}
+.settings-actions-spacer { flex: 1; min-width: 8px; }
+
+/* 目录状态行：实际路径 + 状态 + 打开按钮 */
+.dir-status-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+  margin-top: var(--md-space-2);
+  font: var(--md-font-label-sm);
+  color: var(--md-text-tertiary);
+}
+.dir-status-label { color: var(--md-text-tertiary); }
+.dir-status-row code {
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+  padding: 2px 8px;
+  border-radius: var(--md-shape-xs);
+  word-break: break-all;
+}
+
+/* 设置子标题行（账号页） */
+.setting-subtitle-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--md-space-3);
+}
+.setting-subtitle-row .setting-subtitle { margin: 0; }
+.account-status {
+  margin-left: auto;
+  font: var(--md-font-label-sm);
+  color: var(--md-text-tertiary);
+}
+
+/* 登录行状态文本 */
+.login-status {
+  flex: 1;
+  min-width: 120px;
+  font: var(--md-font-label-sm);
+  color: var(--md-on-surface-variant);
+}
+.login-box {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  background: var(--md-surface-container);
+  border-radius: var(--md-shape-sm);
+  font: var(--md-font-body-sm);
+  line-height: 1.6;
+}
+.login-box-qr { text-align: center; }
+.login-box-qr img {
+  max-width: 220px;
+  width: 100%;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-sm);
+  background: #fff;
+  padding: 4px;
+}
+.login-box-qr div { margin-top: var(--md-space-1); color: var(--md-on-surface-variant); }
+
+/* 问号提示：把长说明收进 ⓘ，hover/focus 才展开，平时不占视觉噪音 */
+.tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 4px;
+  border: 1px solid var(--md-outline);
+  border-radius: var(--md-shape-full);
+  color: var(--md-text-tertiary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+  position: relative;
+  vertical-align: 1px;
+  flex: none;
+}
+.tip::before { content: "?"; }
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: max-content;
+  max-width: 260px;
+  padding: 8px 10px;
+  border-radius: var(--md-shape-sm);
+  background: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
+  font: var(--md-font-label-sm);
+  line-height: 1.5;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--md-motion-short) var(--md-ease-standard);
+  z-index: 20;
+  box-shadow: var(--md-elevation-2);
+}
+.tip:hover::after,
+.tip:focus::after,
+.tip:focus-visible::after { opacity: 1; visibility: visible; }
+
+/* 代理模式行 / 结果 */
+.proxy-mode-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--md-space-3);
+}
+.proxy-test-result, .proxy-system-hint {
+  font: var(--md-font-label-sm);
+  color: var(--md-text-tertiary);
+}
+.proxy-system-hint { margin-bottom: var(--md-space-2); }
+.proxy-fields { display: flex; flex-direction: column; gap: var(--md-space-3); }
+.proxy-platforms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--md-space-2) var(--md-space-4);
+}
+
+/* 分类目录折叠面板：纵向排列，别再用裸 div 堆间距 */
+.adv-sub-panel-col { display: flex; flex-direction: column; gap: var(--md-space-3); padding-top: var(--md-space-3); }
+
+/* 关于页 */
+.about-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+  margin-bottom: var(--md-space-4);
+}
+.about-logo { width: 40px; height: 40px; color: var(--md-primary); }
+.about-name { font: var(--md-font-title-sm); color: var(--md-on-surface); }
+.about-name span { color: var(--md-text-tertiary); font: var(--md-font-body-sm); margin-left: 6px; }
+.about-desc { font: var(--md-font-body-sm); color: var(--md-on-surface-variant); margin-top: 2px; }
+
+@media (max-width: 900px) {
+  .settings-layout { grid-template-columns: 1fr; gap: var(--md-space-3); }
+  .settings-nav {
+    flex-direction: row;
+    position: static;
+    overflow-x: auto;
+    gap: var(--md-space-1);
+    padding-bottom: var(--md-space-2);
+    border-bottom: 1px solid var(--md-outline-variant);
+  }
+  .settings-nav-item { flex: none; width: auto; white-space: nowrap; }
+}
 
 /* ========== 设置页：三种控件模式（P1-6 统一）==========
    A 标签在上   .f + .f-label + 控件（路径类 100%，数字类 .f-num 160px）

@@ -78,6 +78,21 @@
       // 分类路径只读预览跟着填一次
       renderDirPreview();
 
+      // 异步回填后同步 MD3 控件（原生控件的值刚被改过）
+      if (typeof syncChips === 'function') {
+        ['setting-rename-strategy', 'setting-log-level'].forEach(function (id) {
+          var n = document.getElementById(id);
+          if (n) syncChips(n);
+        });
+        ['setting-max-concurrent', 'setting-history-max-records'].forEach(function (id) {
+          var n = document.getElementById(id);
+          if (n && n.parentNode && n.parentNode.classList.contains('is-stepper')) {
+            var shown = n.parentNode.querySelector('.step-value');
+            if (shown) shown.textContent = n.value;
+          }
+        });
+      }
+
       // 异步填完根目录后同步「已知根目录」，否则首次改目录时分类不会跟着走
       lastDirRoot = String($('#setting-download-dir').value || '').trim();
     }).catch(function(err) {
@@ -463,8 +478,106 @@
     reader.readAsText(file, 'utf-8');
   }
 
+  // ========== 少值控件 MD3 化（chip 组 / 数字 stepper）==========
+  // 保留原生控件当数据源（loadSettings/saveSettings 全走它们的 value），
+  // 视觉隐藏后在前面挂 MD3 控件；点击写回原生并派发 change。
+  var ENHANCE = {
+    'setting-rename-strategy': 'chips',
+    'setting-log-level': 'chips',
+    'setting-max-concurrent': { kind: 'stepper', min: 1, max: 10, by: 1 },
+    'setting-history-max-records': { kind: 'stepper', min: 100, max: 100000, by: 100 }
+  };
+
+  function buildChips(sel) {
+    var host = document.createElement('span');
+    host.className = 'enhance-host is-chips';
+    sel.parentNode.insertBefore(host, sel);
+    host.appendChild(sel);
+    [].slice.call(sel.options).forEach(function (o) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg-chip';
+      b.dataset.value = o.value;
+      b.textContent = o.textContent;
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (sel.disabled) return;
+        sel.value = o.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        syncChips(sel);
+      });
+      host.appendChild(b);
+    });
+    sel.addEventListener('change', function () { syncChips(sel); });
+    syncChips(sel);
+  }
+
+  function syncChips(sel) {
+    var host = sel.parentNode;
+    if (!host || !host.classList || !host.classList.contains('is-chips')) return;
+    host.querySelectorAll('.seg-chip').forEach(function (b) {
+      var on = b.dataset.value === String(sel.value);
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function buildStepper(inp, cfg) {
+    var host = document.createElement('span');
+    host.className = 'enhance-host is-stepper';
+    inp.parentNode.insertBefore(host, inp);
+    host.appendChild(inp);
+    function mk(cls, text) {
+      var e = document.createElement('button');
+      e.type = 'button'; e.className = cls; e.textContent = text;
+      return e;
+    }
+    var minus = mk('step-btn', '−'); minus.setAttribute('aria-label', '减少');
+    var plus = mk('step-btn', '+'); plus.setAttribute('aria-label', '增加');
+    // 原生 input 被视觉隐藏（当数据源），另建一个可见的数值显示
+    var shown = document.createElement('span');
+    shown.className = 'step-value';
+    shown.textContent = inp.value || String(cfg.min);
+    host.appendChild(minus); host.appendChild(shown); host.appendChild(inp); host.appendChild(plus);
+
+    function commit(raw) {
+      var n = parseInt(raw, 10);
+      if (!(n >= cfg.min)) n = cfg.min;
+      if (n > cfg.max) n = cfg.max;
+      n = Math.round(n / cfg.by) * cfg.by;
+      n = Math.min(cfg.max, Math.max(cfg.min, n));
+      inp.value = String(n);
+      shown.textContent = String(n);
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    minus.addEventListener('click', function (e) { e.preventDefault(); commit((parseInt(inp.value,10)||cfg.min) - cfg.by); });
+    plus.addEventListener('click', function (e) { e.preventDefault(); commit((parseInt(inp.value,10)||cfg.min) + cfg.by); });
+    inp.addEventListener('change', function () {
+      var n = parseInt(inp.value, 10); if (!(n >= cfg.min)) n = cfg.min;
+      if (n > cfg.max) n = cfg.max;
+      inp.value = String(n);
+      shown.textContent = String(n);
+    });
+  }
+
+  function enhanceSettingsControls() {
+    Object.keys(ENHANCE).forEach(function (id) {
+      var c = ENHANCE[id];
+      var node = document.getElementById(id);
+      if (!node || !node.parentNode || node.parentNode.classList.contains('enhance-host')) return;
+      if (c === 'chips') {
+        node.classList.add('enhanced-native');
+        buildChips(node);
+      } else {
+        node.classList.add('enhanced-native');
+        buildStepper(node, c);
+      }
+    });
+  }
+
   // ========== 事件绑定 ==========
   document.addEventListener('DOMContentLoaded', function() {
+    enhanceSettingsControls();
     $('#settings-save').addEventListener('click', saveSettings);
     $('#settings-reset').addEventListener('click', resetDefaults);
     $('#settings-export').addEventListener('click', exportSettings);

@@ -344,224 +344,244 @@
 
       <!-- 设置面板 -->
       <div class="tab-panel" id="panel-settings">
-        <div class="search-section">
-          <h3 style="margin-bottom:4px;font-weight:600">设置</h3>
-          <div class="panel-fill">
-            <!-- ===== 下载 ===== -->
-            <section class="setting-group">
-              <h4 class="setting-group-title"><i data-lucide="download"></i>下载</h4>
+        <div class="settings-layout">
+          <!-- 设置页左侧分类导航（Windows 设置风格）：分类 → 小节 → 设置项 -->
+          <nav class="settings-nav" id="settings-nav" aria-label="设置分类">
+            <button type="button" class="settings-nav-item is-active" data-settings-section="general">
+              <i data-lucide="sliders-horizontal"></i><span>通用</span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-section="account">
+              <i data-lucide="user-round"></i><span>账号登录</span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-section="proxy">
+              <i data-lucide="globe"></i><span>网络代理</span>
+            </button>
+            <button type="button" class="settings-nav-item" data-settings-section="about">
+              <i data-lucide="info"></i><span>关于</span>
+            </button>
+          </nav>
+          <div class="settings-content panel-fill">
+            <!-- ===== 通用 ===== -->
+            <section class="settings-view is-active" data-settings-view="general">
+              <div class="settings-view-head">
+                <h2>通用</h2>
+                <p>下载目录、行为与启动方式</p>
+              </div>
 
-              <div class="f">
-                <label class="f-label">下载目录 <span class="eff eff-live">立即生效</span></label>
-                <div class="row">
-                  <input class="search-input" id="setting-download-dir" type="text" placeholder="~/Downloads/DownloadKit 或 D:\Downloads\DownloadKit" style="flex:1">
-                  <button class="btn btn-secondary" id="setting-browse-dir">选择目录</button>
+              <div class="setting-group">
+                <h4 class="setting-group-title"><i data-lucide="download"></i>下载</h4>
+
+                <div class="f">
+                  <label class="f-label">下载目录 <span class="eff eff-live">立即生效</span></label>
+                  <div class="row">
+                    <input class="search-input" id="setting-download-dir" type="text" placeholder="~/Downloads/DownloadKit 或 D:\Downloads\DownloadKit" style="flex:1">
+                    <button class="btn btn-secondary" id="setting-browse-dir">选择目录</button>
+                  </div>
+                  <div class="dir-status-row">
+                    <span class="dir-status-label">实际路径</span>
+                    <code id="setting-download-dir-actual"></code>
+                    <span id="setting-download-dir-status"></span>
+                    <button class="btn btn-secondary btn-xs" id="setting-open-dir" title="在文件管理器中打开此目录"><i data-lucide="folder-open"></i>打开</button>
+                  </div>
                 </div>
-                <div style="margin-top:6px;font-size:12px;line-height:1.5;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                  <span style="color:var(--text-secondary)">实际路径：</span>
-                  <code id="setting-download-dir-actual" style="color:var(--text-primary);background:var(--bg-tertiary);padding:2px 6px;border-radius:3px;font-size:11px;word-break:break-all"></code>
-                  <span id="setting-download-dir-status" style="font-size:11px"></span>
-                  <button class="btn btn-secondary btn-xs" id="setting-open-dir" title="在文件管理器中打开此目录"><i data-lucide="folder-open"></i>打开</button>
+
+                <div class="f-row">
+                  <label>文件重名策略 <span class="eff eff-restart">需重启</span></label>
+                  <select class="search-input" id="setting-rename-strategy">
+                    <option value="skip">跳过</option>
+                    <option value="rename">自动重命名</option>
+                    <option value="overwrite">覆盖</option>
+                  </select>
+                </div>
+
+                <div class="f-row">
+                  <label>最大并发下载数 <span class="eff eff-live">立即生效</span></label>
+                  <input class="search-input f-num" id="setting-max-concurrent" type="number" min="1" max="10" value="3">
                 </div>
               </div>
 
-              <div class="f-row">
-                <label>文件重名策略 <span class="eff eff-restart">需重启</span></label>
-                <select class="search-input" id="setting-rename-strategy">
-                  <option value="skip">跳过</option>
-                  <option value="rename">自动重命名</option>
-                  <option value="overwrite">覆盖</option>
-                </select>
+              <div class="setting-group">
+                <h4 class="setting-group-title"><i data-lucide="folder-tree"></i>存放位置</h4>
+                <div class="dir-preview">
+                  <div><i data-lucide="music"></i>音乐 <code class="dir-preview-value" id="dir-preview-music"></code></div>
+                  <div><i data-lucide="video"></i>视频 <code class="dir-preview-value" id="dir-preview-video"></code></div>
+                  <div><i data-lucide="image"></i>图片 <code class="dir-preview-value" id="dir-preview-images"></code></div>
+                  <div><i data-lucide="camera"></i>实况照片 <code class="dir-preview-value" id="dir-preview-animated"></code></div>
+                </div>
+                <details id="dir-advanced">
+                  <summary class="adv-sub-summary">单独指定分类目录 <span class="tip" tabindex="0" data-tip="留空则跟随上方总目录"></span></summary>
+                  <div class="adv-sub-panel-col">
+                    <div class="f">
+                      <label class="f-label">音乐下载目录</label>
+                      <div class="row">
+                        <input class="search-input" id="setting-download-dir-music" type="text" placeholder="跟随总目录" style="flex:1">
+                        <button class="btn btn-secondary" id="setting-browse-dir-music">选择目录</button>
+                      </div>
+                    </div>
+                    <div class="f">
+                      <label class="f-label">视频下载目录</label>
+                      <div class="row">
+                        <input class="search-input" id="setting-download-dir-video" type="text" placeholder="跟随总目录" style="flex:1">
+                        <button class="btn btn-secondary" id="setting-browse-dir-video">选择目录</button>
+                      </div>
+                    </div>
+                    <div class="f">
+                      <label class="f-label">实况照片目录</label>
+                      <div class="row">
+                        <input class="search-input" id="setting-download-dir-animated" type="text" placeholder="跟随总目录" style="flex:1">
+                        <button class="btn btn-secondary" id="setting-browse-dir-animated">选择目录</button>
+                      </div>
+                    </div>
+                    <div class="f">
+                      <label class="f-label">图片下载目录</label>
+                      <div class="row">
+                        <input class="search-input" id="setting-download-dir-images" type="text" placeholder="跟随总目录" style="flex:1">
+                        <button class="btn btn-secondary" id="setting-browse-dir-images">选择目录</button>
+                      </div>
+                    </div>
+                  </div>
+                </details>
               </div>
 
-              <div class="f-row">
-                <label>最大并发下载数 <span class="eff eff-live">立即生效</span></label>
-                <input class="search-input f-num" id="setting-max-concurrent" type="number" min="1" max="10" value="3">
+              <div class="setting-group">
+                <h4 class="setting-group-title"><i data-lucide="sliders-horizontal"></i>下载行为</h4>
+                <div class="f-switch">
+                  <label for="setting-motion-photo-default">默认生成实况照片</label>
+                  <input type="checkbox" class="switch" id="setting-motion-photo-default" checked>
+                </div>
+                <div class="f-row">
+                  <label>日志级别 <span class="eff eff-restart">需重启</span></label>
+                  <select class="search-input" id="setting-log-level">
+                    <option value="DEBUG">DEBUG</option>
+                    <option value="INFO">INFO</option>
+                    <option value="WARNING">WARNING</option>
+                    <option value="ERROR">ERROR</option>
+                  </select>
+                </div>
+                <div class="f-row">
+                  <label>历史记录最大保留条数 <span class="eff eff-restart">需重启</span></label>
+                  <input class="search-input f-num" id="setting-history-max-records" type="number" min="100" max="100000" value="1000">
+                </div>
               </div>
 
-              <div class="f-switch">
-                <label for="setting-autostart">开机自动启动</label>
-                <input type="checkbox" class="switch" id="setting-autostart">
-                <span id="setting-autostart-hint" class="f-hint"></span>
+              <div class="setting-group">
+                <h4 class="setting-group-title"><i data-lucide="power"></i>启动行为</h4>
+                <div class="f-switch">
+                  <label for="setting-autostart">开机自动启动</label>
+                  <input type="checkbox" class="switch" id="setting-autostart">
+                  <span id="setting-autostart-hint" class="f-hint"></span>
+                </div>
+                <div class="f-switch">
+                  <label for="setting-close-to-tray">关闭窗口时最小化到托盘</label>
+                  <input type="checkbox" class="switch" id="setting-close-to-tray">
+                  <span class="tip" tabindex="0" data-tip="常驻后台，订阅检查不中断；下次启动生效"></span>
+                </div>
               </div>
+            </section>
 
-              <!-- 平台登录 L1：收进可展开卡片，首屏只留动态摘要；内部 id/DOM 全部保留 -->
-              <details class="account-card" id="account-card">
-                <summary class="account-card-summary">
-                  <span class="account-card-title">账号登录</span>
-                  <span class="account-card-summary-text" id="login-summary">正在检查登录状态…</span>
-                </summary>
-                <div class="login-inline">
-                <label class="f-label" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                  平台登录
-                  <span style="font-size:11px;color:var(--text-tertiary)">
-                    抖音：解析需登录的作品 + 订阅更新；B站：1080P 高清
-                  </span>
+            <!-- ===== 账号登录 ===== -->
+            <section class="settings-view" data-settings-view="account">
+              <div class="settings-view-head">
+                <h2>账号登录</h2>
+                <p>扫码登录各平台，解锁高清与受限内容</p>
+              </div>
+              <div class="setting-group">
+                <div class="setting-subtitle-row">
+                  <span class="setting-subtitle">平台账号</span>
+                  <span class="account-status" id="login-summary">正在检查登录状态…</span>
                   <a class="help-link" data-help="help-login" href="#">哪些平台要登录 →</a>
-                </label>
+                </div>
 
                 <div class="login-row">
-                  <span class="login-row-label">抖音</span>
+                  <span class="login-row-label">抖音 <span class="tip" tabindex="0" data-tip="解析需登录的作品、订阅自动更新"></span></span>
                   <button class="btn btn-tonal btn-sm" id="dy-login-btn">扫码登录</button>
                   <button class="btn btn-secondary btn-sm" id="dy-logout-btn" style="display:none">退出登录</button>
-                  <button class="btn btn-secondary btn-xs" id="dy-login-refresh" title="重新检查登录状态">刷新状态</button>
-                  <span id="dy-login-status" style="font-size:12px;flex:1;min-width:120px">正在检查登录状态…</span>
+                  <button class="btn btn-secondary btn-xs" id="dy-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
+                  <span id="dy-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
-                <div id="dy-login-box" style="display:none;margin:0 0 8px;padding:8px 10px;background:var(--bg-tertiary);border-radius:6px;font-size:12px;line-height:1.6"></div>
+                <div id="dy-login-box" class="login-box" style="display:none"></div>
 
                 <div class="login-row">
-                  <span class="login-row-label">B站</span>
+                  <span class="login-row-label">B站 <span class="tip" tabindex="0" data-tip="登录后可下载 1080P 高清"></span></span>
                   <button class="btn btn-tonal btn-sm" id="bili-login-btn">扫码登录</button>
                   <button class="btn btn-secondary btn-sm" id="bili-logout-btn" style="display:none">退出登录</button>
-                  <button class="btn btn-secondary btn-xs" id="bili-login-refresh" title="重新检查登录状态">刷新状态</button>
-                  <span id="bili-login-status" style="font-size:12px;flex:1;min-width:120px">正在检查登录状态…</span>
+                  <button class="btn btn-secondary btn-xs" id="bili-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
+                  <span id="bili-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
-                <div id="bili-login-box" style="display:none;margin:0;padding:8px 10px;background:var(--bg-tertiary);border-radius:6px;font-size:12px;line-height:1.6"></div>
+                <div id="bili-login-box" class="login-box" style="display:none"></div>
 
                 <div class="login-row">
                   <span class="login-row-label">网易云</span>
                   <button class="btn btn-tonal btn-sm" id="ne-login-btn">扫码登录</button>
                   <button class="btn btn-secondary btn-sm" id="ne-logout-btn" style="display:none">退出登录</button>
-                  <button class="btn btn-secondary btn-xs" id="ne-login-refresh" title="重新检查登录状态">刷新状态</button>
-                  <span id="ne-login-status" style="font-size:12px;flex:1;min-width:120px">正在检查登录状态…</span>
+                  <button class="btn btn-secondary btn-xs" id="ne-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
+                  <span id="ne-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
-                <div id="ne-login-box" style="display:none;margin:0;padding:10px;background:var(--bg-tertiary);border-radius:6px;font-size:12px;line-height:1.6;text-align:center">
-                  <img id="ne-qr-img" alt="网易云登录二维码" style="max-width:220px;width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;padding:4px">
-                  <div id="ne-qr-hint" style="margin-top:6px;color:var(--text-secondary)">请用网易云音乐 App 扫码</div>
+                <div id="ne-login-box" class="login-box login-box-qr" style="display:none">
+                  <img id="ne-qr-img" alt="网易云登录二维码">
+                  <div id="ne-qr-hint">请用网易云音乐 App 扫码</div>
                 </div>
-                </div><!-- /.login-inline -->
-              </details>
+              </div>
+            </section>
 
-              <!-- 首屏之外的都收在这里：展开才会看到，不展开也不影响保存 -->
-              <details class="adv">
-                <summary class="adv-summary">高级设置<span class="adv-sub">存放位置 · 下载行为 · 代理 · 启动行为</span></summary>
-
-                <div class="adv-block">
-                  <div class="setting-subtitle">存放位置</div>
-                  <div class="dir-preview">
-                    <div style="margin-bottom:2px">各类文件实际存放在：</div>
-                    <div>音乐 → <code class="dir-preview-value" id="dir-preview-music"></code></div>
-                    <div>视频 → <code class="dir-preview-value" id="dir-preview-video"></code></div>
-                    <div>图片 → <code class="dir-preview-value" id="dir-preview-images"></code></div>
-                    <div>实况照片 → <code class="dir-preview-value" id="dir-preview-animated"></code></div>
+            <!-- ===== 网络代理 ===== -->
+            <section class="settings-view" data-settings-view="proxy">
+              <div class="settings-view-head">
+                <h2>网络代理</h2>
+                <p>控制下载请求走哪条网络出口</p>
+              </div>
+              <div class="setting-group">
+                <div class="proxy-mode-row">
+                  <div class="segmented" role="radiogroup" aria-label="代理模式">
+                    <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-off" value="off"><span>关闭</span></label>
+                    <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-system" value="system" checked><span>跟随系统</span></label>
+                    <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-manual" value="manual"><span>手动</span></label>
                   </div>
-                  <details id="dir-advanced" style="margin-top:10px">
-                    <summary class="adv-sub-summary">
-                      单独指定某个分类的目录（留空则跟随总目录）
-                    </summary>
-                    <div style="margin-top:8px;padding-top:4px;border-top:1px solid var(--border-light)">
-                      <div style="margin-bottom:10px">
-                        <label class="f-label">音乐下载目录</label>
-                        <div class="row">
-                          <input class="search-input" id="setting-download-dir-music" type="text" placeholder="跟随总目录" style="flex:1">
-                          <button class="btn btn-secondary" id="setting-browse-dir-music">选择目录</button>
-                        </div>
-                      </div>
-
-                      <div style="margin-bottom:10px">
-                        <label class="f-label">视频下载目录</label>
-                        <div class="row">
-                          <input class="search-input" id="setting-download-dir-video" type="text" placeholder="跟随总目录" style="flex:1">
-                          <button class="btn btn-secondary" id="setting-browse-dir-video">选择目录</button>
-                        </div>
-                      </div>
-
-                      <div style="margin-bottom:10px">
-                        <label class="f-label">实况照片目录</label>
-                        <div class="row">
-                          <input class="search-input" id="setting-download-dir-animated" type="text" placeholder="跟随总目录" style="flex:1">
-                          <button class="btn btn-secondary" id="setting-browse-dir-animated">选择目录</button>
-                        </div>
-                      </div>
-
-                      <div style="margin-bottom:0">
-                        <label class="f-label">图片下载目录</label>
-                        <div class="row">
-                          <input class="search-input" id="setting-download-dir-images" type="text" placeholder="跟随总目录" style="flex:1">
-                          <button class="btn btn-secondary" id="setting-browse-dir-images">选择目录</button>
-                        </div>
-                      </div>
-                    </div>
-                  </details>
+                  <span class="tip" tabindex="0" data-tip="关闭＝直连；跟随系统＝用系统设置；手动＝用下方地址，平台专属优先于全局"></span>
+                  <button type="button" class="btn btn-secondary btn-xs" id="proxy-test-btn">测试连接</button>
+                  <span id="proxy-test-result" class="proxy-test-result"></span>
                 </div>
+                <div id="proxy-system-hint" class="proxy-system-hint" style="display:none"></div>
 
-                <div class="adv-block">
-                  <div class="setting-subtitle">下载行为</div>
-                  <div class="f-switch">
-                    <label for="setting-motion-photo-default">默认生成实况照片</label>
-                    <input type="checkbox" class="switch" id="setting-motion-photo-default" checked>
+                <div id="proxy-fields" class="proxy-fields">
+                  <div class="f">
+                    <label class="f-label">全局代理 <span class="tip" tabindex="0" data-tip="例：http://127.0.0.1:7890"></span></label>
+                    <input class="search-input" id="setting-proxy-global" type="text" placeholder="http://127.0.0.1:7890">
                   </div>
-                  <div class="f-row">
-                    <label>日志级别 <span class="eff eff-restart">需重启</span></label>
-                    <select class="search-input" id="setting-log-level">
-                      <option value="DEBUG">DEBUG</option>
-                      <option value="INFO">INFO</option>
-                      <option value="WARNING">WARNING</option>
-                      <option value="ERROR">ERROR</option>
-                    </select>
-                  </div>
-                  <div class="f-row">
-                    <label>历史记录最大保留条数 <span class="eff eff-restart">需重启</span></label>
-                    <input class="search-input f-num" id="setting-history-max-records" type="number" min="100" max="100000" value="1000">
+                  <div class="proxy-platforms">
+                    <div class="f"><label class="f-label">YouTube</label><input class="search-input" id="setting-proxy-youtube" type="text" placeholder="留空则用全局"></div>
+                    <div class="f"><label class="f-label">抖音</label><input class="search-input" id="setting-proxy-douyin" type="text" placeholder="留空则用全局"></div>
+                    <div class="f"><label class="f-label">B站</label><input class="search-input" id="setting-proxy-bilibili" type="text" placeholder="留空则用全局"></div>
+                    <div class="f"><label class="f-label">小红书</label><input class="search-input" id="setting-proxy-xiaohongshu" type="text" placeholder="留空则用全局"></div>
                   </div>
                 </div>
-
-                <div class="adv-block">
-                  <div class="setting-subtitle">代理</div>
-                  <!-- 代理三态（P3-1，P4-3 起改用分段按钮呈现）：关闭 / 跟随系统 / 手动。
-                       radio 留在 DOM 里视觉隐藏，system 默认 checked = 服务端 resolve_mode
-                       的无配置默认，JS 回读时按 config 真实值校正 -->
-                  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--text-secondary)">
-                    <div class="segmented" role="radiogroup" aria-label="代理模式">
-                      <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-off" value="off"><span>关闭</span></label>
-                      <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-system" value="system" checked><span>跟随系统</span></label>
-                      <label class="seg-item"><input type="radio" name="setting-proxy-mode" id="setting-proxy-mode-manual" value="manual"><span>手动</span></label>
-                    </div>
-                    <button type="button" class="btn btn-secondary btn-xs" id="proxy-test-btn">测试连接</button>
-                    <span id="proxy-test-result" style="font-size:11px;color:var(--text-tertiary)"></span>
-                  </div>
-                  <div id="proxy-system-hint" style="display:none;font-size:11px;color:var(--text-tertiary);margin-bottom:8px"></div>
-                  <div class="f-hint" style="margin-bottom:8px">关闭 = 一律直连；跟随系统 = 用操作系统的代理设置；手动 = 按下方地址（平台专属优先于全局）</div>
-
-                  <div id="proxy-fields" style="display:flex;flex-direction:column;gap:8px">
-                    <div><input class="search-input" id="setting-proxy-global" type="text" placeholder="全局代理 (http://127.0.0.1:7890)" style="width:100%"></div>
-                    <div><input class="search-input" id="setting-proxy-youtube" type="text" placeholder="YouTube 代理" style="width:100%"></div>
-                    <div><input class="search-input" id="setting-proxy-douyin" type="text" placeholder="抖音 代理" style="width:100%"></div>
-                    <div><input class="search-input" id="setting-proxy-bilibili" type="text" placeholder="B站 代理" style="width:100%"></div>
-                    <div><input class="search-input" id="setting-proxy-xiaohongshu" type="text" placeholder="小红书 代理" style="width:100%"></div>
-                  </div>
-                </div>
-
-                <div class="adv-block">
-                  <div class="setting-subtitle">启动行为</div>
-                  <div class="f-switch">
-                    <label for="setting-close-to-tray">关闭窗口时最小化到托盘</label>
-                    <input type="checkbox" class="switch" id="setting-close-to-tray">
-                    <span class="f-hint">常驻后台，订阅检查不中断 <span class="eff eff-next">下次启动生效</span></span>
-                  </div>
-                </div>
-              </details>
+              </div>
             </section>
 
             <!-- ===== 关于 ===== -->
-            <section class="setting-group">
-              <h4 class="setting-group-title"><i data-lucide="info"></i>关于</h4>
-              <div style="font-size:13px;line-height:1.9;color:var(--text-secondary)">
-                <div>DownloadKit <b id="setting-version" style="color:var(--text-primary)">v0.8.0</b></div>
-                <div>程序在本机运行，下载内容只保存在你设置的目录里。</div>
+            <section class="settings-view" data-settings-view="about">
+              <div class="settings-view-head">
+                <h2>关于</h2>
+                <p>版本信息与帮助入口</p>
               </div>
-              <button class="btn btn-secondary" id="open-help" style="margin-top:10px">
-                常见问题与解答
-              </button>
-              <div style="margin-top:6px;font-size:11px;color:var(--text-tertiary)">配置说明、FAQ 与报错对照都在里面</div>
+              <div class="setting-group">
+                <div class="about-row">
+                  <i data-lucide="download" class="about-logo"></i>
+                  <div>
+                    <div class="about-name">DownloadKit <span id="setting-version">v0.8.0</span></div>
+                    <div class="about-desc">程序在本机运行，下载内容只保存在你设置的目录里。</div>
+                  </div>
+                </div>
+                <button class="btn btn-secondary" id="open-help"><i data-lucide="circle-help"></i>常见问题与解答</button>
+              </div>
             </section>
 
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:24px;padding-top:16px;border-top:1px solid var(--border)">
+            <div class="settings-actions">
               <button class="btn btn-primary" id="settings-save"><i data-lucide="save"></i>保存</button>
               <button class="btn btn-secondary" id="settings-reset">恢复默认</button>
-              <div style="flex:1;min-width:8px"></div>
-              <button class="btn btn-secondary" id="settings-export">导出设置</button>
-              <button class="btn btn-secondary" id="settings-import">导入设置</button>
+              <div class="settings-actions-spacer"></div>
+              <button class="btn btn-secondary" id="settings-export"><i data-lucide="download"></i>导出</button>
+              <button class="btn btn-secondary" id="settings-import"><i data-lucide="upload"></i>导入</button>
               <input type="file" id="settings-import-file" accept=".json,application/json" style="display:none">
             </div>
           </div>

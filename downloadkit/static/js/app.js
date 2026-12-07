@@ -82,6 +82,26 @@
     });
   });
   
+  // ========== 设置页左侧分类导航（通用/账号/代理/关于）==========
+  // 纯 UI 切换：只切 .is-active，控件 DOM 全保留，settings.js 的绑定不受影响。
+  function switchSettingsSection(section) {
+    $$('.settings-nav-item').forEach(function(b) {
+      var on = b.dataset.settingsSection === section;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-current', on ? 'true' : 'false');
+    });
+    $$('.settings-view').forEach(function(v) {
+      v.classList.toggle('is-active', v.dataset.settingsView === section);
+    });
+    var content = $('.settings-content');
+    if (content) content.scrollTop = 0;
+  }
+  $$('.settings-nav-item').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      switchSettingsSection(btn.dataset.settingsSection);
+    });
+  });
+
   $$('.nav-item').forEach(function(item) {
     item.addEventListener('click', function() {
       switchTab(item.dataset.tab);
