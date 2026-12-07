@@ -721,7 +721,7 @@ class DouyinBrowser:
     @staticmethod
     async def _extract_creator_meta(page) -> tuple[str, str]:
         """从主页提取昵称和头像"""
-        data = await page.evaluate(r"""() => {
+        data = await page.evaluate(r"""async () => {
             let nickname = '';
             const n = document.querySelector('[data-e2e="user-detail-nickname"]')
                    || document.querySelector('.user-info-name')
@@ -747,12 +747,73 @@ class DouyinBrowser:
                 if (i > 0) { nickname = nickname.slice(0, i); break; }
             }
 
-            const a = document.querySelector('[data-e2e="user-detail-avatar"] img')
-                   || document.querySelector('.user-info-avatar img')
-                   || document.querySelector('img.avatar');
+            // 真实头像 URL。早先「全局 DFS 任何 avatar 键」会误抓到奥运活动页的
+            // 装饰图 bg.png（static.bytednsdoc 域），比首字回退还误导；所以既要
+            // 锚定「当前用户」节点（按 URL 里的 sec_uid 匹配），又按抖音图片 CDN
+            // 特征二次过滤、排除官方静态资源域。三源依次兜底：内嵌 SSR JSON
+            // → 已渲染的真实头像 img → 同源 fetch 资料接口。抓不到返回空串。
+            const sec = (location.pathname.split('/user/')[1] || '').split(/[\/?#]/)[0];
+            const isAvatarUrl = u =>
+                typeof u === 'string' && /^https?:\/\//i.test(u) &&
+                !/bytednsdoc/i.test(u) &&
+                /(douyinpic|\.byteimg|\/avatar\/|\/obj\/tos|aweme-)/i.test(u);
+            function pickUserAvatar(u) {
+                if (!u || typeof u !== 'object') return '';
+                for (const k of ['avatar_large', 'avatar_medium', 'avatar_thumb', 'avatar']) {
+                    const node = u[k];
+                    if (node && typeof node === 'object') {
+                        const ul = node.url_list || node.urlList;
+                        if (Array.isArray(ul)) {
+                            for (let i = ul.length - 1; i >= 0; i--) if (isAvatarUrl(ul[i])) return ul[i];
+                        }
+                        if (isAvatarUrl(node.url)) return node.url;
+                    } else if (isAvatarUrl(node)) return node;
+                }
+                return '';
+            }
+            function findUser(o, depth) {
+                if (!o || typeof o !== 'object' || depth > 14) return '';
+                if (!Array.isArray(o)) {
+                    if ((sec && (o.sec_uid === sec || o.secUid === sec)) || (o.nickname &&
+                        (o.avatar_large || o.avatar_medium || o.avatar_thumb || o.avatar))) {
+                        const av = pickUserAvatar(o);
+                        if (av) return av;
+                    }
+                }
+                const arr = Array.isArray(o) ? o : Object.keys(o);
+                for (const k of arr) { const r = findUser(o[k], depth + 1); if (r) return r; }
+                return '';
+            }
+            let avatar = '';
+            try {
+                const rd = document.getElementById('RENDER_DATA');
+                if (rd) avatar = findUser(JSON.parse(decodeURIComponent(rd.textContent)), 0);
+            } catch (e) { /* 非标准编码，忽略 */ }
+            if (!avatar) {
+                try { avatar = findUser(window.__INITIAL_STATE__ || {}, 0); } catch (e) {}
+            }
+            if (!avatar) {
+                for (const im of document.querySelectorAll(
+                        '[data-e2e="user-detail-avatar"] img, .user-info-avatar img, img.avatar')) {
+                    const c = im.currentSrc || im.src || im.getAttribute('data-src') || '';
+                    if (isAvatarUrl(c)) { avatar = c; break; }
+                }
+            }
+            if (!avatar) {
+                const m = location.pathname.match(/\/user\/([^\/?#]+)/);
+                if (m) {
+                    const u = 'https://www.douyin.com/aweme/v1/web/user/profile/other/' +
+                        '?device_platform=webapp&aid=6383&channel=channel_pc_web&sec_user_id=' +
+                        encodeURIComponent(m[1]);
+                    try {
+                        const r = await fetch(u, { credentials: 'include', headers: { accept: 'application/json' } });
+                        avatar = findUser(await r.json(), 0);
+                    } catch (e) { /* 签名/风控失败，认空 */ }
+                }
+            }
             return {
                 nickname: nickname.slice(0, 40),
-                avatar: a ? (a.src || '') : ''
+                avatar: isAvatarUrl(avatar) ? avatar : ''
             };
         }""")
         return data.get("nickname", ""), data.get("avatar", "")

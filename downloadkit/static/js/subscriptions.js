@@ -203,6 +203,12 @@
       return;
     }
     box.innerHTML = creators.map(creatorCard).join('');
+    // 「下载范围」是每张卡片动态渲染的原生 select，视觉换成 MD3 menu。
+    // 先挂 select 再挂 N 框：两者各自建 host，顺序无依赖，但要都建完再统一
+    // 处理图片回退，避免中途重排把 N 框的 host 判断打乱。
+    box.querySelectorAll('select.sub-scope').forEach(function (s) {
+      enhanceOne(s, 'menu');
+    });
     // 卡片内的「往回补 N」数字框是每次 render 新建的，需要重新挂 stepper。
     // 增强前它自带 style="display:none"（非 backfill 的卡），enhanceOne 会把
     // 显隐状态迁到外层 host，所以这里只管挂、不用再手动设显隐。
@@ -696,6 +702,9 @@
     'strat-n': { kind: 'stepper', min: 1, max: 9999, by: 1, unit: '' },
     'sub-scope-n': { kind: 'stepper', min: 1, max: 9999, by: 1, unit: '' }
   };
+  // 卡片里的「下载范围」是动态渲染的多值下拉，chip 太占横向空间，
+  // 单独走 MD3 menu select（buildMenu），不放进 ENHANCE 避免与静态控件混挂。
+  var MENU_SELECTORS = '#sub-list select.sub-scope';
 
   function ensureOption(sel, value, label) {
     value = String(value);
@@ -739,6 +748,21 @@
         b.classList.toggle('is-active', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
+    } else if (host.classList.contains('is-menu')) {
+      // trigger 文案跟当前选中项；option 标记选中；disabled 镜像到 trigger
+      var opt = null;
+      for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === val) { opt = sel.options[i]; break; }
+      }
+      var lab = host.querySelector('.menu-label');
+      if (lab) lab.textContent = opt ? opt.textContent : val;
+      host.querySelectorAll('.menu-option').forEach(function (li) {
+        li.classList.toggle('is-selected', li.dataset.value === val);
+        li.setAttribute('aria-selected', li.dataset.value === val ? 'true' : 'false');
+      });
+      var trig = host.querySelector('.menu-trigger');
+      if (trig) trig.setAttribute('aria-disabled', sel.disabled ? 'true' : 'false');
+      if (sel.disabled) host.classList.remove('is-open');
     } else if (host.classList.contains('is-stepper') && cfg) {
       var inp = host.querySelector('.step-value');
       var unit = host.querySelector('.step-unit');
@@ -831,6 +855,118 @@
     sel.addEventListener('change', function () { syncEnhance(sel, cfg); });
   }
 
+  // MD3 menu select：trigger 按钮显示当前项 + chevron，点开是 MD3 菜单浮层。
+  // 与 chip 同口径——原生 select 留 DOM 当数据源，点选项时 setNativeLoud 写回并
+  // 派发 change，onScopeChange/saveScope 完全不用改；服务端回写 select.value 后
+  // 靠 change 监听反向刷新 trigger 文案与选中态。
+
+  // 外部关闭 / Esc / 滚动收起：整份脚本只绑一次。卡片每次 renderList 都
+  // innerHTML 重建，若每个 buildMenu 都 document.addEventListener，刷新 N 次就
+  // 累积 N×卡片数 个永不回收的监听器（泄漏 + 越点越卡）。菜单内部的 click/option
+  // 都已 stopPropagation，到不了 document，所以这里收到的一定是「点了别处」。
+  var _menuDocBound = false;
+  function ensureMenuDoc() {
+    if (_menuDocBound) return;
+    _menuDocBound = true;
+    function closeAll() {
+      document.querySelectorAll('.enhance-host.is-menu.is-open').forEach(function (h) {
+        h.classList.remove('is-open');
+        var t = h.querySelector('.menu-trigger');
+        if (t) t.setAttribute('aria-expanded', 'false');
+      });
+    }
+    document.addEventListener('click', closeAll);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeAll();
+    });
+    // 滚动时收起（absolute 浮层会跟 trigger 脱节）；scroll 不冒泡，用捕获
+    document.addEventListener('scroll', closeAll, true);
+  }
+
+  function buildMenu(sel) {
+    var host = document.createElement('span');
+    host.className = 'enhance-host is-menu';
+    sel.parentNode.insertBefore(host, sel);
+    host.appendChild(sel);
+
+    var trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'menu-trigger';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    var label = document.createElement('span');
+    label.className = 'menu-label';
+    var caret = document.createElement('span');
+    caret.className = 'menu-caret';
+    caret.innerHTML = '<i data-lucide="chevron-down"></i>';
+    trigger.appendChild(label);
+    trigger.appendChild(caret);
+    host.appendChild(trigger);
+
+    var list = document.createElement('ul');
+    list.className = 'menu-list';
+    list.setAttribute('role', 'listbox');
+    [].slice.call(sel.options).forEach(function (o) {
+      var li = document.createElement('li');
+      li.className = 'menu-option';
+      li.setAttribute('role', 'option');
+      li.dataset.value = o.value;
+      var ck = document.createElement('span');
+      ck.className = 'menu-check';
+      ck.innerHTML = '<i data-lucide="check"></i>';
+      var tx = document.createElement('span');
+      tx.textContent = o.textContent;
+      li.appendChild(ck);
+      li.appendChild(tx);
+      li.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (sel.disabled) return;
+        close();
+        if (sel.value !== o.value) setNativeLoud(sel, o.value);
+        syncEnhance(sel);
+      });
+      list.appendChild(li);
+    });
+    host.appendChild(list);
+
+    function open() {
+      if (sel.disabled) return;
+      // 同时只开一个菜单（trigger 的 click 已 stopPropagation，全局 closeAll
+      // 收不到这里，需自己先把别的收起）
+      document.querySelectorAll('.enhance-host.is-menu.is-open').forEach(function (h) {
+        if (h !== host) {
+          h.classList.remove('is-open');
+          var t = h.querySelector('.menu-trigger');
+          if (t) t.setAttribute('aria-expanded', 'false');
+        }
+      });
+      // 底部空间不够（菜单高约选项数×34+8）就向上翻
+      var r = trigger.getBoundingClientRect();
+      var need = list.scrollHeight || 120;
+      list.classList.toggle('is-up', r.bottom + need + 8 > (window.innerHeight || 800));
+      host.classList.add('is-open');
+      trigger.setAttribute('aria-expanded', 'true');
+    }
+    function close() {
+      host.classList.remove('is-open');
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+    trigger.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (host.classList.contains('is-open')) close(); else open();
+    });
+    trigger.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); }
+    });
+    // 收起交给全局单次绑定（点别处 / Esc / 滚动），不在此处 addEventListener
+    // document —— renderList 每次重建卡片，这里绑一个就会累积泄漏。
+    sel.addEventListener('change', function () { syncEnhance(sel); });
+    ensureMenuDoc();
+    if (window.lucide) lucide.createIcons({ root: host });
+  }
+
   function enhanceOne(sel, cfg) {
     if (!sel || sel.parentNode && sel.parentNode.classList &&
         sel.parentNode.classList.contains('enhance-host')) return;   // 已增强，幂等
@@ -839,6 +975,7 @@
     var wasHidden = sel.style && sel.style.display === 'none';
     sel.classList.add('enhanced-native');
     if (cfg === 'chips') buildChips(sel);
+    else if (cfg === 'menu') buildMenu(sel);
     else buildStepper(sel, cfg);
     syncEnhance(sel, cfg && cfg.kind === 'stepper' ? cfg : null);
     if (wasHidden) setEnhancedVisible(sel, false);

@@ -1894,6 +1894,89 @@ details[open] #dir-advanced-arrow {
 /* 本次策略面板里 chip 组之间多留点呼吸 */
 .adv-sub-panel .enhance-host.is-chips { margin-bottom: 2px; }
 
+/* ========== MD3 menu select（订阅卡片「下载范围」）==========
+   原生 select 在 WebView2 里展开的是系统菜单：字体、配色、圆角全不跟随
+   主题，用户反馈「下拉选项没适配 MD3」。同 chip / stepper 的渐进增强口径：
+   原生 select 视觉隐藏但留在 DOM 当数据源，点 MD3 选项时写回并派发 change，
+   onScopeChange / saveScope 整条业务链路零改动。
+   注意 sub-card / sub-scope-cell 均无 overflow:hidden（已核对），absolute
+   浮层不会被裁；列表底部空间不足时 JS 加 .is-up 让菜单向上翻。 */
+.enhance-host.is-menu { position: relative; }
+
+.menu-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-1);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-xs);
+  background: var(--md-surface-container-low);
+  color: var(--md-on-surface);
+  padding: 2px var(--md-space-2);
+  font: var(--md-font-label-sm);
+  font-family: var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--md-motion-short) var(--md-ease-standard),
+              border-color var(--md-motion-short) var(--md-ease-standard);
+}
+.menu-trigger:hover { background: var(--md-surface-container); border-color: var(--md-primary); }
+.menu-trigger:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 1px; }
+.menu-trigger[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.menu-trigger[aria-disabled="true"]:hover {
+  background: var(--md-surface-container-low); border-color: var(--md-outline-variant);
+}
+.menu-caret {
+  width: 13px; height: 13px; flex: none;
+  display: inline-flex;
+  color: var(--md-on-surface-variant);
+  transition: transform var(--md-motion-short) var(--md-ease-standard);
+}
+.menu-caret svg { width: 100%; height: 100%; }
+.enhance-host.is-menu.is-open .menu-caret { transform: rotate(180deg); }
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  min-width: 100%;
+  margin: 0;
+  padding: var(--md-space-1) 0;
+  list-style: none;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  border-radius: var(--md-shape-sm);
+  box-shadow: var(--md-elevation-2);
+  display: none;
+}
+/* 空间不足时向上翻（bottom 对齐 trigger 上沿） */
+.menu-list.is-up { top: auto; bottom: calc(100% + 4px); }
+.enhance-host.is-menu.is-open .menu-list { display: block; }
+
+.menu-option {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  padding: 6px var(--md-space-3);
+  font: var(--md-font-label);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--md-motion-short) var(--md-ease-standard);
+}
+.menu-option:hover { background: var(--md-surface-variant); }
+.menu-option.is-selected { color: var(--md-primary); font-weight: 500; }
+.menu-option .menu-check {
+  width: 14px; height: 14px; flex: none;
+  display: inline-flex;
+  visibility: hidden;
+}
+.menu-option .menu-check svg { width: 100%; height: 100%; }
+.menu-option.is-selected .menu-check { visibility: visible; }
+.menu-option:focus-visible {
+  outline: 2px solid var(--md-primary); outline-offset: -2px;
+}
+
 .search-clear {
   width: 24px;
   height: 24px;
