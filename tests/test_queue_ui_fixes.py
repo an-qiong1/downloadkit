@@ -19,13 +19,14 @@ DOUYIN = (ROOT / "downloadkit" / "douyin.py").read_text(encoding="utf-8")
 
 
 def test_lucide_createicons_no_nodes_param():
-    """createIcons 不能传 nodes（该参数不被支持，图标变空心圆）"""
+    """createIcons 不能传 nodes（该参数不被支持，图标变空心圆）；
+    挂载后必须重新渲染，且 PF1 起一律收窄到 root 容器（不许全文档裸调）"""
     assert "lucide.createIcons({ nodes:" not in QUEUE, "仍在传无效的 nodes 参数"
-    assert "lucide.createIcons()" in QUEUE
+    assert "lucide.createIcons()" not in QUEUE, "还有全文档裸调 createIcons（PF1 回归）"
     # 挂载后再渲染一次（片段未挂载时扫不到动态插入的 <i>）
     assert "listEl.appendChild(frag)" in QUEUE
     after = QUEUE.split("listEl.appendChild(frag)")[1].split("\n")[0:8]
-    assert any("lucide.createIcons()" in line for line in after), \
+    assert any("createIcons({ root: listEl })" in line for line in after), \
         "挂载后没有重新渲染图标，按钮会是空心圆"
 
 

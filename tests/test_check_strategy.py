@@ -315,5 +315,6 @@ def test_strategy_wired_in_js():
     # 范围选「全部补下」要有 confirm 防呆（与卡片行为一致）
     assert "strat-scope" in js
     # 临时覆盖的说明必须写给用户看：不改订阅设置
+    # （2026-12-07 措辞收短进 .strategy-hint，语义不变）
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert "不修改各创作者的订阅设置" in html, "没告诉用户策略是临时的"
+    assert "不改订阅设置" in html, "没告诉用户策略是临时的"

@@ -31,12 +31,11 @@ MODES = ["f-label", "f-row", "f-switch"]
 # ---------------- 三模式齐全 ----------------
 
 def test_three_modes_present_with_expected_counts():
-    # 2026-10-19 开箱即用改造 + 二次收紧：首屏 5 项（目录 .f / 重名 .f-row /
-    # 并发 .f-row / 自启 .f-switch / 抖音登录 .f-label），其余进高级折叠。
-    # Cookie 路径输入框已整体删除，标签在上的只剩
-    # 总目录 + 4 个分类目录 + 抖音登录 = 6 处；
-    # 下拉/数字右对齐 .f-row = 重名、并发、日志、历史 = 4 处。
-    assert len(re.findall(r'class="f-label"', SETTINGS)) == 6, "标签在上的控件数量变了"
+    # 2026-10-19 开箱即用改造 + 二次收紧：首屏 5 项，其余进高级折叠。
+    # 2026-12-07 三级菜单重构：折叠取消、登录挪进「账号登录」分类后
+    # 标签在上的控件变成 总目录 + 4 个分类目录 + 代理/账号区说明行 = 10 处；
+    # 下拉/数字右对齐 .f-row 仍是 重名、并发、日志、历史 = 4 处。
+    assert len(re.findall(r'class="f-label"', SETTINGS)) == 10, "标签在上的控件数量变了"
     assert len(re.findall(r'class="f-row"', SETTINGS)) == 4, \
         "下拉右对齐应为 4 处（重名策略、最大并发、日志级别、历史条数）"
     assert len(re.findall(r'class="f-switch"', SETTINGS)) == 3, \
@@ -50,8 +49,9 @@ def test_modes_defined_in_css():
         assert f".{mode}" in CSS, f"main.css 缺 .{mode} 样式"
     # 宽度档位写死在 CSS 里，别再散落到内联
     assert re.search(r"\.f-num\s*\{[^}]*width:\s*160px", CSS), ".f-num 不是 160px"
-    assert re.search(r"\.f-row\s*>\s*select\s*\{[^}]*width:\s*160px", CSS), \
-        ".f-row 的下拉不是 160px"
+    # 2026-12-07 起少值 select 渐进增强成 chip/stepper：原生控件视觉隐藏，
+    # 旧的 .f-row > select 160px 规则随之删除，新契约是增强宿主隐藏规则还在
+    assert ".enhance-host .enhanced-native" in CSS, "select 渐进增强的隐藏规则没了"
 
 
 # ---------------- 内联样式不许长回来 ----------------

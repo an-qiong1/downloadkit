@@ -8,6 +8,9 @@
   * 2026-10-19 二次收紧：抖音登录提到首屏（订阅和需登录作品都要它，
     藏折叠里等于找不到入口）；Cookie 输入框整段删除，只留 B站
     「登录并获取」；首屏固定为 5 项。
+  * 2026-12-07 三级菜单重构：左侧分类（通用/账号登录/网络代理/关于）
+    切页，高级折叠取消；登录三件套整体挪进「账号登录」分类。
+    本文件的「组」断言随之从 2 组卡片改成「通用页 4 组 + 4 个分类视图」。
 
 这类「把大段 HTML 拆开重组」的改动，最容易出的事故是：
 
@@ -15,10 +18,10 @@
      表面上看不出来，保存时却可能读到旧的那个
   2. 块搬丢了 / 少包一层 div —— 设置页直接白屏或后半截控件全没反应
   3. 控件放错组 —— 「历史记录条数」跑到「下载」组里，用户找不着
-  4. 折叠没包住 —— 本该收起的高级项还露在首屏，开箱即用就白改了
+  4. 默认视图错乱 —— 打开设置落在错误分类，或某分类整个丢了
 
-所以这里断言：组顺序、控件归属、控件确实在/不在高级折叠内、
-id 全局唯一、整份 HTML 标签配平。
+所以这里断言：分类顺序、组顺序、控件归属、id 全局唯一、
+整份 HTML 标签配平。
 另外把版本号和 pyproject.toml 钉死，免得发版忘了同步关于页。
 """
 
@@ -32,7 +35,9 @@ STATIC = ROOT / "downloadkit" / "static"
 
 HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 
-GROUPS = ["下载", "关于"]
+# 左侧分类（顺序固定）与「通用」页内的组卡片顺序
+SECTIONS = ["general", "account", "proxy", "about"]
+GENERAL_GROUPS = ["下载", "存放位置", "下载行为", "启动行为"]
 
 # 首屏必须露出的项（开箱即用：不展开高级也能改完就走）
 FIRST_SCREEN = [
@@ -46,80 +51,66 @@ FIRST_SCREEN = [
 ]
 
 
-# ---------------- 组结构 ----------------
+# ---------------- 分类视图结构 ----------------
 
-def _group_blocks() -> list:
-    """按出现顺序取出每个 setting-group 的 <section>…</section> 原文"""
-    blocks, pos = [], 0
-    while True:
-        i = HTML.find('<section class="setting-group">', pos)
-        if i < 0:
-            break
-        j = HTML.index("</section>", i)
-        blocks.append(HTML[i:j])
-        pos = j
-    return blocks
+def _view_block(name: str) -> str:
+    """取出某个 data-settings-view 的 <section>…</section> 原文"""
+    i = HTML.index(f'data-settings-view="{name}"')
+    j = HTML.index("</section>", i)
+    return HTML[i:j]
 
 
-def _title(block: str) -> str:
-    m = re.search(r'setting-group-title"><i[^>]*></i>([^<]+)</h4>', block)
-    assert m, "有组卡片缺 setting-group-title"
-    return m.group(1).strip()
+def _group_titles(view: str) -> list:
+    """视图内按出现顺序的组卡片标题（h4.setting-group-title）"""
+    return [t.strip() for t in re.findall(
+        r'setting-group-title"><i[^>]*></i>([^<]+)</h4>', _view_block(view))]
 
 
-def test_two_groups_in_order():
-    """组收成 2 个，顺序固定：下载 → 关于"""
-    assert [_title(b) for b in _group_blocks()] == GROUPS
+def test_settings_sections_and_general_group_order():
+    """四个分类齐全、顺序固定；「通用」页里四个组顺序固定"""
+    sections = re.findall(r'data-settings-section="([a-z]+)"', HTML)
+    assert sections == SECTIONS, sections
+    assert _group_titles("general") == GENERAL_GROUPS, _group_titles("general")
 
 
-def test_first_screen_only_has_the_five_essentials():
-    """首屏（高级折叠之外）只允许那 5 项露面"""
-    dl = [b for b in _group_blocks() if _title(b) == "下载"][0]
-    adv_start = dl.index('class="adv"')
-    before = dl[:adv_start]
-    after = dl[adv_start:]
+def test_default_screen_is_general_only():
+    """默认只露「通用」一屏（旧「首屏 5 项」契约在三级菜单下的等价物）
 
-    for _id in FIRST_SCREEN:
-        assert f'id="{_id}"' in before, f"#{_id} 该在首屏，却不在「高级设置」之前"
-
-    # 反向：这些都得收进高级折叠，露在首屏就是没做到「能少就少」
-    hidden = [
-        "setting-download-dir-music", "setting-download-dir-video",
-        "setting-download-dir-animated", "setting-download-dir-images",
-        "setting-motion-photo-default", "setting-log-level",
-        "setting-history-max-records", "setting-proxy-mode-system",
-        "proxy-test-btn", "setting-close-to-tray",
-    ]
-    for _id in hidden:
-        assert f'id="{_id}"' in after, f"#{_id} 没在高级折叠里"
-        assert f'id="{_id}"' not in before, f"#{_id} 还露在首屏"
-
-
-def test_both_logins_share_one_first_screen_block():
-    """抖音 / B站 / 网易云 登录必须并排放在首屏同一块里
-
-    三个都是「登录一次、期效内长期有效」的同一类操作，分开放（一个首屏、
-    一个在高级折叠里）会让用户以为别的平台是次要功能、甚至找不到。
-    这里钉住：三者都在 .login-inline 里，且这一块在高级折叠之外。
+    防的是把所有设置又平铺回一屏：账号/代理/关于三个视图必须存在且
+    默认不激活；常用项留在通用页，登录按钮不许混进来。
     """
-    dl = [b for b in _group_blocks() if _title(b) == "下载"][0]
-    adv_start = dl.index('class="adv"')
-    before = dl[:adv_start]
+    views = re.findall(
+        r'<section class="settings-view([^"]*)" data-settings-view="([a-z]+)"', HTML)
+    assert [n for _, n in views] == SECTIONS, views
+    active = [n for cls, n in views if "is-active" in cls]
+    assert active == ["general"], f"默认激活应只有通用，实际 {active}"
 
-    assert 'class="login-inline"' in before, "平台登录块不在首屏"
-    block = before.split('class="login-inline"')[1]
-
+    general = _view_block("general")
+    for _id in ("setting-download-dir", "setting-rename-strategy",
+                "setting-max-concurrent", "setting-autostart"):
+        assert f'id="{_id}"' in general, f"#{_id} 不在通用页"
+    # 登录三件套在 account 分类，不许留在通用页
     for _id in ("dy-login-btn", "bili-login-btn", "ne-login-btn"):
-        assert f'id="{_id}"' in block, f"#{_id} 不在平台登录块里"
+        assert f'id="{_id}"' not in general, f"#{_id} 还留在通用页"
 
-    # 三行都用同一个行容器，标签列宽才会对齐（网易云 2026-10-24 加入）
-    assert block.count('class="login-row"') == 3, \
+
+def test_logins_all_live_in_account_section():
+    """抖音 / B站 / 网易云 必须都在「账号登录」分类的同一块里
+
+    三个都是「登录一次、期效内长期有效」的同一类操作，分开放会让用户
+    以为别的平台是次要功能、甚至找不到。这里钉住：三者都在 account
+    视图的 .login-row 里，且整份 HTML 无副本（id 撞车浏览器只认第一个）。
+    """
+    account = _view_block("account")
+    for _id in ("dy-login-btn", "bili-login-btn", "ne-login-btn"):
+        assert f'id="{_id}"' in account, f"#{_id} 不在账号登录分类里"
+
+    # 三行都用同一个行容器，标签列宽才会对齐
+    assert account.count('class="login-row"') == 3, \
         "平台登录应是抖音 / B站 / 网易云 三行"
 
-    # 高级折叠里不能再有 B站登录的副本（id 重复会让浏览器只认第一个）
-    after = dl[adv_start:]
-    for _id in ("bili-login-btn", "bili-logout-btn", "bili-login-status"):
-        assert f'id="{_id}"' not in after, f"高级折叠里还有 #{_id} 的副本"
+    for _id in ("dy-login-btn", "bili-login-btn", "bili-logout-btn", "bili-login-status"):
+        assert HTML.count(f'id="{_id}"') == 1, f"#{_id} 出现多次（副本没清干净）"
 
 
 def test_bilibili_login_mirrors_douyin_ux():
@@ -189,25 +180,21 @@ def test_nothing_got_dropped_when_collapsing():
         assert f'id="{_id}"' in HTML, f"#{_id} 不见了"
 
 
-def test_advanced_blocks_have_subtitles():
-    """高级折叠里每个 .adv-block 都得有子标题，否则展开就是第二滩流水账
+def test_general_groups_have_titles():
+    """「通用」页每个组卡片都得有子标题，否则展开就是第二滩流水账
 
-    2026-10-19：B站登录移到首屏与抖音并排后，高级折叠剩
-    存放位置 / 下载行为 / 代理 / 启动行为 四块。
+    2026-12-07 三级菜单重构后，原高级折叠的四块（存放位置 / 下载行为 /
+    启动行为 + 下载）平铺进「通用」页，代理整块搬去「网络代理」分类。
     """
-    dl = [b for b in _group_blocks() if _title(b) == "下载"][0]
-    adv = dl[dl.index('class="adv"'):]
-    blocks = re.findall(r'<div class="adv-block">(.*?)</div>\s*(?=<div class="adv-block">|</details>)', adv, re.S)
-    assert len(blocks) == 4, f"高级块数量异常：{len(blocks)}"
-    for i, b in enumerate(blocks):
-        assert 'class="setting-subtitle"' in b, f"第 {i + 1} 个高级块缺子标题"
+    titles = _group_titles("general")
+    assert len(titles) == len(GENERAL_GROUPS), titles
+    for want in GENERAL_GROUPS:
+        assert want in titles, f"通用页丢了「{want}」组"
 
-    subs = re.findall(r'class="setting-subtitle">([^<]+)<', adv)
-    for want in ("存放位置", "下载行为", "代理", "启动行为"):
-        assert any(want in s for s in subs), f"高级块丢了「{want}」"
-    # 平台登录已上首屏，折叠里不该再有 B站/Cookie 块
-    assert not any("B站" in s or "Cookie" in s for s in subs), \
-        "平台登录不该再留在高级折叠里"
+    general = _view_block("general")
+    # 登录 / Cookie 相关不许混进通用页（它们归「账号登录」分类）
+    for gone in ("dy-login-btn", "bili-login-btn", "setting-cookie-"):
+        assert gone not in general, f"通用页混进了 {gone}"
 
 
 def test_summary_explains_how_effects_work():

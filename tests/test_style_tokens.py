@@ -60,7 +60,10 @@ def test_every_referenced_css_variable_is_defined():
 
 def test_alias_variables_have_concrete_values():
     """补进来的别名必须指向真实色值/既有变量，不能自指或空指"""
-    for var, target in (("--bg-secondary", "--bg-tertiary"), ("--accent", "--link")):
+    # 2026-12-07 MD3 迁移后别名直接指向 md token（旧的 --bg-tertiary/--link
+    # 互指链已拍平），这里盯「指向具体 token」而不是旧目标
+    for var, target in (("--bg-secondary", "--md-surface-container"),
+                        ("--accent", "--md-primary")):
         m = re.search(rf"^\s*{re.escape(var)}:\s*([^;]+);", CSS, re.M)
         assert m, f"main.css 缺 {var}"
         assert target in m.group(1), f"{var} 没指向 {target}，实际 {m.group(1)}"
@@ -71,8 +74,9 @@ def test_alias_variables_have_concrete_values():
 def test_btn_danger_class_defined():
     """.btn-danger 得真的有样式，否则 HTML 写了这个类就是个空壳"""
     assert re.search(r"\.btn-danger\s*\{", CSS), "main.css 缺 .btn-danger"
-    assert "var(--error)" in CSS.split(".btn-danger {")[1].split("}")[0], \
-        ".btn-danger 底色没走 --error"
+    # 2026-12-07 MD3 迁移：底色从旧别名 --error 换成 --md-error / --md-on-error
+    block = CSS.split(".btn-danger {")[1].split("}")[0]
+    assert "var(--md-error)" in block, ".btn-danger 底色没走 --md-error"
 
 
 def test_stop_batch_button_uses_token_not_inline_red():
@@ -113,9 +117,24 @@ def test_parse_textarea_has_two_line_min_height():
 
 
 def test_settings_first_screen_collapsed_by_default():
-    """高级设置折叠不许默认展开（开箱即用的前提是第一屏短）"""
-    assert '<details class="adv">' in HTML, "高级折叠没了"
-    assert '<details class="adv" open>' not in HTML, "高级折叠默认展开了"
-    # 折叠样式得存在（丢了 .adv 系列类，summary 会退化成浏览器默认三角）
-    for cls in (".adv {", ".adv-summary", ".adv-block"):
-        assert cls in CSS, f"main.css 缺 {cls}"
+    """设置页默认只露「通用」一屏（2026-12-07 三级菜单重构后的新契约）
+
+    旧契约是「高级设置折叠默认收起」；现在设置页是 Windows 风格
+    左侧分类（通用/账号登录/网络代理/关于），防回潮的等价物变成：
+    ① 四个分类齐全且顺序固定 ② 默认激活的只有「通用」
+    ③ 被取代的旧折叠结构（details.adv / account-card）不许复活。
+    """
+    sections = re.findall(r'data-settings-section="([a-z]+)"', HTML)
+    assert sections == ["general", "account", "proxy", "about"], sections
+
+    views = re.findall(r'<section class="settings-view([^"]*)" data-settings-view="([a-z]+)"', HTML)
+    active = [name for cls, name in views if "is-active" in cls]
+    assert active == ["general"], f"默认激活应只有通用，实际 {active}"
+
+    # 旧结构不许长回来（HTML 里已无引用，CSS 里也清干净了；
+    # 先剥注释 —— 清理说明里会提到这些死类名，别误伤）
+    code = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    assert '<details class="adv"' not in HTML, "高级折叠又回来了"
+    assert 'class="account-card"' not in HTML, "账号折叠卡又回来了"
+    for gone in (".adv {", ".adv-summary", ".adv-block {", ".account-card {", ".login-inline {"):
+        assert gone not in code, f"main.css 又长回死类 {gone}"

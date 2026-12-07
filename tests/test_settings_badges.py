@@ -40,9 +40,11 @@ def test_badges_all_use_one_class():
     texts = {t for _, t in badges}
     assert texts <= {"立即生效", "需重启", "下次启动生效"}, f"出现新徽标文案：{texts}"
 
-    # 三种都要在场（少一种说明有人删掉了对应提示）
+    # 2026-12-07 三级菜单重构：托盘行的「下次启动生效」收进 ⓘ data-tip，
+    # 徽标只剩「立即生效 / 需重启」两种语义，但那句提示本身不能丢
     present = {t for _, t in badges}
-    assert present == {"立即生效", "需重启", "下次启动生效"}, present
+    assert present == {"立即生效", "需重启"}, present
+    assert "下次启动生效" in SETTINGS, "托盘的「下次启动生效」提示丢了"
 
 
 def test_no_inline_badge_style_left():
@@ -80,11 +82,13 @@ def test_cookie_docs_are_gone_entirely():
 def test_login_guidance_is_short_and_points_to_settings():
     """登录说明只保留一句短说明 + 解答页指引
 
-    2026-10-19：抖音与 B站 登录合并成首屏一个「平台登录」块，
-    两行并排。说明文字从「扫码一次长期有效」换成分别说明各自用途
+    2026-10-19：抖音与 B站 登录合并成一个「平台登录」块，两行并排。
+    2026-12-07 三级菜单重构：块标题改成「平台账号」，整块挪进
+    「账号登录」分类；说明文字仍按平台各自说明用途
     （抖音：需登录的作品 + 订阅；B站：1080P）。
     """
-    assert "平台登录" in SETTINGS, "首屏缺平台登录块标题"
+    assert "平台账号" in SETTINGS, "账号分类缺平台账号块标题"
+    assert 'data-settings-view="account"' in SETTINGS, "账号登录分类没了"
     assert "抖音" in SETTINGS and "B站" in SETTINGS, "两个平台都要在登录块里露面"
     # 「哪些平台要登录」这节要把必须登录 / 可选登录说清楚
     assert "必须登录" in HELP and "可选登录" in HELP
