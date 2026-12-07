@@ -15,6 +15,11 @@
 3. **解析输入框至少两行高** —— placeholder 是两行的「单条 / 批量」引导，
    原来 `min-height:21px` 把第二行裁了，用户看不到批量用法（用户反馈的
    「文字显示不全要滚动」就是这个）。
+
+4. **等值几何/动效裸值不许写回来**（2026-12-07 收尾轮）—— main.css 里
+   与 token 等值的裸值曾散落 184 处，已批量换成引用，并用 A/B 计算样式
+   对拍证明 248 个元素 / 4960 个值零差异。没有等值 token 的裸值
+   （2/6/10/14/20px、0.15s、ease）有意保留：硬塞进 8dp 网格等于偷偷改视觉。
 """
 
 import re
@@ -138,3 +143,76 @@ def test_settings_first_screen_collapsed_by_default():
     assert 'class="account-card"' not in HTML, "账号折叠卡又回来了"
     for gone in (".adv {", ".adv-summary", ".adv-block {", ".account-card {", ".login-inline {"):
         assert gone not in code, f"main.css 又长回死类 {gone}"
+
+
+# ---------------- 4. 等值几何/动效裸值不许回潮 ----------------
+
+# 有等值 token 的裸值 → 应改用的 token
+_EQUAL_VALUE_TOKENS = {
+    "4px": "--md-space-1", "8px": "--md-space-2", "12px": "--md-space-3",
+    "16px": "--md-space-4", "24px": "--md-space-5", "32px": "--md-space-6",
+    "48px": "--md-space-7", "64px": "--md-space-8",
+}
+_EQUAL_TIME_TOKENS = {
+    "0.2s": "--md-motion-short", "200ms": "--md-motion-short",
+    "0.3s": "--md-motion-standard", "300ms": "--md-motion-standard",
+    "0.4s": "--md-motion-long", "400ms": "--md-motion-long",
+}
+_SPACE_PROPS = (
+    "padding", "padding-top", "padding-right", "padding-bottom", "padding-left",
+    "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
+    "gap", "row-gap", "column-gap",
+)
+
+
+def _decls(css, props):
+    rx = re.compile(
+        r"(?:^|[{;])[ \t]*(?:" + "|".join(props) + r")[ \t]*:[ \t]*([^;{}]*);", re.M
+    )
+    for m in rx.finditer(css):
+        yield m.group(1)
+
+
+def test_equal_value_spacing_uses_tokens():
+    """间距里出现 4/8/12/16/24/32/48/64px 必须写成 --md-space-*
+
+    这 8 个值跟 8dp 网格完全等值，换成 token 视觉零变化（已 A/B 对拍
+    248 元素 4960 值零差异）。写回裸值不报错、也不改变外观，但会让
+    主题/密度调整失效，属于典型「静默退化」，所以钉住。
+    """
+    code = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    bad = []
+    for val in _decls(code, _SPACE_PROPS):
+        for tok in val.split():
+            tok = tok.strip()
+            if tok in _EQUAL_VALUE_TOKENS:
+                bad.append(tok)
+    assert not bad, f"间距还有等值裸值 {sorted(set(bad))}，该用 {sorted({_EQUAL_VALUE_TOKENS[b] for b in bad})}"
+
+
+def test_equal_value_radius_uses_shape_tokens():
+    """圆角 4/8/12/999px 必须写成 --md-shape-xs/sm/md/full"""
+    code = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    want = {"4px": "--md-shape-xs", "8px": "--md-shape-sm",
+            "12px": "--md-shape-md", "999px": "--md-shape-full"}
+    bad = []
+    for val in _decls(code, ("border-radius", "border-top-left-radius",
+                             "border-top-right-radius", "border-bottom-left-radius",
+                             "border-bottom-right-radius")):
+        for tok in val.split():
+            if tok.strip() in want:
+                bad.append(tok.strip())
+    assert not bad, f"圆角还有等值裸值 {sorted(set(bad))}"
+
+
+def test_equal_value_motion_uses_tokens():
+    """过渡时长 0.2/0.3/0.4s（或 200/300/400ms）必须写成 --md-motion-*"""
+    code = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    bad = []
+    for val in _decls(code, ("transition", "transition-duration",
+                             "animation", "animation-duration")):
+        for part in val.split(","):
+            for tok in part.split():
+                if tok.strip() in _EQUAL_TIME_TOKENS:
+                    bad.append(tok.strip())
+    assert not bad, f"动效还有等值裸值 {sorted(set(bad))}"
