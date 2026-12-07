@@ -51,6 +51,14 @@
         <span>设置</span>
       </a>
     </nav>
+
+    <!-- 侧栏底部：服务状态 + 主题切换（2026-12-07 从顶栏右下角移来） -->
+    <div class="sidebar-footer" id="toolbar-actions">
+      <div class="svc-pill" id="svc-pill" title="浏览器引擎状态">
+        <span class="dot"></span><span id="svc-pill-text">检测中…</span>
+      </div>
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button>
+    </div>
   </aside>
 
   <!-- 主内容区 -->
@@ -60,12 +68,6 @@
       <div style="display:flex;align-items:center;gap:12px">
         <button class="menu-btn" id="menu-btn"><i data-lucide="menu"></i></button>
         <h1 class="page-title" id="page-title">音乐下载</h1>
-      </div>
-      <div class="toolbar-actions" id="toolbar-actions">
-        <div class="svc-pill" id="svc-pill" title="浏览器引擎状态">
-          <span class="dot"></span><span id="svc-pill-text">检测中…</span>
-        </div>
-        <button class="icon-btn" id="theme-toggle" type="button" aria-label="切换明暗主题" title="切换明暗主题"></button>
       </div>
     </header>
 
