@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### 一致性优化：文档对齐 + 日志轮转（2026-12-08）
+
+- **文档对齐**：`DEVELOPMENT-INDEX.md` 软件版本 v0.8.0 → **v0.9.0**（与 `pyproject.toml` / cli / index.html / installer 一致，双版本号口径同步）；测试基线更新为 1883 passed / 6 skipped；整理与当前状态日期推进到 2026-12-08。红线「agent 只实现抖音、music/generic 返回未实现」经核对与 `agent_service.py` 现行代码一致，无需改。`docs/使用说明.md` 截图仍是旧 UI，需主人真机重截（本轮不改）。
+- **日志轮转**：`downloadkit.log` 此前只增不减。`run.py` 与 `downloadkit/logger.py` 的文件处理器统一改用 `RotatingFileHandler`（单文件 5MB、保留 5 份，约 25MB 上限）。关键：启动/生命周期日志 `log()` 与应用日志 `attach_app_file_log()` 复用**同一个**轮转处理器——同文件挂两个句柄时，轮转会 rename 文件、旧句柄仍写旧 inode，导致日志写进已改名的备份。实测：超阈值自动切备份、`log()` 与 root 共享句柄、重复 `attach_app_file_log()` 不产生双份。
+
 ### v0.9.0 打包（2026-12-08）
 
 - 版本号 0.8.0 → **0.9.0**（pyproject.toml / cli.py / 关于页三处统一）。打包产物改名防与目录重名：`dist/downloadkit_v0.9.0.exe`、`dist/DownloadKit_v0.9.0_portable.zip`（解压目录 `DownloadKit_v0.9.0`），版本号从 pyproject 读取作为单一来源。
