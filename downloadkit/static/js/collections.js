@@ -14,42 +14,71 @@
 
   function render() {
     container.innerHTML =
-      '<div class="coll-head">' +
-        '<h3 class="coll-head-title">收藏歌单</h3>' +
-        '<button class="btn btn-primary" id="coll-add-btn"><i data-lucide="plus"></i>添加收藏</button>' +
-      '</div>' +
-      '<div id="coll-loading" class="status-msg" style="display:none"><span class="spinner"></span> 加载中…</div>' +
-      '<div id="coll-empty" class="status-msg" style="display:none">还没有收藏的歌单，点击右上角添加</div>' +
-      '<div id="coll-list"></div>' +
-      // 添加弹窗
-      '<div class="modal-overlay" id="coll-add-modal" style="display:none">' +
-        '<div class="modal-box">' +
-          '<h3 class="modal-title">添加收藏歌单</h3>' +
-          '<p class="modal-hint">粘贴歌单链接，系统将自动解析并获取名称</p>' +
-          '<input id="coll-add-url" class="search-input modal-input" type="text" placeholder="例如: https://music.163.com/playlist?id=...">' +
-          '<div class="modal-footer">' +
-            '<button class="btn btn-secondary" id="coll-add-cancel">取消</button>' +
-            '<button class="btn btn-primary" id="coll-add-confirm">添加</button>' +
+      // ===== 一级视图：列表（收藏歌单 + 账号歌单）=====
+      '<div id="coll-view-list">' +
+        '<div class="coll-head">' +
+          '<h3 class="coll-head-title">收藏歌单</h3>' +
+          '<button class="btn btn-primary" id="coll-add-btn"><i data-lucide="plus"></i>添加收藏</button>' +
+        '</div>' +
+        '<div id="coll-loading" class="status-msg" style="display:none"><span class="spinner"></span> 加载中…</div>' +
+        '<div id="coll-empty" class="status-msg" style="display:none">还没有收藏的歌单，点击右上角添加</div>' +
+        '<div id="coll-list"></div>' +
+        // 添加弹窗
+        '<div class="modal-overlay" id="coll-add-modal" style="display:none">' +
+          '<div class="modal-box">' +
+            '<h3 class="modal-title">添加收藏歌单</h3>' +
+            '<p class="modal-hint">粘贴歌单链接，系统将自动解析并获取名称</p>' +
+            '<input id="coll-add-url" class="search-input modal-input" type="text" placeholder="例如: https://music.163.com/playlist?id=...">' +
+            '<div class="modal-footer">' +
+              '<button class="btn btn-secondary" id="coll-add-cancel">取消</button>' +
+              '<button class="btn btn-primary" id="coll-add-confirm">添加</button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
-      '</div>' +
-      // 详情弹窗
-      '<div class="modal-overlay" id="coll-detail-modal" style="display:none">' +
-        '<div class="modal-box">' +
-          '<h3 class="modal-title" id="coll-detail-title"></h3>' +
-          '<div id="coll-detail-info" class="modal-hint"></div>' +
-          '<div id="coll-detail-tracks" class="modal-tracks"></div>' +
-          '<div class="modal-footer">' +
-            '<button class="btn btn-secondary" id="coll-detail-refresh"><i data-lucide="refresh-cw"></i>刷新</button>' +
-            '<button class="btn btn-primary" id="coll-detail-download"><i data-lucide="download"></i>下载全部</button>' +
-            '<button class="btn btn-secondary" id="coll-detail-close">关闭</button>' +
+        // 详情弹窗（手动收藏的歌单，仍用弹窗，够用）
+        '<div class="modal-overlay" id="coll-detail-modal" style="display:none">' +
+          '<div class="modal-box">' +
+            '<h3 class="modal-title" id="coll-detail-title"></h3>' +
+            '<div id="coll-detail-info" class="modal-hint"></div>' +
+            '<div id="coll-detail-tracks" class="modal-tracks"></div>' +
+            '<div class="modal-footer">' +
+              '<button class="btn btn-secondary" id="coll-detail-close">关闭</button>' +
+              '<button class="btn btn-secondary" id="coll-detail-refresh"><i data-lucide="refresh-cw"></i>刷新</button>' +
+              '<button class="btn btn-primary" id="coll-detail-download"><i data-lucide="download"></i>下载全部</button>' +
+            '</div>' +
           '</div>' +
         '</div>' +
+        // ===== 账号歌单区（网易云/酷狗登录后自动出现）=====
+        '<div id="acct-section" style="display:none">' +
+          '<div class="coll-head acct-head">' +
+            '<h3 class="coll-head-title">账号歌单</h3>' +
+            '<span class="acct-head-tools">' +
+              '<button class="btn btn-secondary btn-xs" id="acct-hidden-btn" title="管理已隐藏的歌单"><i data-lucide="eye-off"></i>已隐藏</button>' +
+              '<button class="btn btn-secondary btn-xs" id="acct-refresh" title="重新拉取账号歌单"><i data-lucide="refresh-cw"></i>刷新</button>' +
+            '</span>' +
+          '</div>' +
+          '<div id="acct-hidden-panel" style="display:none">' +
+            '<div class="acct-hidden-head">已隐藏 ' + '<span id="acct-hidden-n">0</span>' + ' 个歌单（不显示、不下载，点右侧恢复）</div>' +
+            '<div id="acct-hidden-list"></div>' +
+          '</div>' +
+          '<p class="modal-hint" style="margin:-8px 0 12px">登录平台后自动读取你账号里的歌单（只读，不改动你的账号）。点开可看曲目、逐首试听、勾选下载 —— 下载仍守「跳过曲库已有、只下缺的」，产物落暂存夹不直接进曲库。不想看到/下载的歌单点眼睛图标隐藏，顶部「已隐藏」里可恢复。</p>' +
+          '<div id="acct-grids"></div>' +
+        '</div>' +
+      '</div>' +
+      // ===== 二级视图：账号歌单详情（占满面板，不再用弹窗）=====
+      '<div id="coll-view-detail" style="display:none">' +
+        '<div class="coll-head acct-detail-head">' +
+          '<button class="btn btn-secondary btn-sm" id="acct-back"><i data-lucide="arrow-left"></i>返回歌单列表</button>' +
+          '<h3 class="coll-head-title" id="acct-detail-title"></h3>' +
+        '</div>' +
+        '<div id="acct-detail-info" class="modal-hint"></div>' +
+        '<div id="acct-detail-tracks" class="modal-tracks"></div>' +
       '</div>';
 
     lucide.createIcons({ root: container });
     bindEvents();
     loadList();
+    loadAcct();
   }
 
   function bindEvents() {
@@ -75,6 +104,23 @@
     $('#coll-detail-download').addEventListener('click', function() {
       var id = parseInt(this.dataset.id);
       if (id) downloadCollection(id);
+    });
+    var ar = $('#acct-refresh');
+    if (ar) ar.addEventListener('click', loadAcct);
+    var hb = $('#acct-hidden-btn');
+    if (hb) hb.addEventListener('click', function () {
+      var panel = $('#acct-hidden-panel');
+      if (panel) panel.style.display = (panel.style.display === 'none') ? '' : 'none';
+      renderHiddenPanel();
+    });
+    // 二级页返回按钮 + Esc（只在详情页显示时生效）
+    var ab = $('#acct-back');
+    if (ab) ab.addEventListener('click', closeAcctDetail);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var dv = $('#coll-view-detail');
+        if (dv && dv.style.display !== 'none') closeAcctDetail();
+      }
     });
     // 点击遮罩关闭弹窗
     $$('.modal-overlay').forEach(function(el) {
@@ -136,12 +182,29 @@
 
     lucide.createIcons({ root: list });
 
-    // 点击卡片 → 查看详情
-    list.querySelectorAll('.song-card').forEach(function(card, idx) {
+    // 点击卡片 → 查看详情（修复：渲染的是 .coll-card，之前误写成 .song-card
+    // 导致 selector 永远选不中、点收藏歌单卡片没反应）
+    list.querySelectorAll('.coll-card').forEach(function(card, idx) {
       card.addEventListener('click', function(e) {
         if (e.target.closest('button')) return;
         var id = collections[idx].id;
         showDetail(id);
+      });
+      card.addEventListener('contextmenu', function(e) {
+        var c = collections[idx];
+        uiContextMenu(e, [
+          { label: '查看详情', icon: 'eye', onClick: function() { showDetail(c.id); } },
+          { label: '下载全部', icon: 'download', onClick: function() { downloadCollection(c.id); } },
+          { divider: true },
+          { label: '删除收藏', icon: 'trash-2', danger: true, onClick: function() {
+            uiConfirm('确定删除这个收藏歌单？').then(function(ok) {
+              if (!ok) return;
+              api('/api/collections/' + c.id, { method: 'DELETE' }).then(function() {
+                toast('已删除', 'success'); loadList();
+              }).catch(function(err) { toast('删除失败: ' + err.message, 'error'); });
+            });
+          } }
+        ]);
       });
     });
 
@@ -300,13 +363,414 @@
     });
   }
 
+  // ========== 账号歌单（登录后自动出现，只读展示）==========
+  // 数据源：GET /api/netease/playlists、GET /api/kugou/playlists（列表不展开曲目）
+  //        GET /api/{platform}/playlists/{id}/tracks（点开才拉曲目，避免大歌单卡住）
+  // 按 2026-12-06 的约定，这里**不做下载按钮**：批量下缺歌走 scripts/*_account_sync.py。
+  var ACCT_PLATFORMS = [
+    { key: 'netease', label: '网易云', listApi: '/api/netease/playlists',
+      trackApi: '/api/netease/playlists/', script: 'netease_account_sync.py' },
+    { key: 'kugou', label: '酷狗', listApi: '/api/kugou/playlists',
+      trackApi: '/api/kugou/playlists/', script: 'kugou_account_sync.py' }
+  ];
+
+  // ===== 隐藏歌单（点眼睛藏起，不下载；列表顶部「已隐藏」可恢复）=====
+  // 键格式「平台:歌单ID」，与后端 /api/playlists/hidden 约定一致。
+  var hiddenKeys = [];
+  var hiddenLabels = {};   // key -> {name, pf} 供恢复面板显示名字
+
+  function hideKey(pfKey, pl) { return pfKey + ':' + String(pl.id || ''); }
+
+  function loadHidden() {
+    return api('/api/playlists/hidden').then(function (d) {
+      hiddenKeys = (d && Array.isArray(d.ids)) ? d.ids.slice() : [];
+      return hiddenKeys;
+    }).catch(function () { hiddenKeys = []; return hiddenKeys; });
+  }
+
+  function saveHidden() {
+    return api('/api/playlists/hidden', {
+      method: 'POST', body: { ids: hiddenKeys }
+    }).then(function (d) {
+      if (d && Array.isArray(d.ids)) hiddenKeys = d.ids.slice();
+    });
+  }
+
+  function hideOne(pf, pl) {
+    var key = hideKey(pf.key, pl);
+    if (hiddenKeys.indexOf(key) < 0) hiddenKeys.push(key);
+    hiddenLabels[key] = { name: pl.name || '(未命名)', pf: pf.key, label: pf.label };
+    saveHidden().then(function () {
+      toast('已隐藏「' + (pl.name || '') + '」，可点列表顶部「已隐藏」恢复', 'success');
+      loadAcct();
+    }).catch(function (e) { toast('隐藏失败: ' + (e && e.message || ''), 'error'); });
+  }
+
+  function unhideOne(key) {
+    hiddenKeys = hiddenKeys.filter(function (k) { return k !== key; });
+    saveHidden().then(function () {
+      toast('已恢复显示', 'success');
+      loadAcct();
+    }).catch(function (e) { toast('恢复失败: ' + (e && e.message || ''), 'error'); });
+  }
+
+  function renderHiddenPanel() {
+    var list = $('#acct-hidden-list');
+    var nEl = $('#acct-hidden-n');
+    if (!list) return;
+    if (nEl) nEl.textContent = hiddenKeys.length;
+    if (!hiddenKeys.length) {
+      list.innerHTML = '<div class="status-msg">还没有隐藏任何歌单</div>';
+      return;
+    }
+    list.innerHTML = hiddenKeys.map(function (key, i) {
+      var meta = hiddenLabels[key] || {};
+      var name = meta.name || key.split(':').slice(1).join(':') || key;
+      var label = meta.label || (key.split(':')[0] === 'netease' ? '网易云' :
+                                 key.split(':')[0] === 'kugou' ? '酷狗' : key.split(':')[0]);
+      return '<div class="acct-hidden-row">' +
+        '<span class="plat-badge plat-' + escAttr(meta.pf || key.split(':')[0]) + '">' + escHtml(label) + '</span>' +
+        '<span class="acct-hidden-name">' + escHtml(name) + '</span>' +
+        '<button class="btn btn-secondary btn-xs acct-unhide" data-idx="' + i + '" title="恢复显示">恢复</button>' +
+        '</div>';
+    }).join('');
+    list.querySelectorAll('.acct-unhide').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        unhideOne(hiddenKeys[parseInt(this.dataset.idx, 10)]);
+      });
+    });
+  }
+
+  function loadAcct() {
+    var section = $('#acct-section');
+    var grids = $('#acct-grids');
+    if (!section || !grids) return;
+    grids.innerHTML = '';
+    // 先读隐藏清单，再并行拉各平台歌单；隐藏面板也同步刷新。
+    loadHidden().then(function () { renderHiddenPanel(); loadAcctPlatforms(section, grids); });
+  }
+
+  function loadAcctPlatforms(section, grids) {
+    var pending = ACCT_PLATFORMS.length, shown = 0;
+
+    ACCT_PLATFORMS.forEach(function (pf) {
+      // 直接拉歌单列表即可判定登录态：未登录时 listApi 返回
+      // {success:false, error_code:'not_logged_in'}。省掉以前那次
+      // login/status 子进程探测（实测 2~4.6s，还堵住整个后端），
+      // 打开歌单页从 ~6s 降到 ~1s。
+      api(pf.listApi + '?tracks=false').then(function (d) {
+        if (!d || !d.success) { next(); return; }  // 未登录/失败：整组不显示
+        shown++;
+        section.style.display = 'block';
+        next();
+        var box = document.createElement('div');
+        box.className = 'acct-group';
+        box.innerHTML =
+          '<div class="acct-group-head"><span class="plat-badge plat-' + pf.key + '">' +
+            escHtml(pf.label) + '</span><span>账号里的歌单</span></div>';
+        grids.appendChild(box);
+        var list = d.playlists || [];
+        // 记下每个歌单的名字，供「已隐藏」面板显示；再滤掉已隐藏的。
+        var visible = [];
+        list.forEach(function (p) {
+          var key = hideKey(pf.key, p);
+          hiddenLabels[key] = { name: p.name || '(未命名)', pf: pf.key, label: pf.label };
+          if (hiddenKeys.indexOf(key) < 0) visible.push(p);
+        });
+        if (!list.length) {
+          var em = document.createElement('div');
+          em.className = 'status-msg';
+          em.textContent = '账号里没有歌单';
+          box.appendChild(em);
+          return;
+        }
+        if (!visible.length) {
+          var em2 = document.createElement('div');
+          em2.className = 'status-msg';
+          em2.textContent = '这个平台的歌单都已隐藏（点列表顶部「已隐藏」恢复）';
+          box.appendChild(em2);
+          return;
+        }
+        var wrap = document.createElement('div');
+        wrap.className = 'acct-list';
+        wrap.innerHTML = visible.map(function (p, i) {
+          var initial = (String(p.name || '?')[0] || '?').toUpperCase();
+          var cnt = p.track_count || (p.songs ? p.songs.length : 0) || 0;
+          return '<div class="coll-card acct-card" data-pf="' + pf.key +
+            '" data-idx="' + i + '">' +
+            '<span class="coll-avatar plat-' + pf.key + '" aria-hidden="true">' + escHtml(initial) + '</span>' +
+            '<div class="coll-body"><div class="coll-name">' + escHtml(p.name || '(未命名)') + '</div>' +
+            '<div class="coll-meta"><span>' + cnt + ' 首</span>' +
+            (p.liked ? '<span class="acct-liked">收藏</span>' : '') + '</div></div>' +
+            '<div class="coll-actions">' +
+            '<button class="btn btn-secondary btn-xs acct-view" title="查看曲目"><i data-lucide="eye"></i></button>' +
+            '<button class="btn btn-secondary btn-xs acct-hide" title="隐藏这个歌单"><i data-lucide="eye-off"></i></button>' +
+            '</div></div>';
+        }).join('');
+        box.appendChild(wrap);
+        if (window.lucide) lucide.createIcons({ root: box });
+        wrap.querySelectorAll('.acct-card').forEach(function (card) {
+          var idx = parseInt(card.dataset.idx, 10);
+          card.addEventListener('click', function (e) {
+            if (e.target.closest('button')) return;
+            openAcctDetail(pf, visible[idx]);
+          });
+          var vb = card.querySelector('.acct-view');
+          if (vb) vb.addEventListener('click', function (e) {
+            e.stopPropagation(); openAcctDetail(pf, visible[idx]);
+          });
+          var hb = card.querySelector('.acct-hide');
+          if (hb) hb.addEventListener('click', function (e) {
+            e.stopPropagation(); hideOne(pf, visible[idx]);
+          });
+          card.addEventListener('contextmenu', function (e) {
+            var pl = visible[idx];
+            uiContextMenu(e, [
+              { label: '查看曲目', icon: 'eye', onClick: function() { openAcctDetail(pf, pl); } },
+              { label: '隐藏这个歌单', icon: 'eye-off', onClick: function() { hideOne(pf, pl); } }
+            ]);
+          });
+        });
+      }).catch(function () { next(); });  // 后端没起：这个平台整组不显示
+
+      function next() {
+        if (--pending === 0) {
+          if (!shown) section.style.display = 'none';
+          // 各平台名已登记完，重绘隐藏面板，让持久化的隐藏项显示真实歌单名。
+          renderHiddenPanel();
+        }
+      }
+    });
+  }
+
+  // 账号歌单详情：曲目列表 + 勾选下载 + 逐首试听
+  // 大歌单（实测「我喜欢」2731 首）不能一次渲染完 —— 分块 150 行 +「加载更多」。
+  // 勾选状态存内存 Set，不靠 DOM，否则追渲染/翻页会丢选择。
+  var ACCT_PAGE = 150;
+  var acct = { pl: null, pf: null, songs: [], shown: 0, sel: new Set(), task: null, timer: null };
+
+  function selKey(t, i) {
+    return (t.platform || '') + ':' + (t.id || t.song_id || '') + ':' + (t.title || '') + ':' + i;
+  }
+
+  function showAcctView(detail) {
+    var list = $('#coll-view-list'), dv = $('#coll-view-detail');
+    if (list) list.style.display = detail ? 'none' : '';
+    if (dv) dv.style.display = detail ? '' : 'none';
+    // 详情页占满面板，滚动回到顶部
+    if (detail) {
+      var panel = $('#panel-collections');
+      if (panel) panel.scrollTop = 0;
+    }
+  }
+
+  function closeAcctDetail() {
+    showAcctView(false);
+    // 不停止播放：底栏是全局的，返回列表后继续听
+    acct.pl = null;
+  }
+
+  function openAcctDetail(pf, pl) {
+    var dv = $('#coll-view-detail');
+    var title = $('#acct-detail-title');
+    var info = $('#acct-detail-info');
+    var tracks = $('#acct-detail-tracks');
+    if (!dv) return;
+    title.textContent = pl.name || '(未命名)';
+    info.innerHTML = '<span class="plat-badge plat-' + pf.key + '">' + escHtml(pf.label) +
+      '</span><span id="acct-count">载入中…</span>' +
+      '<span class="acct-tools">' +
+        '<button class="btn btn-secondary btn-xs" id="acct-sel-page">选本页</button>' +
+        '<button class="btn btn-secondary btn-xs" id="acct-sel-missing">只选曲库缺的</button>' +
+        '<button class="btn btn-secondary btn-xs" id="acct-sel-clear">清空选择</button>' +
+      '</span>' +
+      '<span class="acct-dl"><button class="btn btn-primary btn-xs" id="acct-dl-btn" disabled>' +
+        '下载选中 (<span id="acct-sel-n">0</span>)</button>' +
+        '<span id="acct-dl-hint" class="acct-dl-hint"></span></span>';
+    tracks.innerHTML = '<div class="status-msg"><span class="spinner"></span> 加载曲目中…</div>';
+    showAcctView(true);
+
+    acct.pl = pl; acct.pf = pf; acct.songs = []; acct.shown = 0; acct.sel = new Set();
+    acct.task = null;
+    if (acct.timer) { clearInterval(acct.timer); acct.timer = null; }
+    bindAcctDetail();
+
+    var id = encodeURIComponent(pl.id || '');
+    if (!id) {
+      tracks.innerHTML = '<div class="coll-tracks-empty">这个歌单没有可用 ID，打不开曲目</div>';
+      return;
+    }
+    api(pf.trackApi + id + '/tracks').then(function (d) {
+      if (!d || !d.success) {
+        tracks.innerHTML = '<div class="status-msg error">' +
+          escHtml((d && (d.error || d.error_code)) || '读取失败') + '</div>';
+        return;
+      }
+      var raw = d.songs || d.tracks || [];
+      if (!raw.length) {
+        tracks.innerHTML = '<div class="coll-tracks-empty">曲目为空</div>';
+        return;
+      }
+      // 统一字段名（酷狗给 id/duration_ms，网易云同构），播放器与后端都吃这套
+      acct.songs = raw.map(function (s) {
+        return {
+          title: s.title || s.name || '',
+          artist: s.artist || '',
+          album: s.album || '',
+          platform: s.platform || pf.key,
+          song_id: String(s.id || s.song_id || ''),
+          duration: Math.round((s.duration_ms || 0) / 1000)
+        };
+      });
+      setTxtSafe('#acct-count', acct.songs.length + ' 首（歌单报 ' + (pl.track_count || 0) + '）');
+      renderMore();
+    }).catch(function (err) {
+      tracks.innerHTML = '<div class="status-msg error">加载失败: ' + escHtml(err.message || '') + '</div>';
+    });
+  }
+
+  function setTxtSafe(sel, t) { var el = $(sel); if (el) el.textContent = t; }
+  function onEl(sel, ev, fn) { var el = $(sel); if (el) el.addEventListener(ev, fn); }
+
+  function bindAcctDetail() {
+    onEl('#acct-sel-page', 'click', function () {
+      for (var i = 0; i < acct.shown; i++) acct.sel.add(selKey(acct.songs[i], i));
+      syncChecks(); updateSelCount();
+    });
+    onEl('#acct-sel-clear', 'click', function () { acct.sel.clear(); syncChecks(); updateSelCount(); });
+    onEl('#acct-sel-missing', 'click', selectMissing);
+    onEl('#acct-dl-btn', 'click', downloadSelected);
+  }
+
+  // 「只选曲库缺的」复用后端差集（与三个脚本同一套判据），不在前端再写一遍规则
+  function selectMissing() {
+    if (!acct.songs.length) return;
+    setTxtSafe('#acct-dl-hint', '正在比对曲库…');
+    api('/api/account/missing', {
+      method: 'POST',
+      body: { platform: (acct.pf && acct.pf.key) || '', songs: acct.songs }
+    }).then(function (r) {
+      acct.sel = new Set((r && r.missing_indices) || []);
+      syncChecks(); updateSelCount();
+      setTxtSafe('#acct-dl-hint', '曲库缺 ' + acct.sel.size + ' 首，已选中' +
+        (r && typeof r.have_count === 'number' ? '（曲库 ' + r.have_count + ' 首）' : ''));
+    }).catch(function (e) {
+      setTxtSafe('#acct-dl-hint', '比对曲库失败: ' + (e && e.message || ''));
+    });
+  }
+
+  function renderMore() {
+    var tracks = $('#acct-detail-tracks');
+    if (!tracks) return;
+    if (!acct.shown) {
+      tracks.innerHTML = '<div class="ap-list" id="ap-list"></div>' +
+        '<div class="ap-more"><button class="btn btn-secondary btn-xs" id="acct-more">继续加载</button></div>';
+      onEl('#acct-more', 'click', renderMore);
+    }
+    var list = $('#ap-list');
+    var slice = acct.songs.slice(acct.shown, acct.shown + ACCT_PAGE);
+    slice.forEach(function (s, off) {
+      var i = acct.shown + off;
+      var row = document.createElement('div');
+      row.className = 'ap-row';
+      row.dataset.idx = i;
+      row.innerHTML =
+        '<input type="checkbox" class="ap-chk" data-i="' + i + '"' + (acct.sel.has(selKey(s, i)) ? ' checked' : '') + '>' +
+        '<span class="ap-idx">' + (i + 1) + '</span>' +
+        '<span class="ap-t" title="' + escAttr(s.title) + '">' + escHtml(s.title || '(无名)') + '</span>' +
+        '<span class="ap-a">' + escHtml(s.artist || '') + '</span>' +
+        '<span class="ap-d">' + (s.duration ? Math.round(s.duration / 60) + '分' : '') + '</span>' +
+        '<button class="btn btn-secondary btn-xs ap-play" data-i="' + i + '" title="试听">&#9654;</button>';
+      list.appendChild(row);
+      row.querySelector('.ap-chk').addEventListener('change', function () {
+        var k = selKey(acct.songs[i], i);
+        if (this.checked) acct.sel.add(k); else acct.sel.delete(k);
+        updateSelCount();
+      });
+      row.querySelector('.ap-play').addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (window.AudioPlayer) AudioPlayer.playList(acct.songs, i);
+      });
+      row.addEventListener('dblclick', function () {
+        if (window.AudioPlayer) AudioPlayer.playList(acct.songs, i);
+      });
+    });
+    acct.shown += slice.length;
+    var more = $('#acct-more');
+    if (more) {
+      if (acct.shown < acct.songs.length) {
+        more.style.display = '';
+        more.textContent = '再加载 ' + Math.min(ACCT_PAGE, acct.songs.length - acct.shown) +
+          ' 行（已显示 ' + acct.shown + '/' + acct.songs.length + '）';
+      } else {
+        more.style.display = 'none';
+      }
+    }
+    updateSelCount();
+  }
+
+  function syncChecks() {
+    document.querySelectorAll('.ap-chk').forEach(function (c) {
+      var i = parseInt(c.dataset.i, 10);
+      c.checked = acct.sel.has(selKey(acct.songs[i], i));
+    });
+  }
+
+  function updateSelCount() {
+    var n = acct.sel.size;
+    setTxtSafe('#acct-sel-n', String(n));
+    var b = $('#acct-dl-btn');
+    if (b) b.disabled = !n;
+  }
+
+  function downloadSelected() {
+    if (!acct.sel.size) return;
+    var picked = [];
+    acct.songs.forEach(function (s, i) { if (acct.sel.has(selKey(s, i))) picked.push(s); });
+    if (!picked.length) return;
+    setTxtSafe('#acct-dl-hint', '提交 ' + picked.length + ' 首…');
+    api('/api/account/download', {
+      method: 'POST',
+      body: { platform: (acct.pf && acct.pf.key) || '', songs: picked, skip_existing: true, batch_size: 5 }
+    }).then(function (r) {
+      if (!r.task_id) { setTxtSafe('#acct-dl-hint', r.message || '没有需要下载的'); return; }
+      acct.task = r;
+      toast('已入队 ' + r.total + ' 首' + (r.skipped ? '，跳过已有 ' + r.skipped + ' 首' : ''), 'success');
+      setTxtSafe('#acct-dl-hint', '下载中 0/' + r.total);
+      if (acct.timer) clearInterval(acct.timer);
+      acct.timer = setInterval(pollAcctBatch, 2000);
+      pollAcctBatch();
+    }).catch(function (e) {
+      setTxtSafe('#acct-dl-hint', '入队失败: ' + (e && e.message || ''));
+    });
+  }
+
+  function pollAcctBatch() {
+    if (!acct.task || !acct.task.task_id) return;
+    api('/api/playlist/batch/' + acct.task.task_id).then(function (info) {
+      var done = info.completed || 0, fail = info.failed || 0, tot = info.total || 0;
+      setTxtSafe('#acct-dl-hint', '下载中 ' + done + '/' + tot + (fail ? '（失败 ' + fail + '）' : ''));
+      if (info.status === 'done' || info.status === 'cancelled') {
+        clearInterval(acct.timer); acct.timer = null;
+        setTxtSafe('#acct-dl-hint', (info.status === 'done' ? '完成 ' : '已停止 ') +
+          done + '/' + tot + (fail ? '，失败 ' + fail : ''));
+      }
+    }).catch(function () { /* 瞬时失败下一轮再试 */ });
+  }
+
   // ========== tab 切换时初始化 ==========
   // 监听 nav 点击，切换到此 tab 时渲染
   document.addEventListener('DOMContentLoaded', function() {
-    // 观察侧边栏点击
-    $$('.nav-item[data-tab="collections"]').forEach(function(item) {
+    // 观察侧边栏点击：进入「我的歌单」重建列表；离开时若在二级详情页则复位，
+    // 下次进来回到列表页（播放条是全局的，不受影响）
+    $$('.nav-item').forEach(function(item) {
       item.addEventListener('click', function() {
-        setTimeout(init, 50);
+        if (item.dataset.tab === 'collections') {
+          setTimeout(init, 50);
+        } else {
+          var dv = $('#coll-view-detail');
+          if (dv && dv.style.display !== 'none') closeAcctDetail();
+        }
       });
     });
   });

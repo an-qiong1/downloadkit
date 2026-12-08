@@ -145,7 +145,8 @@
     var platforms = [
       { id: 'dy-login-status', name: '抖音' },
       { id: 'bili-login-status', name: 'B站' },
-      { id: 'ne-login-status', name: '网易云' }
+      { id: 'ne-login-status', name: '网易云' },
+      { id: 'kg-login-status', name: '酷狗' }
     ];
     if (!summary) return;
     function update() {

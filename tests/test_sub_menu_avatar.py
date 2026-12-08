@@ -43,9 +43,17 @@ def test_scope_select_enhanced_to_md3_menu():
     assert "var(--md-shape-sm)" in block
     assert "var(--md-elevation-2)" in block
 
-    # 本轮改动必须 bump 到 index.html 缓存版本
-    assert "subscriptions.js?v=20261207b" in HTML
-    assert "main.css?v=20261207b" in HTML
+    # 本轮改动必须已 bump 到 index.html 缓存版本。
+    # 断言「版本 >= 本轮」而不是写死等值：写死会让后续正常 bump 误报
+    # （2026-12-08 加酷狗/账号歌单区 bump 到 20261208a 就假失败过一次）。
+    # 版本号格式 YYYYMMDD+字母，字典序即时间序。
+    def _ver(path: str) -> str:
+        marker = f'{path}?v='
+        i = HTML.index(marker)
+        return HTML[i + len(marker): i + len(marker) + 9]
+
+    assert _ver("js/subscriptions.js") >= "20261207b", "subscriptions.js 缓存版本被回退了"
+    assert _ver("css/main.css") >= "20261207b", "main.css 缓存版本被回退了"
 
 
 def test_menu_close_handlers_bound_once():

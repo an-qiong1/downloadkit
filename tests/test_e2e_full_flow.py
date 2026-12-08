@@ -25,6 +25,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -58,6 +59,14 @@ def server():
     """启停测试 server（module 级别，整个文件共享一个实例）。"""
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
+    # 隔离下载输出：本文件会 POST /api/download 假歌（"测试歌曲"/"状态测试"）。
+    # 这个 server 是独立子进程，conftest 的 monkeypatch（禁 VIP 级）管不到它，
+    # 于是 fallback 第三方源会**真下载**到默认暂存夹 C:\Users\AQ\Downloads\
+    # DownloadKit\music —— 实测污染过真实目录（留下两个 ~9MB 假歌文件）。
+    # get_download_dir() 读 MUSIC_DL_DIR 环境变量且优先级最高，指到临时目录
+    # 即可让这条 e2e 链路全部落隔离区，绝不碰真实暂存夹/曲库。
+    _e2e_dl = Path(tempfile.mkdtemp(prefix="dlk_e2e_dl_"))
+    env["MUSIC_DL_DIR"] = str(_e2e_dl)
 
     proj_root = Path(__file__).resolve().parent.parent
     # 关键：stdout 绝不能用 PIPE 却不读——Windows 管道缓冲区（约 4~64KB）
@@ -108,6 +117,9 @@ def server():
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait(timeout=5)
+    # 连隔离的下载目录一起清掉（假歌产物可能还在下载中，先关进程再删）
+    import shutil
+    shutil.rmtree(_e2e_dl, ignore_errors=True)
 
 
 # ============================ 工具函数 ============================

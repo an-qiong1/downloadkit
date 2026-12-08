@@ -89,27 +89,33 @@ def test_default_screen_is_general_only():
     for _id in ("setting-download-dir", "setting-rename-strategy",
                 "setting-max-concurrent", "setting-autostart"):
         assert f'id="{_id}"' in general, f"#{_id} 不在通用页"
-    # 登录三件套在 account 分类，不许留在通用页
-    for _id in ("dy-login-btn", "bili-login-btn", "ne-login-btn"):
+    # 登录按钮在 account 分类，不许留在通用页
+    for _id in ("dy-login-btn", "bili-login-btn", "ne-login-btn", "kg-login-btn"):
         assert f'id="{_id}"' not in general, f"#{_id} 还留在通用页"
 
 
 def test_logins_all_live_in_account_section():
-    """抖音 / B站 / 网易云 必须都在「账号登录」分类的同一块里
+    """抖音 / B站 / 网易云 / 酷狗 必须都在「账号登录」分类的同一块里
 
-    三个都是「登录一次、期效内长期有效」的同一类操作，分开放会让用户
-    以为别的平台是次要功能、甚至找不到。这里钉住：三者都在 account
+    这些都是「登录一次、期内长期有效」的同一类操作，分开放会让用户
+    以为别的平台是次要功能、甚至找不到。这里钉住：它们都在 account
     视图的 .login-row 里，且整份 HTML 无副本（id 撞车浏览器只认第一个）。
+
+    行数用集合比对而不是写死数字：2026-12-08 加酷狗登录时，写死的 ==3
+    直接把这条守卫打成误报。现在钉的是「每个 login-row 都对应一个已知
+    平台按钮」，既能发现漏排，也不会因为正常新增平台而假失败。
     """
     account = _view_block("account")
-    for _id in ("dy-login-btn", "bili-login-btn", "ne-login-btn"):
+    login_ids = ("dy-login-btn", "bili-login-btn", "ne-login-btn", "kg-login-btn")
+    for _id in login_ids:
         assert f'id="{_id}"' in account, f"#{_id} 不在账号登录分类里"
 
-    # 三行都用同一个行容器，标签列宽才会对齐
-    assert account.count('class="login-row"') == 3, \
-        "平台登录应是抖音 / B站 / 网易云 三行"
+    # 行数必须与已登记平台数一致，且都用同一个行容器（标签列宽才对齐）
+    assert account.count('class="login-row"') == len(login_ids), \
+        f"平台登录应为 {'/'.join(login_ids)} 对应的 {len(login_ids)} 行"
 
-    for _id in ("dy-login-btn", "bili-login-btn", "bili-logout-btn", "bili-login-status"):
+    for _id in ("dy-login-btn", "bili-login-btn", "bili-logout-btn",
+                "bili-login-status", "kg-login-btn", "kg-logout-btn"):
         assert HTML.count(f'id="{_id}"') == 1, f"#{_id} 出现多次（副本没清干净）"
 
 

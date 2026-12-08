@@ -3202,6 +3202,13 @@ details[open] #dir-advanced-arrow {
   box-shadow: var(--md-elevation-1);
 }
 
+/* 单击选中的文件行（Windows 式：单击选中、双击才打开文件） */
+.file-row-selected,
+.file-row-selected:hover {
+  background: var(--md-surface-container-high);
+  border-color: var(--md-primary);
+}
+
 /* 复选框样式 */
 .file-checkbox {
   flex-shrink: 0;
@@ -3223,13 +3230,17 @@ details[open] #dir-advanced-arrow {
   min-width: 0;
 }
 
-.file-delete-btn {
+.file-delete-btn,
+.file-open-btn {
   flex-shrink: 0;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
 
-.file-row:hover .file-delete-btn {
+.file-row:hover .file-delete-btn,
+.file-row:hover .file-open-btn,
+.file-row-selected .file-open-btn,
+.file-row-selected .file-delete-btn {
   opacity: 1;
 }
 
@@ -4094,6 +4105,172 @@ details[open] #dir-advanced-arrow {
 .coll-delete { color: var(--error); }
 .coll-delete:hover { background: color-mix(in srgb, var(--md-error) 8%, transparent); border-color: var(--md-error); }
 
+/* ========== 账号歌单区（登录后自动出现，只读） ========== */
+.acct-head { margin-top: var(--md-space-6); }
+#acct-grids { display: flex; flex-direction: column; gap: var(--md-space-5); }
+.acct-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  margin-bottom: var(--md-space-2);
+  font: var(--md-font-label);
+  color: var(--md-on-surface-variant);
+}
+.acct-list { display: flex; flex-direction: column; gap: var(--md-space-2); }
+.acct-liked { color: var(--plat-netease); }
+.acct-head-tools { display: inline-flex; gap: var(--md-space-2); align-items: center; }
+/* 已隐藏歌单面板 */
+#acct-hidden-panel {
+  margin: 0 0 var(--md-space-4);
+  padding: var(--md-space-3) var(--md-space-4);
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+}
+.acct-hidden-head {
+  font: var(--md-font-label);
+  color: var(--md-on-surface-variant);
+  margin-bottom: var(--md-space-2);
+}
+#acct-hidden-list { display: flex; flex-direction: column; gap: var(--md-space-2); }
+.acct-hidden-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+}
+.acct-hidden-name {
+  flex: 1;
+  min-width: 0;
+  font: var(--md-font-body-sm);
+  color: var(--md-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ========== 账号歌单曲目列表（勾选 + 试听） ========== */
+.ap-list { display: flex; flex-direction: column; }
+.ap-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  padding: 5px var(--md-space-2);
+  border-radius: var(--md-shape-xs);
+  font: var(--md-font-body-sm);
+  color: var(--md-on-surface);
+}
+.ap-row:hover { background: var(--md-surface-container); }
+.ap-row.ap-active { background: var(--md-surface-container-high); }
+.ap-idx { flex: none; width: 34px; text-align: right; color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.ap-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-a { flex: 0 1 34%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--md-on-surface-variant); }
+.ap-d { flex: none; width: 44px; text-align: right; color: var(--md-on-surface-variant); }
+.ap-chk { flex: none; cursor: pointer; }
+.ap-play { flex: none; }
+.ap-more { margin-top: var(--md-space-2); text-align: center; }
+.acct-tools { display: inline-flex; gap: var(--md-space-1); flex-wrap: wrap; }
+.acct-dl { display: inline-flex; align-items: center; gap: var(--md-space-2); }
+.acct-dl-hint { font: var(--md-font-label-sm); color: var(--md-on-surface-variant); }
+/* 账号歌单详情头部：徽标 / 曲目数 / 工具按钮之间要有间距，否则挤成一坨 */
+#acct-detail-info {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+}
+#acct-detail-info code {
+  font-family: var(--font-mono);
+  font-size: var(--md-fs-11);
+  padding: 1px 6px;
+  background: var(--md-surface-container);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-xs);
+  user-select: all;
+}
+
+/* ========== 试听播放条（固定底部） ========== */
+#audio-bar {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  /* 高于 .modal-overlay(9999)：开着歌单弹窗时也要能控制播放 */
+  z-index: 10000;
+  display: none;
+  align-items: center;
+  gap: var(--md-space-2);
+  padding: var(--md-space-2) var(--md-space-4);
+  background: var(--md-surface-container-high);
+  border-top: 1px solid var(--md-outline-variant);
+  box-shadow: var(--md-elevation-3);
+}
+#audio-bar.show { display: flex; }
+#audio-bar.loading .ab-play { opacity: 0.4; }
+.ab-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  background: transparent;
+  color: var(--md-on-surface);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.ab-btn:hover { background: var(--md-surface-container); }
+.ab-main { flex: 1 1 auto; min-width: 0; }
+.ab-line { display: flex; align-items: center; gap: var(--md-space-2); min-width: 0; }
+.ab-title {
+  font: var(--md-font-title-sm);
+  color: var(--md-on-surface);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 46%;
+}
+.ab-artist {
+  font: var(--md-font-label-sm);
+  color: var(--md-on-surface-variant);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1 1 auto; min-width: 0;
+}
+.ab-badge {
+  flex: none;
+  font-size: var(--md-fs-11);
+  padding: 1px 6px;
+  border-radius: var(--md-shape-xs);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+}
+.ab-badge.plat-kugou { background: var(--plat-kugou-container); color: var(--plat-kugou); }
+.ab-badge.plat-netease { background: var(--plat-netease-container); color: var(--plat-netease); }
+.ab-seek-row { display: flex; align-items: center; gap: var(--md-space-2); margin-top: 2px; }
+.ab-time { flex: none; width: 38px; text-align: center; font-size: var(--md-fs-11); color: var(--md-on-surface-variant); font-variant-numeric: tabular-nums; }
+.ab-seek { flex: 1 1 auto; width: 100%; accent-color: var(--md-primary); cursor: pointer; }
+/* 账号歌单二级详情页（占满面板，替代弹窗） */
+.acct-detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  gap: var(--md-space-3);
+  padding-bottom: var(--md-space-2);
+  background: var(--md-surface);
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+#coll-view-detail #acct-detail-info {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+  padding: var(--md-space-3) 0;
+}
+#coll-view-detail .ap-list {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  overflow: hidden;
+}
+#coll-view-detail .ap-row { padding: 7px var(--md-space-3); }
+#coll-view-detail .ap-row:nth-child(odd) { background: var(--md-surface-container-low); }
+/* 播放条出现时给面板底部留白，别遮住最后几行 */
+body.has-audio-bar #panel-collections { padding-bottom: 72px; }
+
 /* ========== 目录浏览器（设置页面） ========== */
 .dir-browser-overlay {
   position: fixed;
@@ -4482,4 +4659,40 @@ details[open] #dir-advanced-arrow {
   flex: none;
   width: 16px;
   margin-top: 2px;
+}
+
+/* ========== 通用右键菜单（Windows 式）========== */
+.ui-context-menu {
+  position: fixed;
+  z-index: 10000;
+  min-width: 168px;
+  padding: var(--md-space-1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--md-shape-sm);
+  box-shadow: var(--md-elevation-3);
+  animation: ui-modal-fade 0.1s ease;
+}
+.ui-context-item {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  width: 100%;
+  padding: var(--md-space-2) 10px;
+  border: none;
+  border-radius: var(--md-shape-xs);
+  background: transparent;
+  color: var(--md-on-surface);
+  font: var(--md-font-body-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.ui-context-item svg { width: 16px; height: 16px; flex: none; }
+.ui-context-item:hover { background: var(--md-surface-container-high); }
+.ui-context-item.danger { color: var(--md-error); }
+.ui-context-item.danger:hover { background: color-mix(in srgb, var(--md-error) 12%, transparent); }
+.ui-context-sep {
+  height: 1px;
+  margin: var(--md-space-1) 6px;
+  background: var(--border);
 }

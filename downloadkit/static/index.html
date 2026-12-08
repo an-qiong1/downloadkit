@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261207b">
+<link rel="stylesheet" href="css/main.css?v=20261208c">
 </head>
 <body>
 
@@ -516,6 +516,18 @@
                   <img id="ne-qr-img" alt="网易云登录二维码">
                   <div id="ne-qr-hint">请用网易云音乐 App 扫码</div>
                 </div>
+
+                <div class="login-row">
+                  <span class="login-row-label">酷狗 <span class="tip" tabindex="0" data-tip="登录后可查看、同步你的酷狗歌单"></span></span>
+                  <button class="btn btn-tonal btn-sm" id="kg-login-btn">扫码登录</button>
+                  <button class="btn btn-secondary btn-sm" id="kg-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-xs" id="kg-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
+                  <span id="kg-login-status" class="login-status">正在检查登录状态…</span>
+                </div>
+                <div id="kg-login-box" class="login-box login-box-qr" style="display:none">
+                  <img id="kg-qr-img" alt="酷狗登录二维码">
+                  <div id="kg-qr-hint">请用酷狗音乐 App 扫码</div>
+                </div>
               </div>
             </section>
 
@@ -563,7 +575,7 @@
                 <div class="about-row">
                   <i data-lucide="download" class="about-logo"></i>
                   <div>
-                    <div class="about-name">DownloadKit <span id="setting-version">v0.8.0</span></div>
+                    <div class="about-name">DownloadKit <span id="setting-version">v0.9.0</span></div>
                     <div class="about-desc">程序在本机运行，下载内容只保存在你设置的目录里。</div>
                   </div>
                 </div>
@@ -631,7 +643,9 @@
                 <p><b>可选登录：</b></p>
                 <ul>
                   <li><b>B站</b> —— 不登录也能下，但 1080P 高清要登录。设置 → 账号登录 → B站「扫码登录」，在弹出的窗口里用 B站 App 扫一次即可，之后不用再管。</li>
-                  <li><b>YouTube / 小红书 / 网易云 / QQ音乐 / 咪咕 / 酷狗 / 酷我</b> —— 公开内容不需要登录。</li>
+                  <li><b>网易云</b> —— 不登录也能下（走免费源）。登录后有两件事：<b>①音质提升到 320k</b>（需账号有黑胶会员，下到的歌自动用更高码率）；<b>②能直接同步你的歌单</b>，不用一个个复制链接 —— 命令行跑 <code>python scripts/netease_account_sync.py --list</code> 看你账号里的歌单，加 <code>--liked --download</code> 就只下曲库里缺的。设置 → 账号登录 → 网易云「扫码登录」，用网易云 App 扫一次即可。</li>
+                  <li><b>酷狗</b> —— 不登录也能下（走免费源），下载链与酷狗无关登录态。登录后可以<b>直接查看、同步你的酷狗歌单</b>，不用一个个复制链接：设置 → 账号登录 → 酷狗「扫码登录」（用酷狗音乐 App 扫一次），之后命令行跑 <code>python scripts/kugou_account_sync.py --list</code> 看你账号里的歌单，加 <code>--liked --download</code> 只下曲库里缺的；接口 <code>GET /api/kugou/playlists</code> 返回「我的收藏 + 自建歌单」（含曲目）。</li>
+                  <li><b>YouTube / 小红书 / QQ音乐 / 咪咕 / 酷我</b> —— 公开内容不需要登录。</li>
                 </ul>
                 <p class="help-warn">登录窗口和下载不能同时进行，有下载任务时会暂时无法登录 —— 先把队列清空再扫码。</p>
                 <p>登录状态随时可以用「刷新状态」复查，「退出登录」也在同一行。已经登录时再点「扫码登录」会直接提示当前账号，不会弹窗。</p>
@@ -736,8 +750,10 @@
 <script src="js/douyin-login.js?v=20261019b"></script>
 <script src="js/bilibili-login.js?v=20261019a"></script>
 <script src="js/netease-login.js?v=20261024a"></script>
+<script src="js/kugou-login.js?v=20261208a"></script>
+<script src="js/audio-player.js?v=20261208a"></script>
 <script src="js/subscriptions.js?v=20261207b"></script>
-<script src="js/collections.js?v=20261207a"></script>
+<script src="js/collections.js?v=20261208c"></script>
 <script src="js/help.js?v=20260927g"></script>
 <script src="js/app.js?v=20261207a"></script>
 </body>

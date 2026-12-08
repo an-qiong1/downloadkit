@@ -93,6 +93,11 @@ def test_login_guidance_is_short_and_points_to_settings():
     # 「哪些平台要登录」这节要把必须登录 / 可选登录说清楚
     assert "必须登录" in HELP and "可选登录" in HELP
     assert "1080P" in HELP, "B站要登录才能 1080P 这条不能丢"
+    # 2026-12-08：网易云登录的两项收益（320k 音质 + 直接同步账号歌单）
+    # 必须写在解答页 —— 用户最容易以为「登录没用」。
+    assert "网易云" in HELP, "网易云登录说明没了"
+    assert "320k" in HELP, "网易云登录提升 320k 这条不能丢"
+    assert "netease_account_sync.py" in HELP, "同步账号歌单的命令入口不能丢"
 
 
 def test_every_help_link_points_to_existing_anchor():
