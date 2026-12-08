@@ -129,7 +129,7 @@ _SampleCollections = [
 
 @pytest.mark.asyncio
 async def test_list_returns_all(monkeypatch):
-    monkeypatch.setattr("server._list_collections",
+    monkeypatch.setattr("downloadkit.routes.collections._list_collections",
                         _make_fake(_SampleCollections).list_collections)
     result = await api_collections_list()
     assert len(result) == 2
@@ -139,7 +139,7 @@ async def test_list_returns_all(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_list_empty_returns_empty(monkeypatch):
-    monkeypatch.setattr("server._list_collections",
+    monkeypatch.setattr("downloadkit.routes.collections._list_collections",
                         _make_fake([]).list_collections)
     result = await api_collections_list()
     assert result == []
@@ -150,7 +150,7 @@ async def test_list_empty_returns_empty(monkeypatch):
 @pytest.mark.asyncio
 async def test_create_success(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._create_collection", fh.create_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._create_collection", fh.create_collection)
     req = CreateCollectionRequest(url="https://music.163.com/playlist?id=99")
     result = await api_collections_create(req)
     assert result["id"] == 3
@@ -160,7 +160,7 @@ async def test_create_success(monkeypatch):
 @pytest.mark.asyncio
 async def test_create_with_name(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._create_collection", fh.create_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._create_collection", fh.create_collection)
     req = CreateCollectionRequest(url="https://music.163.com/playlist?id=99",
                                   name="睡前歌单")
     result = await api_collections_create(req)
@@ -170,7 +170,7 @@ async def test_create_with_name(monkeypatch):
 @pytest.mark.asyncio
 async def test_create_duplicate_raises_400(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._create_collection", fh.create_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._create_collection", fh.create_collection)
     req = CreateCollectionRequest(url="https://music.163.com/playlist?id=1")
     with pytest.raises(HTTPException) as exc:
         await api_collections_create(req)
@@ -182,7 +182,7 @@ async def test_create_duplicate_raises_400(monkeypatch):
 async def test_create_parse_failure_raises_400(monkeypatch):
     def bad_create(url, name=""):
         raise ValueError("歌单解析失败: 模拟错误")
-    monkeypatch.setattr("server._create_collection", bad_create)
+    monkeypatch.setattr("downloadkit.routes.collections._create_collection", bad_create)
     req = CreateCollectionRequest(url="https://bad.url/x")
     with pytest.raises(HTTPException) as exc:
         await api_collections_create(req)
@@ -195,7 +195,7 @@ async def test_create_parse_failure_raises_400(monkeypatch):
 @pytest.mark.asyncio
 async def test_get_existing(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._get_collection", fh.get_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._get_collection", fh.get_collection)
     result = await api_collections_get(collection_id=1)
     assert result["id"] == 1
     assert result["name"] == "我的歌单"
@@ -204,7 +204,7 @@ async def test_get_existing(monkeypatch):
 @pytest.mark.asyncio
 async def test_get_not_found_raises_404(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._get_collection", fh.get_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._get_collection", fh.get_collection)
     with pytest.raises(HTTPException) as exc:
         await api_collections_get(collection_id=999)
     assert exc.value.status_code == 404
@@ -216,7 +216,7 @@ async def test_get_not_found_raises_404(monkeypatch):
 @pytest.mark.asyncio
 async def test_update_name(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._update_collection", fh.update_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._update_collection", fh.update_collection)
     req = UpdateCollectionRequest(name="新名字")
     result = await api_collections_update(collection_id=1, req=req)
     assert result["name"] == "新名字"
@@ -225,7 +225,7 @@ async def test_update_name(monkeypatch):
 @pytest.mark.asyncio
 async def test_update_not_found_raises_404(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._update_collection", fh.update_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._update_collection", fh.update_collection)
     req = UpdateCollectionRequest(name="谁")
     with pytest.raises(HTTPException) as exc:
         await api_collections_update(collection_id=999, req=req)
@@ -237,7 +237,7 @@ async def test_update_not_found_raises_404(monkeypatch):
 @pytest.mark.asyncio
 async def test_delete_existing(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._delete_collection", fh.delete_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._delete_collection", fh.delete_collection)
     result = await api_collections_delete(collection_id=1)
     assert result == {"status": "deleted"}
 
@@ -245,7 +245,7 @@ async def test_delete_existing(monkeypatch):
 @pytest.mark.asyncio
 async def test_delete_not_found_raises_404(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._delete_collection", fh.delete_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._delete_collection", fh.delete_collection)
     with pytest.raises(HTTPException) as exc:
         await api_collections_delete(collection_id=999)
     assert exc.value.status_code == 404
@@ -257,7 +257,7 @@ async def test_delete_not_found_raises_404(monkeypatch):
 @pytest.mark.asyncio
 async def test_refresh_success(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._refresh_collection", fh.refresh_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._refresh_collection", fh.refresh_collection)
     result = await api_collections_refresh(collection_id=1)
     assert result["status"] == "ok"
     assert "刷新成功" in result["message"]
@@ -267,7 +267,7 @@ async def test_refresh_success(monkeypatch):
 @pytest.mark.asyncio
 async def test_refresh_not_found_raises_404(monkeypatch):
     fh = _make_fake(_SampleCollections)
-    monkeypatch.setattr("server._refresh_collection", fh.refresh_collection)
+    monkeypatch.setattr("downloadkit.routes.collections._refresh_collection", fh.refresh_collection)
     with pytest.raises(HTTPException) as exc:
         await api_collections_refresh(collection_id=999)
     assert exc.value.status_code == 404
@@ -278,7 +278,7 @@ async def test_refresh_not_found_raises_404(monkeypatch):
 async def test_refresh_parse_failure_raises_400(monkeypatch):
     def bad_refresh(cid):
         raise ValueError("刷新失败: 网络超时")
-    monkeypatch.setattr("server._refresh_collection", bad_refresh)
+    monkeypatch.setattr("downloadkit.routes.collections._refresh_collection", bad_refresh)
     with pytest.raises(HTTPException) as exc:
         await api_collections_refresh(collection_id=1)
     assert exc.value.status_code == 400
@@ -290,9 +290,10 @@ async def test_refresh_parse_failure_raises_400(monkeypatch):
 def test_collections_routes_not_shadowed():
     """静态子路由 /api/collections 和参数路由 /api/collections/{id} 不应互相干扰。"""
     from server import app
+    from downloadkit.routes import iter_routes
 
     def first_match(method, url):
-        for route in app.routes:
+        for route in iter_routes(app):
             methods = getattr(route, "methods", None)
             if methods and method not in methods:
                 continue
