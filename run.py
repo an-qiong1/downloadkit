@@ -10,6 +10,8 @@ sys.stdout / sys.stderr issues handled.
 import copy
 import ctypes
 import json
+import logging
+import logging.handlers
 import os
 import socket
 import subprocess
@@ -175,18 +177,41 @@ def _log_path() -> Path:
     return Path.cwd() / "downloadkit.log"
 
 
-_LOG_FILE = None  # opened lazily
+# 日志轮转：downloadkit.log 此前只增不减，长跑会无限膨胀。
+# 单文件超 _LOG_MAX_BYTES 就切一份，保留 _LOG_BACKUP_COUNT 份（约 25MB 上限）。
+_LOG_MAX_BYTES = 5 * 1024 * 1024
+_LOG_BACKUP_COUNT = 5
+_LOG_FILE_HANDLER = None  # 共享的轮转处理器，惰性创建
+
+
+def _app_log_handler() -> logging.handlers.RotatingFileHandler:
+    """返回共享的轮转文件处理器（惰性创建）。
+
+    log()（启动/生命周期日志）与 attach_app_file_log（应用日志）必须复用
+    同一个实例：同一文件挂两个句柄时，轮转会把文件 rename，旧句柄仍指向
+    旧 inode，导致后续日志写进已改名的备份、新文件收不到内容。
+    """
+    global _LOG_FILE_HANDLER
+    if _LOG_FILE_HANDLER is None:
+        path = _log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = logging.handlers.RotatingFileHandler(
+            str(path), maxBytes=_LOG_MAX_BYTES,
+            backupCount=_LOG_BACKUP_COUNT, encoding="utf-8")
+        handler.setFormatter(logging.Formatter(
+            "[%(asctime)s] %(levelname)s %(name)s: %(message)s", "%H:%M:%S"))
+        _LOG_FILE_HANDLER = handler
+    return _LOG_FILE_HANDLER
 
 
 def log(msg: str) -> None:
-    """Append a timestamped line to the log file. Best-effort, never raises."""
-    global _LOG_FILE
+    """追加一行带时间戳的日志到 downloadkit.log（轮转，best-effort，绝不抛错）。"""
     try:
-        if _LOG_FILE is None:
-            _LOG_FILE = open(_log_path(), "a", encoding="utf-8")
-        ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-        _LOG_FILE.write(f"[{ts}] {msg}\n")
-        _LOG_FILE.flush()
+        handler = _app_log_handler()
+        record = logging.LogRecord(
+            name="downloadkit.boot", level=logging.INFO,
+            pathname=__file__, lineno=0, msg=msg, args=(), exc_info=None)
+        handler.emit(record)
     except Exception:
         pass  # logging must never crash the app
 
@@ -409,20 +434,16 @@ def attach_app_file_log():
     uvicorn.* loggers，于是 middleware 的 [API] 耗时行、generic 的
     [Generic] 阶段行、下载器的开始/完成行全部丢失——排障时只剩启动日志。
     挂到 root logger：所有应用 logger 默认 propagate 到 root，一处覆盖。
+
+    复用 log() 的同一个轮转处理器（见 _app_log_handler），避免同文件多句柄
+    在轮转后写错 inode。
     """
-    import logging
     try:
-        path = _log_path()
-        fh = logging.FileHandler(path, encoding="utf-8")
-        fh.setFormatter(logging.Formatter(
-            "[%(asctime)s] %(levelname)s %(name)s: %(message)s", "%H:%M:%S"))
+        handler = _app_log_handler()
         root = logging.getLogger()
-        # 同文件已有 FileHandler 就不重复挂（防多次调用写双份）
-        for h in root.handlers:
-            if isinstance(h, logging.FileHandler) and getattr(h, "baseFilename", None) == fh.baseFilename:
-                fh.close()
-                return
-        root.addHandler(fh)
+        # 同一个轮转处理器已挂过就不重复挂（防多次调用写双份）
+        if handler not in root.handlers:
+            root.addHandler(handler)
         if root.level == logging.NOTSET or root.level > logging.INFO:
             root.setLevel(logging.INFO)
         # httpx 的 INFO 访问日志会把完整请求 URL 写进本文件，含抖音的
@@ -430,7 +451,7 @@ def attach_app_file_log():
         # 这些不是账号密码，但也不该落盘；压到 WARNING 只留错误。
         logging.getLogger("httpx").setLevel(logging.WARNING)
         logging.getLogger("httpcore").setLevel(logging.WARNING)
-        log(f"app file log attached: {path}")
+        log(f"app file log attached: {_log_path()}")
     except Exception as e:
         log(f"attach app file log failed: {e}")
 
