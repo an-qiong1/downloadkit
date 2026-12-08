@@ -273,6 +273,10 @@ def _handle_event(evt: dict) -> None:
         _state.result = evt
         _state.status = LOGIN_SUCCESS
         _state.message = "登录成功"
+        # 登录态变了 → 下载链 VIP 判定缓存 + status 探测缓存都作废，
+        # 否则最长 5 分钟内新歌还在按「未登录」跑，白等一次第三方源。
+        _reset_vip_cache()
+        _invalidate_status_cache()
     # success=False 的 start/state/saved 或直接 error
     if not evt.get("success") and _state.status not in (LOGIN_SUCCESS, LOGIN_FAILED):
         _state.status = LOGIN_FAILED
@@ -280,10 +284,48 @@ def _handle_event(evt: dict) -> None:
 
 
 # ── 对外接口（供 server.py 调用） ─────────────────────────
+def _reset_vip_cache() -> None:
+    """让下载链重新判定登录态（登录成功 / 退出后各调一次）。"""
+    try:
+        from .downloader import reset_vip_probe_cache
+        reset_vip_probe_cache()
+    except Exception:  # noqa: BLE001 - 增益路径，不能因它影响登录本身
+        pass
+
+
+# ── 登录态探测缓存（2026-12-08 启动加速） ──────────────────────
+# 原实现每次 status 都同步跑一次 MDA account 子进程（实测 2~4.6s），而且
+# 是同步调用直接堵住 uvicorn 的 event loop —— 前端打开歌单页先请求 status
+# 再拉歌单，两件事被串成 ~6s，表现为「打开软件要等几秒才显示歌单」。
+# 现在：① 用 asyncio.to_thread 丢到线程池，不堵 event loop；② TTL 缓存，
+# 短时间内（含登录流程轮询）复用结论；③ 登录成功/退出时主动作废缓存，
+# 保证正确性。
+_STATUS_TTL_SEC = 8
+_status_probe = {"ts": 0.0, "ok": False}
+
+
+def _invalidate_status_cache() -> None:
+    _status_probe["ts"] = 0.0
+
+
+async def _probe_logged_in() -> bool:
+    """带 TTL 的登录态探测，线程池执行，不堵事件循环。"""
+    now = time.monotonic()
+    if _status_probe["ts"] and now - _status_probe["ts"] < _STATUS_TTL_SEC:
+        return bool(_status_probe["ok"])
+    try:
+        ok = bool(await asyncio.to_thread(is_logged_in))
+    except Exception:  # noqa: BLE001
+        ok = False
+    _status_probe["ts"] = now
+    _status_probe["ok"] = ok
+    return ok
+
+
 async def netease_login_status() -> dict:
-    """查登录态 + 流程快照。"""
+    """查登录态 + 流程快照（子进程探测放线程池 + TTL 缓存，不堵事件循环）。"""
     return {
-        "logged_in": is_logged_in(),
+        "logged_in": await _probe_logged_in(),
         "detail": "",
         "provider": "netease",
         **_state.snapshot(),
@@ -313,7 +355,12 @@ def netease_login_sync_snapshot() -> dict:
 
 async def netease_logout() -> dict:
     """退出登录：走 scripts/mda_login.py --clear 清空 MUSIC_U（子进程）。"""
-    return await _run_clear()
+    result = await _run_clear()
+    # 登录态变了：作废下载链 VIP 判定 + status 探测缓存，退出后立刻不再尝试 VIP。
+    if result.get("ok"):
+        _reset_vip_cache()
+        _invalidate_status_cache()
+    return result
 
 
 async def _run_clear() -> dict:
@@ -327,7 +374,7 @@ async def _run_clear() -> dict:
         proc = await asyncio.create_subprocess_exec(
             *argv, "--clear",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            env=env, creationflags=getattr(asyncio.subprocess, "CREATE_NO_WINDOW", 0))
+            env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=40)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"退出失败: {type(e).__name__}: {e}"}
@@ -345,3 +392,91 @@ def qr_image_path() -> Optional[Path]:
     if p and p.is_file():
         return p
     return None
+
+
+# ── 读账号歌单（界面「我的歌单 → 账号歌单」区用，复用 MDA 子进程）──────
+# 登录态 MUSIC_U 在 MDA 的 DPAPI 里，只有 MDA 的 venv 能解，所以读账号歌单
+# 必须借 MDA python 跑 scripts/mda_account_playlists.py 子进程（与
+# scripts/netease_account_sync.py 同一套约定，只读不写账号）。
+_ACCOUNT_SCRIPT_NAME = "mda_account_playlists.py"
+
+
+def _find_account_script() -> Optional[Path]:
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", ""))
+        c = base / "scripts" / _ACCOUNT_SCRIPT_NAME
+        if c.is_file():
+            return c
+    c = Path(__file__).resolve().parent.parent / "scripts" / _ACCOUNT_SCRIPT_NAME
+    if c.is_file():
+        return c
+    if getattr(sys, "frozen", False) and Path(sys.executable).parent.is_dir():
+        c2 = Path(sys.executable).parent / "scripts" / _ACCOUNT_SCRIPT_NAME
+        if c2.is_file():
+            return c2
+    return None
+
+
+async def _run_account_script(extra: list[str]) -> dict:
+    """跑 mda_account_playlists.py 子进程，返回它 stdout 最后一行 JSON。"""
+    from downloadkit.platforms.mda import MDARuntime
+    rt = MDARuntime.detect()
+    if not rt.available or not rt.python:
+        return {"success": False, "error_code": "no_runtime",
+                "error": "未找到网易云登录组件（音乐下载助手未安装）。"}
+    script = _find_account_script()
+    if script is None:
+        return {"success": False, "error_code": "no_script",
+                "error": f"缺少 {_ACCOUNT_SCRIPT_NAME}。"}
+    env = _mda_env()
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *[str(rt.python), str(script), *extra],
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env=env, cwd=str(script.parent),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out, errb = await asyncio.wait_for(proc.communicate(), timeout=300)
+    except asyncio.TimeoutError:
+        return {"success": False, "error_code": "timeout", "error": "读取超时（稍后重试）"}
+    except Exception as e:  # noqa: BLE001
+        return {"success": False, "error_code": "spawn_failed",
+                "error": f"启动读取进程失败: {type(e).__name__}: {e}"}
+    text = (out or b"").decode("utf-8", "replace").strip()
+    payload = None
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                payload = json.loads(line)
+                break
+            except json.JSONDecodeError:
+                continue
+    if payload is None:
+        tail = ((errb or b"").decode("utf-8", "replace") or text)[-300:].strip()
+        return {"success": False, "error_code": "parse_failed",
+                "error": f"读取网易云歌单失败（rc={proc.returncode}）：{tail}"}
+    return payload
+
+
+async def netease_account_playlists(with_tracks: bool = False) -> dict:
+    """列网易云账号歌单（默认不展开曲目，快）。未登录透传子进程的 not_logged_in。"""
+    return await _run_account_script(["--tracks"] if with_tracks else [])
+
+
+async def netease_playlist_tracks(playlist_id: str) -> dict:
+    """展开网易云单个歌单的曲目（界面点开时用）。
+
+    子进程返回的是嵌套结构 {"playlists":[{id,name,track_count,songs}]}，
+    这里摊平成 {success, id, name, songs, total}，与酷狗那侧口径一致，
+    免得前端为两个平台各写一套解析。
+    """
+    raw = await _run_account_script(["--playlist", str(playlist_id), "--tracks"])
+    if not raw.get("success"):
+        return raw
+    pls = raw.get("playlists") or []
+    one = pls[0] if pls else {}
+    songs = one.get("songs") or []
+    return {"success": True, "provider": "netease",
+            "id": str(one.get("id") or playlist_id),
+            "name": one.get("name", ""),
+            "songs": songs, "total": len(songs)}

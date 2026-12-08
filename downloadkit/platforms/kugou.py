@@ -18,11 +18,16 @@ VIP 曲，于是"每首歌都拿不到直链"。实测同一关键词里免费�
 的直链稳定可用（6/6 全部拿到 ID3 音频）。
 """
 
+import base64
 import hashlib
+import json
 import logging
+import random
 import re
+import string
 import time
-from urllib.parse import unquote
+import uuid as _uuid
+from urllib.parse import unquote, urlencode
 
 import httpx
 
@@ -523,3 +528,426 @@ async def parse_playlist(url: str) -> dict | None:
             "song_count": total or len(songs),
             "songs": songs,
         }
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 登录态 + 我的歌单（2026-12-08 新增，纯 httpx 实现，不依赖 MDA）
+#
+# 与上游 MakcRe/KuGouMusicApi 的签名口径一致（util/helper.js + request.js）：
+#   web 签名     md5(SALT_WEB + "".join(f"{k}={v}" for k in sorted(params)) + body + SALT_WEB)
+#   android 签名 同结构，SALT 换成 SALT_ANDROID
+#   mid = str(int(md5(guid).hexdigest(), 16))
+# 2026-12-08 实测：login-user.kugou.com/v2/qrcode 出码返回 qrcode + base64 PNG；
+# 轮询 get_userinfo_qrcode 未扫时返回 status=1（签名被接受）。
+# r_register_dev 免登录调用返回 status=1 / data=[]，故设备注册作为尽力增强，
+# 拿不到 dfid 时用 "-"（酷狗部分接口仍可放行）。
+# ══════════════════════════════════════════════════════════════════════
+
+_SALT_WEB = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt"
+_SALT_ANDROID = "OIlwieks28dk2k092lksi2UIkp"
+_APPID = 1005
+_CLIENTVER = 20489
+_SRCAPPID = 2919
+_UA_ANDROID = "Android15-1070-11083-46-0-DiscoveryDRADProtocol-wifi"
+_QRCODE_URL = "https://login-user.kugou.com/v2/qrcode"
+_POLL_URL = "https://login-user.kugou.com/v2/get_userinfo_qrcode"
+_GATEWAY = "https://gateway.kugou.com"
+
+# 标准版公钥（register_dev / cloudlist p 字段用），来自上游 util/crypto.js
+_RSA_PUB_PEM = (
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/g\n"
+    "bjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+\n"
+    "UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE\n"
+    "5E221wf/4WLFxwAtRQIDAQAB\n"
+    "-----END PUBLIC KEY-----"
+)
+
+
+def _md5(s: str) -> str:
+    return hashlib.md5(s.encode("utf-8")).hexdigest()
+
+
+def _calculate_mid(s: str) -> str:
+    """calculateMid：md5 十六进制串按 16 进制大整数转十进制字符串。"""
+    return str(int(_md5(s), 16))
+
+
+def _rand_str(length: int = 6) -> str:
+    pool = string.digits + string.ascii_uppercase
+    return "".join(random.choice(pool) for _ in range(length))
+
+
+def _sign_web(params: dict, body: str = "") -> str:
+    ps = "".join(f"{k}={params[k]}" for k in sorted(params))
+    return _md5(f"{_SALT_WEB}{ps}{body}{_SALT_WEB}")
+
+
+def _sign_android(params: dict, body: str = "") -> str:
+    def ser(v):
+        if isinstance(v, (dict, list)):
+            return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
+        return str(v)
+    ps = "".join(f"{k}={ser(params[k])}" for k in sorted(params))
+    return _md5(f"{_SALT_ANDROID}{ps}{body}{_SALT_ANDROID}")
+
+
+def _base_params(mid: str, dfid: str = "-") -> dict:
+    return {
+        "appid": _APPID,
+        "clientver": _CLIENTVER,
+        "clienttime": int(time.time()),
+        "dfid": dfid,
+        "mid": mid,
+        "uuid": "-",
+    }
+
+
+def _new_device() -> dict:
+    """生成一套设备身份（guid/mid/dfid），登录流程与读接口复用同一份。
+
+    dfid 先置 "-"（免注册可用）；register_device() 成功时会补上真 dfid。
+    """
+    guid = str(_uuid.uuid4())
+    return {"guid": guid, "mid": _calculate_mid(guid), "dfid": "-"}
+
+
+# ── 可选的 AES-CBC / RSA 工具（仅在装了 pycryptodome 时启用设备注册）──────
+def _aes_encrypt(data, key6: str) -> str:
+    """playlistAesEncrypt：key=md5(key6)[0:16]、iv=md5(key6)[16:32]、CBC/PKCS7。
+
+    返回 base64 密文（不含 iv 前缀，与上游一致）。无 pycryptodome 时抛异常。
+    """
+    from Crypto.Cipher import AES
+    from Crypto.Util.Padding import pad
+    use = (json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+           if isinstance(data, (dict, list)) else str(data))
+    h = _md5(key6)
+    cipher = AES.new(h[:16].encode(), AES.MODE_CBC, h[16:32].encode())
+    ct = cipher.encrypt(pad(use.encode("utf-8"), AES.block_size))
+    return base64.b64encode(ct).decode()
+
+
+def _aes_decrypt_b64(b64: str, key6: str) -> str:
+    from Crypto.Cipher import AES
+    h = _md5(key6)
+    cipher = AES.new(h[:16].encode(), AES.MODE_CBC, h[16:32].encode())
+    raw = cipher.decrypt(base64.b64decode(b64))
+    n = raw[-1]
+    return raw[:-n].decode("utf-8", "replace")
+
+
+def _rsa_encrypt_hex(obj) -> str:
+    """rsaEncrypt2：RSA-PKCS1v1.5 后转大写 hex。"""
+    from Crypto.Cipher import PKCS1_v1_5
+    from Crypto.PublicKey import RSA
+    use = (json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+           if isinstance(obj, (dict, list)) else str(obj))
+    key = RSA.import_key(_RSA_PUB_PEM)
+    ct = PKCS1_v1_5.new(key).encrypt(use.encode("utf-8"))
+    return ct.hex().upper()
+
+
+_DEV_DATA = {
+    "availableRamSize": 4983533568, "availableRomSize": 48114719,
+    "availableSDSize": 48114717, "basebandVer": "", "batteryLevel": 100,
+    "batteryStatus": 3, "brand": "Redmi", "buildSerial": "unknown",
+    "device": "marble", "imsi": "", "manufacturer": "Xiaomi",
+    "accelerometer": False, "accelerometerValue": "", "gravity": False,
+    "gravityValue": "", "gyroscope": False, "gyroscopeValue": "",
+    "light": False, "lightValue": "", "magnetic": False, "magneticValue": "",
+    "orientation": False, "orientationValue": "", "pressure": False,
+    "pressureValue": "", "step_counter": False, "step_counterValue": "",
+    "temperature": False, "temperatureValue": "",
+}
+
+
+async def register_device(dev: dict) -> str:
+    """尽力注册设备拿 dfid（userservice.kugou.com/risk/v3/r_register_dev）。
+
+    失败/没装 pycryptodome/接口返回空 data → 返回 "-"（不阻断登录流程）。
+    """
+    try:
+        aes_key = _rand_str(6).lower()
+        dev_map = dict(_DEV_DATA)
+        dev_map["imei"] = dev["guid"]
+        dev_map["uuid"] = dev["guid"]
+        body = _aes_encrypt(dev_map, aes_key)
+        p = _rsa_encrypt_hex({"aes": aes_key, "uid": 0, "token": ""})
+    except Exception as e:  # noqa: BLE001
+        logger.info(f"[kugou] 跳过设备注册（{type(e).__name__}: {e}），用 dfid='-'")
+        return "-"
+
+    params = _base_params(dev["mid"], dev.get("dfid", "-"))
+    params.update({"part": 1, "platid": 1, "p": p})
+    params["signature"] = _sign_android(params, body)
+    url = "https://userservice.kugou.com/risk/v3/r_register_dev?" + urlencode(params)
+    try:
+        async with httpx.AsyncClient(timeout=12, trust_env=False) as c:
+            r = await c.post(url, content=body.encode(), headers={
+                "User-Agent": _UA_ANDROID, "Content-Type": "application/json",
+                "dfid": params["dfid"], "clienttime": str(params["clienttime"]),
+                "mid": dev["mid"]})
+            raw = r.content
+            dfid = ""
+            try:
+                j = json.loads(raw.decode("utf-8", "replace"))
+                if j.get("status") == 1 and isinstance(j.get("data"), dict):
+                    dfid = j["data"].get("dfid", "") or ""
+            except Exception:  # noqa: BLE001
+                # 二进制 AES 响应：base64 后按同一 key 解密
+                try:
+                    j2 = json.loads(_aes_decrypt_b64(
+                        base64.b64encode(raw).decode(), aes_key))
+                    if isinstance(j2.get("data"), dict):
+                        dfid = j2["data"].get("dfid", "") or ""
+                except Exception:  # noqa: BLE001
+                    dfid = ""
+            if dfid:
+                dev["dfid"] = dfid
+                logger.info(f"[kugou] 设备注册成功 dfid={dfid[:12]}...")
+                return dfid
+    except Exception as e:  # noqa: BLE001
+        logger.info(f"[kugou] 设备注册请求失败（用 dfid='-'）: {type(e).__name__}: {e}")
+    return "-"
+
+
+# ── 扫码登录：出码 + 轮询 ──────────────────────────────────────────
+async def fetch_login_qrcode(dev: dict) -> dict | None:
+    """取登录二维码。返回 {"key","qr_png_base64"}；失败返回 None。"""
+    params = _base_params(dev["mid"], dev.get("dfid", "-"))
+    params.update({
+        "appid": _APPID, "plat": 4, "type": 1, "srcappid": _SRCAPPID,
+        "qrcode_txt": f"https://h5.kugou.com/apps/loginQRCode/html/index.html?appid={_APPID}&",
+    })
+    params["signature"] = _sign_web(params)
+    url = _QRCODE_URL + "?" + urlencode(params)
+    try:
+        async with httpx.AsyncClient(timeout=12, trust_env=False) as c:
+            r = await c.get(url, headers={"User-Agent": _UA_ANDROID,
+                                          "Referer": "https://www.kugou.com/"})
+            data = r.json()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[kugou] 出码失败: {type(e).__name__}: {e}")
+        return None
+    d = data.get("data") or {}
+    key = d.get("qrcode") or ""
+    if data.get("status") != 1 or not key:
+        logger.warning(f"[kugou] 出码接口异常: {str(data)[:200]}")
+        return None
+    return {"key": key, "qr_png_base64": d.get("qrcode_img", "")}
+
+
+def qr_scan_target(key: str) -> str:
+    """二维码内容 URL（接口给的 base64 图即编码此链接，留作兜底/说明）。"""
+    return (f"https://h5.kugou.com/apps/loginQRCode/html/index.html"
+            f"?appid={_APPID}&qrcode={key}")
+
+
+async def poll_login_qrcode(dev: dict, key: str) -> dict:
+    """轮询扫码状态。返回 {"status":0/1/2/4,"token","userid","message"}。
+
+    status 语义（实测对齐上游）：0=二维码过期 1=等待扫码 2=待确认 4=登录成功。
+    """
+    params = _base_params(dev["mid"], dev.get("dfid", "-"))
+    params.update({"plat": 4, "srcappid": _SRCAPPID, "qrcode": key, "dev": ""})
+    params["signature"] = _sign_web(params)
+    url = _POLL_URL + "?" + urlencode(params)
+    msgs = {0: "二维码已过期", 1: "等待扫码", 2: "已扫码，请在手机上确认", 4: "登录成功"}
+    try:
+        async with httpx.AsyncClient(timeout=12, trust_env=False) as c:
+            r = await c.get(url, headers={"User-Agent": _UA_ANDROID})
+            data = r.json()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[kugou] 轮询失败: {type(e).__name__}: {e}")
+        return {"status": 1, "message": "轮询出错，继续等待"}
+    d = data.get("data") or {}
+    st = d.get("status")
+    try:
+        st = int(st)
+    except (TypeError, ValueError):
+        st = 1
+    out = {"status": st, "message": msgs.get(st, "等待扫码")}
+    if st == 4:
+        out["token"] = d.get("token", "")
+        out["userid"] = str(d.get("userid") or "")
+    return out
+
+
+# ── 我的歌单：列表 + 曲目（需登录态 token/userid）────────────────────
+async def _android_post(dev: dict, path: str, x_router: str,
+                        body_map: dict, token: str, userid: str,
+                        extra_params: dict | None = None) -> dict | None:
+    """向 gateway.kugou.com 发一个带 android 签名、x-router 路由的 POST。
+
+    body 参与签名（JSON.stringify 后原样发送），返回解析后的 JSON；失败 None。
+    """
+    body = json.dumps(body_map, ensure_ascii=False, separators=(",", ":"))
+    params = _base_params(dev["mid"], dev.get("dfid", "-"))
+    params.update({"token": token, "userid": userid, "plat": 1})
+    if extra_params:
+        params.update(extra_params)
+    params["signature"] = _sign_android(params, body)
+    url = _GATEWAY + path + "?" + urlencode(params)
+    try:
+        async with httpx.AsyncClient(timeout=15, trust_env=False) as c:
+            r = await c.post(url, content=body.encode("utf-8"), headers={
+                "User-Agent": _UA_ANDROID, "Content-Type": "application/json",
+                "x-router": x_router, "dfid": params["dfid"],
+                "clienttime": str(params["clienttime"]), "mid": dev["mid"]})
+            return r.json()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[kugou] {path} 请求失败: {type(e).__name__}: {e}")
+        return None
+
+
+def _extract_songs(rows: list) -> list[dict]:
+    """把 get_other_list_file_nofilt 的 data.songs[] 转成统一 dict 列表。
+
+    实测（2026-12-08 真实账号）：
+      name      = 「歌手，歌手 - 歌名」（多歌手用中文逗号连接）
+      singerinfo = [{name, ...}]            # 取歌手名优先用它
+      timelen   = 毫秒（duration 字段是 None，别用）
+      hash      = 歌曲 id；albuminfo.name = 专辑名
+    """
+    songs = []
+    for row in rows or []:
+        raw = (row.get("name") or "").strip()
+        if " - " in raw:
+            head, title = raw.split(" - ", 1)
+        else:
+            head, title = "", raw
+        title = title.strip()
+        artist = "/".join(
+            s.get("name", "").strip() for s in (row.get("singerinfo") or [])
+            if isinstance(s, dict) and s.get("name", "").strip())
+        if not artist and head:
+            artist = head.strip()
+        if not title:
+            continue
+        album_info = row.get("albuminfo")
+        album = (album_info.get("name", "") if isinstance(album_info, dict)
+                 else (row.get("album_name") or ""))
+        # timelen 实测是毫秒（205818 ≈ 3:26），别当秒再乘 1000
+        dur = int(row.get("timelen") or 0) or int(row.get("duration") or 0) * 1000
+        songs.append({
+            "id": str(row.get("hash") or ""),
+            "title": title,
+            "artist": artist,
+            "album": album,
+            "duration_ms": dur,
+            "platform": "kugou",
+        })
+    return songs
+
+
+async def get_account_playlists(dev: dict, token: str, userid: str,
+                                with_tracks: bool = True) -> dict:
+    """拉「我的歌单」（自建 + 收藏）并展开曲目。返回与 netease 同步脚本同构的 payload。
+
+    实测 get_all_list 返回 data.info[]，每项字段：
+      global_collection_id（拉曲目要的 id）、name、count、pic、is_def
+      is_def=1「默认收藏」、is_def=2「喜欢的」，其余为自建/收藏歌单。
+    """
+    playlists: list[dict] = []
+    page = 1
+    pagesize = 50
+    while True:
+        body = {"userid": userid, "token": token, "total_ver": 979,
+                "type": 2, "page": page, "pagesize": pagesize}
+        data = await _android_post(dev, "/v7/get_all_list",
+                                   "cloudlist.service.kugou.com", body, token, userid)
+        if not data or data.get("error_code") not in (0, None):
+            if page == 1:
+                ec = (data or {}).get("error_code")
+                logger.warning(f"[kugou] get_all_list 首页失败: {str(data)[:200]}")
+                if ec in (20001, 20017, 20018, 20028):
+                    return {"success": False, "error_code": "expired",
+                            "error": "酷狗登录态失效或被风控，请重新扫码登录。"}
+                return {"success": False, "error_code": "list_failed",
+                        "error": f"读取酷狗歌单失败: {str(data)[:160]}"}
+            break
+        d = data.get("data") or {}
+        rows = d.get("info") or []
+        if not rows:
+            break
+        for row in rows:
+            name = row.get("name") or ""
+            is_def = row.get("is_def")
+            playlists.append({
+                "id": str(row.get("global_collection_id") or ""),
+                "name": name,
+                "track_count": int(row.get("count") or 0),
+                "creator": row.get("list_create_username") or "",
+                "cover": row.get("pic") or "",
+                "listid": row.get("listid"),
+                "subscribed": False,
+                # 「喜欢的」/「默认收藏」= 红心收藏；也兜名字含 喜欢/收藏
+                "liked": bool(is_def in (1, 2) or "喜欢" in name or "收藏" in name),
+            })
+        if len(rows) < pagesize:
+            break
+        page += 1
+        if page > 100:  # 防御
+            break
+
+    if with_tracks:
+        for entry in playlists:
+            try:
+                songs = await _fetch_playlist_tracks(dev, token, userid, entry["id"])
+                entry["songs"] = songs
+                if not entry.get("track_count"):
+                    entry["track_count"] = len(songs)
+            except Exception as e:  # noqa: BLE001
+                entry["error"] = f"{type(e).__name__}: {e}"
+
+    return {"success": True, "provider": "kugou",
+            "nickname": "", "userid": userid,
+            "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "playlists": playlists, "total": len(playlists)}
+
+
+async def _fetch_playlist_tracks(dev: dict, token: str, userid: str,
+                                collection_id: str) -> list[dict]:
+    """展开一个酷狗歌单的全部曲目（pubsongs/v2/get_other_list_file_nofilt）。
+
+    实测：曲目在 data.songs[]，data.count 是总数；翻页用 begin_idx 递增。
+    """
+    songs: list[dict] = []
+    begin = 0
+    pagesize = 50
+    total = None
+    while True:
+        params = _base_params(dev["mid"], dev.get("dfid", "-"))
+        params.update({
+            "area_code": 1, "begin_idx": begin, "plat": 1, "type": 1,
+            "mode": 1, "personal_switch": 1, "pagesize": pagesize,
+            "global_collection_id": collection_id,
+            "token": token, "userid": userid,
+        })
+        params["signature"] = _sign_android(params, "")
+        url = (_GATEWAY + "/pubsongs/v2/get_other_list_file_nofilt?" + urlencode(params))
+        try:
+            async with httpx.AsyncClient(timeout=15, trust_env=False) as c:
+                r = await c.get(url, headers={
+                    "User-Agent": _UA_ANDROID, "dfid": params["dfid"],
+                    "clienttime": str(params["clienttime"]), "mid": dev["mid"]})
+                data = r.json()
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[kugou] 展开歌单 {collection_id} 失败: {type(e).__name__}: {e}")
+            break
+        if data.get("error_code") not in (0, None) or data.get("status") != 1:
+            break
+        d = data.get("data") or {}
+        if total is None:
+            total = int(d.get("count") or 0)
+        rows = d.get("songs") or []
+        if not rows:
+            break
+        songs.extend(_extract_songs(rows))
+        if total and len(songs) >= total:
+            break
+        begin += pagesize
+        if begin > 5000:  # 防御上限
+            break
+    return songs

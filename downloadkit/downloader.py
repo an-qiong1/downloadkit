@@ -44,6 +44,69 @@ DOWNLOAD_TOTAL_BUDGET_SEC = 90
 # --socket-timeout 只管 socket 层，这个总闸防死链挂住下载槽位。
 YTDLP_TOTAL_TIMEOUT_SEC = 900
 
+# ── VIP（网易云登录态）下载闸 ─────────────────────────────────
+# 2026-12-08 新增：登录网易云后走 MDA 的签名接口下官方直链，能拿到
+# 账号权益的真 320k（实测 ffprobe bit_rate=320000，非 128k 插值）。
+# 未登录 / MDA 未装 / 非网易云 → 整段跳过，链路行为与从前完全一致。
+#
+# 登录态判定是**子进程**（MDA account 命令，约 2-4 秒），一首歌查一次
+# 会把整批下载拖垮，所以这里加 TTL 缓存：窗口内复用上次结论。
+_VIP_PROBE_TTL_SEC = 300
+_vip_probe = {"ts": 0.0, "ok": False}
+
+# VIP 这一级的独立超时（秒）。
+# 不能贪大：整首只有 DOWNLOAD_TOTAL_BUDGET_SEC = 90s 的总预算，是**所有源共享**
+# 的。若这里给到 70s，VIP 卡住就只剩 20s 给后面 6 级（单级就要 12~25s），
+# 结果是「本来能靠第三方源下成功的歌」因为加了 VIP 反而整体失败 —— 那是净退步。
+# 实测正常路径：起 MDA 子进程（import pyncm 约 2~4s）+ 下完 7.5MB ≈ 6s，
+# 取 25s 已有 4 倍余量，与第三方源同级，最坏情况也只吃掉一份预算。
+_SOURCE_TIMEOUT_VIP = 25
+
+
+def _vip_config_on() -> bool:
+    """配置开关（只读 config，便宜）。关掉就绝不去碰昂贵的登录态探测。"""
+    try:
+        from .utils import load_config
+        cfg = load_config().get("music") or {}
+        return bool(cfg.get("vip_enabled", True))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def vip_enabled() -> bool:
+    """本次是否该尝试 VIP 下载：配置开 且 网易云确实登录。
+
+    顺序是刻意的：先判配置（纯本地读文件），再判登录态。后者要起 MDA
+    子进程（2~4 秒），若放在前面，用户把开关关掉后每首歌仍白等一次探测。
+    """
+    if not _vip_config_on():
+        return False
+    return bool(_ensure_vip_probe())
+
+
+def _ensure_vip_probe() -> bool:
+    """刷新登录态缓存（超过 TTL 才真去探测），返回当前结论。"""
+    import time as _t
+    now = _t.monotonic()
+    if _vip_probe["ts"] and now - _vip_probe["ts"] < _VIP_PROBE_TTL_SEC:
+        return bool(_vip_probe["ok"])
+    ok = False
+    try:
+        from .netease_login import is_logged_in
+        ok = bool(is_logged_in())
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"[vip] 登录态探测失败（按未登录处理）: {e}")
+        ok = False
+    _vip_probe["ts"] = now
+    _vip_probe["ok"] = ok
+    return ok
+
+
+def reset_vip_probe_cache() -> None:
+    """登录/退出后清缓存，让下一首歌立刻按新登录态判定。"""
+    _vip_probe["ts"] = 0.0
+    _vip_probe["ok"] = False
+
 # 单源超时上限（秒）—— 2026-10-24 新增。
 #
 # 整首 90s 预算是所有源**共享**的，而各源的耗时波动极大：
@@ -357,6 +420,71 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
         except Exception as e:
             logger.error(f"[{label}] Error: {e}")
 
+    # Step 0: VIP 官方直链（网易云已登录时优先）
+    # ── 2026-12-08 新增 ─────────────────────────────────────────────
+    # 登录态下 MDA 走签名接口，命中账号权益（黑胶 VIP → 真 320k）。
+    # 只在网易云曲子上试：其它平台的登录态 DLK 没有；song_id 缺失时
+    # MDA 也无从签名。任何失败静默往下走原有链路，行为与未加此级一致。
+    #
+    # 产物先落**独立临时目录**再搬进 filepath：超时后 MDA 线程仍会继续
+    # 写盘（wait_for 取消不了 to_thread 里的线程），若让它直接写最终路径，
+    # 就会把已经回退成功的文件覆盖掉、并与另一源的流式写入撞成坏文件。
+    if song.platform == "netease" and song.song_id and vip_enabled():
+        logger.info("[vip] 网易云已登录，尝试官方直链（VIP 音质）…")
+        import tempfile
+        vip_dir = Path(tempfile.mkdtemp(prefix="dlk_vip_"))
+        fut = None
+
+        def _cleanup_vip_dir(_fut=None) -> None:
+            """无论线程何时收尾，清掉临时目录（失败/超时都不留垃圾）。"""
+            try:
+                shutil.rmtree(vip_dir, ignore_errors=True)
+            except Exception:  # noqa: BLE001
+                pass
+
+        try:
+            from .platforms.mda import MDAPlatform
+            mda = MDAPlatform()
+            fut = asyncio.ensure_future(
+                asyncio.to_thread(mda.vip_download, song, vip_dir))
+            timed_out = False
+            try:
+                # shield：超时不取消线程（to_thread 里的子进程取消不掉），
+                # 只放弃这次结果，临时目录交给 done_callback 收尾。
+                got = await asyncio.wait_for(
+                    asyncio.shield(fut), timeout=_SOURCE_TIMEOUT_VIP)
+            except asyncio.TimeoutError:
+                timed_out = True
+                got = None
+                logger.warning(f"[vip] 超过 {_SOURCE_TIMEOUT_VIP}s 源级预算，回退原有链路")
+
+            if isinstance(got, (str, Path)) and Path(got).is_file():
+                cand = Path(got)
+                if await _looks_like_preview_async(cand, song.duration):
+                    logger.warning(f"[vip] 产物疑似试听片段，弃用并回退原有链路: {cand.name}")
+                else:
+                    filepath.parent.mkdir(parents=True, exist_ok=True)
+                    cand.replace(filepath)
+                    _partial_source.pop(str(filepath), None)
+                    result = filepath
+                    logger.info(f"[vip] VIP 直链已就位: {filepath.name}")
+
+            if fut.done():
+                _cleanup_vip_dir()
+            elif timed_out:
+                fut.add_done_callback(_cleanup_vip_dir)
+        except (PauseException, CancelException):
+            if fut is not None and not fut.done():
+                fut.cancel()
+            _cleanup_vip_dir()
+            raise
+        except Exception as e:  # noqa: BLE001
+            if fut is not None and not fut.done():
+                fut.add_done_callback(_cleanup_vip_dir)
+            else:
+                _cleanup_vip_dir()
+            logger.info(f"[vip] 未拿到 VIP 直链（回退原有链路）: {type(e).__name__}: {e}")
+
     # Step 1: 平台自身直链（网易云 / QQ音乐 / 酷我 / 汽水）
     # ── 2026-10-20 审查 P1-13 修正 ─────────────────────────────────────
     # 早先 Step 1 直接在裸 try 外调用 _get_download_url —— QQ 音乐的
@@ -653,6 +781,67 @@ async def _get_download_url(song: SongInfo) -> str | None:
     url = await platform.get_song_url(song)
     if url: song.url = url
     return url
+
+
+async def resolve_play_url(song: SongInfo) -> tuple[str, str] | None:
+    """只解析「可试听的音频直链」，不下载 —— 给播放器的试听/预览用。
+
+    与 _run_download_chain 用同一批源、同一优先级（平台直链 → 歌曲宝 →
+    酷我 → 酷狗），但**拿到音频 URL 就返回**，不做 _stream_download 落盘。
+    这样前端 <audio> 直接吃这条 URL，能拖进度条、秒开。
+
+    必须验真：网易云的 outer 外链对无版权/VIP 曲会 302 到
+    ``music.163.com/404``（返回 200 + text/html 107KB 网页）。只看
+    「有没有 URL」会把 404 网页当成可播直链交给 <audio>，表现是点了
+    没声音还不报错。所以这里用一次小 Range 请求探内容类型。
+
+    返回 (url, source_label)；全失败返回 None。
+    汽水是分段试听（实测 30/60 秒），不能当整曲预览源，这里不接它。
+    """
+    cands: list[tuple[str, any]] = []
+    if song.platform in PLATFORM_MAP:
+        cands.append(("platform", lambda: _get_download_url(song)))
+    cands += [
+        ("gequbao", lambda: gequbao_search(song.title, song.artist)),
+        ("kuwo", lambda: kuwo_search(song.title, song.artist)),
+        ("kugou", lambda: kugou_search(song.title, song.artist)),
+    ]
+    for label, factory in cands:
+        try:
+            u = await asyncio.wait_for(factory(), timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+        except asyncio.TimeoutError:
+            logger.warning(f"[preview] {label} 解析超时，换下一源")
+            continue
+        except Exception as e:  # noqa: BLE001
+            logger.info(f"[preview] {label} 失败: {type(e).__name__}: {e}")
+            continue
+        if not u:
+            continue
+        if await _is_playable_audio(u):
+            return u, label
+        logger.info(f"[preview] {label} 给的地址不是可播音频（多为无版权/需付费），换下一源")
+    return None
+
+
+async def _is_playable_audio(url: str) -> bool:
+    """小 Range 探测：这条 URL 是否真给音频。
+
+    只看 Content-Type 是否 audio/*，并接受 200/206。HEAD 有些 CDN 不支持，
+    所以用 GET + bytes=0-2047（拿 2KB 就断），既验类型又不拖带宽。
+    """
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=True,
+                                     trust_env=False) as c:
+            r = await c.get(url, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                              "AppleWebKit/537.36",
+                "Referer": "https://music.163.com/",
+                "Range": "bytes=0-2047"})
+            ct = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
+            return r.status_code in (200, 206) and ct.startswith("audio/")
+    except Exception as e:  # noqa: BLE001
+        logger.info(f"[preview] 探流失败: {type(e).__name__}: {e}")
+        return False
 
 
 async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:

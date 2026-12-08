@@ -196,9 +196,13 @@ def call_mda(args: list[str], timeout: int = _MDA_READ_TIMEOUT) -> dict:
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
     try:
+        # GUI 打包版（console=False）下必须显式隐藏子进程控制台，否则每调一次
+        # MDA 就弹一个黑框。注意要用 subprocess.CREATE_NO_WINDOW（asyncio.subprocess
+        # 没有这个属性，getattr 它会静默回退成 0）。
         proc = subprocess.run(
             [str(rt.python), str(rt.run), *args],
-            capture_output=True, timeout=timeout, env=env, cwd=str(rt.run.parent))
+            capture_output=True, timeout=timeout, env=env, cwd=str(rt.run.parent),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
         raise MDAError(f"MDA 调用超过 {timeout}s") from None
     except OSError as e:
@@ -266,6 +270,48 @@ class MDAPlatform(BasePlatform):
         if not path:
             return None
         return str(path)
+
+    def vip_download(self, song: SongInfo, workdir, quality: str = "mp3_320"):
+        """用账号登录态下官方直链（VIP：网易云登录后可拿真 320k / 无损）。
+
+        与 get_song_url 的唯一区别：**不带 `--anonymous`** —— 于是 MDA 会用
+        DPAPI 里的 MUSIC_U 走签名接口，命中账号权益（黑胶 VIP 的 320k/无损）。
+        调用方（downloader）必须先确认 `netease_login.is_logged_in()`，
+        没登录就别调，会白跑一次子进程。
+
+        同步方法：内部是阻塞子进程，downloader 用 asyncio.to_thread 调它。
+
+        workdir: **临时目录**，产物只落在这里，返回其路径；本方法**不碰**最终
+        目标文件。原因：调用方可能因源级超时而放弃这次结果，若这里直接
+        rename 到最终路径，超时后线程收尾会把已回退成功的文件覆盖掉，
+        与另一源的流式写入撞成坏文件。归位交给调用方在确认拿到后做。
+
+        quality 默认 mp3_320：实测登录后 `--quality mp3_320` 拿到的是
+        ffprobe 真实 320000 bit_rate 的 MP3（不是 128k 插值），且是 .mp3，
+        能直接走现有 tagger/enricher/曲库管线。无损是 .flac，tagger 只写
+        MP3 的 ID3，会被跳过，所以这里不默认无损。
+        """
+        work = Path(workdir)
+        work.mkdir(parents=True, exist_ok=True)
+        provider = song.platform if song.platform != self.name else "netease"
+        data = call_mda(
+            ["download", song.song_id, "--provider", provider, "--kind", "song",
+             "--quality", quality, "--yes", "-o", str(work)],
+            _MDA_CALL_TIMEOUT)
+        if not data.get("success"):
+            logger.info(f"[mda-vip] 未成功: {data.get('error')} "
+                        f"({data.get('error_code')})")
+            return None
+        src = data.get("path")
+        if not src:
+            for t in (data.get("tracks") or []):
+                if t.get("status") == "downloaded" and t.get("path"):
+                    src = t["path"]
+                    break
+        if not src:
+            return None
+        src = Path(src)
+        return src if src.is_file() else None
 
     async def get_playlist(self, playlist_id: str) -> PlaylistInfo:
         """歌单解析（走 MDA 的 album/playlist 命令）。"""
