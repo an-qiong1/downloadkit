@@ -209,11 +209,17 @@ def test_files_js_prunes_selection_on_refresh():
 
 
 def test_queue_js_opens_file_and_dismisses_completed_row():
-    """Bug⑥：完成行要能点、点了开文件、开完移出列表"""
+    """Bug⑥：完成行要能点、点了开文件、开完移出列表
+
+    2026-12-08 改为 Windows 式交互：单击不再打开，双击才打开（单击留给选中）。
+    """
     assert "/api/open-file" in QUEUE_JS, "没有调用打开文件端点"
     assert "/dismiss" in QUEUE_JS, "打开后没有把任务移出「进行中」"
     assert "queue-item-done" in QUEUE_JS, "完成行没有可点样式类"
-    assert "点击打开文件" in QUEUE_JS, "完成行没有悬停提示"
+    assert "双击打开文件" in QUEUE_JS, "完成行没有悬停提示"
+    # 必须是 dblclick 而不是 click（Windows 式；click 留给选中/无动作）
+    assert "addEventListener('dblclick', row.openHandler)" in QUEUE_JS, \
+        "完成行应双击打开，不应单击就打开"
     assert "task.status !== 'completed'" in QUEUE_JS, "非完成行不许触发打开文件"
     assert "queue-item-done" in MAIN_CSS, "CSS 缺可点样式（cursor: pointer）"
 

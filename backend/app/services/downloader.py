@@ -1,4 +1,5 @@
 import asyncio
+import sys
 from pathlib import Path
 from sqlalchemy.orm import Session
 
@@ -6,6 +7,9 @@ from app.core.config import settings
 from app.models.download_task import DownloadTask
 from app.models.media_item import MediaItem
 from app.services.parser_factory import get_parser
+
+# GUI 打包版（console=False）里起下载子进程必须带这个标志，否则弹黑框。
+CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 class DownloadManager:
@@ -70,6 +74,7 @@ class DownloadManager:
                 *cmd,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.PIPE,
+                creationflags=CREATE_NO_WINDOW,
             )
 
             async def _read_stderr():

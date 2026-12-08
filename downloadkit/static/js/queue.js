@@ -42,7 +42,7 @@
     var el = document.createElement('div');
     el.className = 'queue-item' + (task.status === 'completed' ? ' queue-item-done' : '');
     el.dataset.taskId = task.task_id;
-    if (task.status === 'completed') el.title = '点击打开文件';
+    if (task.status === 'completed') el.title = '双击打开文件';
 
     el.innerHTML =
       '<div class="queue-item-icon ' + task.status + '"><i data-lucide="' + statusIcon + '"></i></div>' +
@@ -87,6 +87,10 @@
       // 外部执行（插件/agent 链路）的任务没有本队列的 download_func，
       // 点重试只会报「无法重试」，所以只留删除记录。
       want = task.external ? ['remove'] : ['retry', 'remove'];
+    } else if (task.status === 'completed' && task.filename) {
+      // 已完成任务：给一个「打开文件所在位置」按钮（Windows 式）。
+      // 打开文件本身走双击行，不再单击就开。
+      want = ['open-dir'];
     }
     var key = want.join(',');
     if (row.sig.actions === key) return;
@@ -98,6 +102,7 @@
       cancel: ['x', '取消', ' danger'],
       retry: ['refresh-cw', '重试', ''],
       remove: ['trash-2', '删除记录', ' danger'],
+      'open-dir': ['folder-open', '打开文件所在位置', ''],
     };
     var html = '';
     want.forEach(function(a) {
@@ -144,6 +149,19 @@
       }).catch(function(err) {
         toast('删除失败：' + err.message, 'error');
       });
+    } else if (action === 'open-dir') {
+      // 打开已完成文件所在位置（Windows 式；taskId 只是占位，路径从行缓存取）
+      var rowInfo = _queueRows[taskId];
+      var filepath = rowInfo && rowInfo._task && rowInfo._task.filename;
+      if (!filepath) { toast('该任务没有记录文件名', 'error'); return; }
+      api('/api/open-dir', { method: 'POST', body: { path: filepath } })
+        .then(function(data) {
+          if (data.status === 'headless') showRemotePathDialog(data);
+          else toast('已打开文件所在位置', 'info');
+        })
+        .catch(function(err) {
+          toast('打开位置失败：' + err.message, 'error');
+        });
     }
   }
 
@@ -159,7 +177,7 @@
     if (row.sig.status !== task.status) {
       row.sig.status = task.status;
       row.el.className = 'queue-item' + (isDone ? ' queue-item-done' : '');
-      row.el.title = isDone ? '点击打开文件' : '';
+      row.el.title = isDone ? '双击打开文件' : '';
       row.icon.className = 'queue-item-icon ' + task.status;
       var iconName = {
         downloading: 'download', pending: 'clock', completed: 'check',
@@ -344,7 +362,8 @@
           _queueRows[task.task_id] = row;
         }
         updateQueueRow(row, task);
-        // 完成行的点击打开（只绑一次）
+        // 完成行：双击打开文件（Windows 式），单击不再打开（只选中/无动作）。
+        // 只绑一次；非完成行不响应。按钮区域不触发（避免和所在位置/删除冲突）。
         if (!row.openHandler) {
           row.openHandler = function(e) {
             if (e.target.closest('.queue-item-actions')) return;
@@ -354,7 +373,7 @@
             if (latest.status !== 'completed') return;
             openCompletedTask(latest);
           };
-          row.el.addEventListener('click', row.openHandler);
+          row.el.addEventListener('dblclick', row.openHandler);
         }
         row._task = task;
         keep[task.task_id] = true;

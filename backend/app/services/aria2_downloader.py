@@ -4,11 +4,15 @@ aria2 磁力链接下载服务
 """
 import os
 import re
+import sys
 import asyncio
 from pathlib import Path
 from typing import Optional, Callable
 
 from app.core.config import settings
+
+# GUI 打包版（console=False）里起 aria2c 子进程必须带这个标志，否则弹黑框。
+CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 class Aria2Downloader:
@@ -83,6 +87,7 @@ class Aria2Downloader:
             *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
+            creationflags=CREATE_NO_WINDOW,
         )
 
         # 读取输出

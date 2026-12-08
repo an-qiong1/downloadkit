@@ -10,6 +10,8 @@
   
   // 选中的文件
   var selectedFiles = {};
+  // 键盘焦点行索引（方向键导航用，与多选勾选区分）
+  var _filesFocusIdx = -1;
   
   // 上一次渲染的文件集合指纹。
   // refreshFiles 的调用点里有「每首歌下载完成」这条（music.js 轮询回调），
@@ -47,6 +49,7 @@
       
       if (state.files.length === 0) {
         _filesRenderKey = null;
+        _filesFocusIdx = -1;
         listEl.innerHTML = '';
         // 置空字符串回落到样式表，不能写 'block'：.empty-state 是 flex 居中，
         // 写 block 会覆盖掉 flex，导致图标贴左、文字仍居中而错位。
@@ -130,6 +133,7 @@
           html += '<div class="file-name" title="' + escAttr(f.name) + '">' + escHtml(f.name) + '</div>';
           html += '<div class="file-meta">' + meta + '</div>';
           html += '</div>';
+          html += '<button class="icon-btn file-open-btn" data-path="' + escAttr(f.path) + '" title="打开文件所在位置"><i data-lucide="folder-open"></i></button>';
           html += '<button class="icon-btn file-delete-btn" data-path="' + escAttr(f.path) + '" title="删除"><i data-lucide="trash-2"></i></button>';
           html += '</div>';
         });
@@ -142,19 +146,63 @@
       // 初始化新添加的Lucide图标（收窄到列表容器：全文档会重建 2000+ 图标）
       lucide.createIcons({ root: listEl });
       
-      // 绑定文件行点击事件（打开目录）
+      // Windows 式交互：单击选中行（只是高亮+勾选，不打开），双击才打开文件。
+      // 单行内按钮（打开位置/删除）不触发选中逻辑。
       $$('.file-row', listEl).forEach(function(row) {
         row.addEventListener('click', function(e) {
-          // 如果点击的是复选框或删除按钮，不触发打开目录
-          if (e.target.closest('.file-checkbox') || e.target.closest('.file-delete-btn')) return;
-          openFileDir(row.dataset.path);
+          if (e.target.closest('button') || e.target.closest('.file-checkbox')) return;
+          var path = row.dataset.path;
+          // 单击：切换该行选中态（与复选框联动），不打开文件
+          var cb = row.querySelector('.file-select');
+          var nowSelected = !selectedFiles[path];
+          if (cb) cb.checked = nowSelected;
+          toggleFileSelect(path, nowSelected);
+          syncRowSelected(row);
         });
+        row.addEventListener('dblclick', function(e) {
+          if (e.target.closest('button') || e.target.closest('.file-checkbox')) return;
+          openFilePath(row.dataset.path);
+        });
+        // 右键菜单（Windows 式）：打开文件 / 所在位置 / 复制路径 / 删除
+        row.addEventListener('contextmenu', function(e) {
+          var path = row.dataset.path;
+          // 右键未选中的行 → 先选中它（Windows 行为）
+          if (!selectedFiles[path]) {
+            selectedFiles = {};
+            selectedFiles[path] = true;
+            $$('.file-row', listEl).forEach(function(r) { syncRowSelected(r); });
+            $$('.file-select', listEl).forEach(function(cb) {
+              cb.checked = !!selectedFiles[cb.dataset.path];
+            });
+            updateFilesToolbar();
+          }
+          uiContextMenu(e, [
+            { label: '打开文件', icon: 'external-link', onClick: function() { openFilePath(path); } },
+            { label: '打开文件所在位置', icon: 'folder-open', onClick: function() { openFileDir(path); } },
+            { label: '复制文件路径', icon: 'copy', onClick: function() { copyText(path); } },
+            { divider: true },
+            { label: '删除', icon: 'trash-2', danger: true, onClick: function() { deleteOneFile(path, row); } }
+          ]);
+        });
+      });
+      // 行内「打开文件所在位置」按钮
+      $$('.file-open-btn', listEl).forEach(function(btn) {
+        btn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          openFileDir(btn.dataset.path);
+        });
+      });
+      // 应用勾选态对应的行高亮（重绘后恢复选中视觉）
+      $$('.file-row', listEl).forEach(function(row) {
+        syncRowSelected(row);
       });
       
       // 绑定复选框事件
       $$('.file-select', listEl).forEach(function(checkbox) {
-        checkbox.addEventListener('change', function() {
+        checkbox.addEventListener('change', function(e) {
+          e.stopPropagation();
           toggleFileSelect(checkbox.dataset.path, checkbox.checked);
+          syncRowSelected(checkbox.closest('.file-row'));
         });
       });
       
@@ -173,30 +221,10 @@
       
       // 绑定单文件删除按钮事件
       $$('.file-delete-btn', listEl).forEach(function(btn) {
-        btn.addEventListener('click', async function(e) {
-          e.stopPropagation();  // 阻止冒泡，避免触发打开目录
-          if (btn.disabled) return;  // 请求期重复点击直接吞掉
-          var filepath = btn.dataset.path;
-          if (await uiConfirm('确定删除此文件？')) {
-            btn.disabled = true;
-            api('/api/files/batch-delete', { method: 'POST', body: { files: [filepath] } })
-              .then(function(result) {
-                if (result.deleted && result.deleted.length > 0) {
-                  toast('已删除', 'success');
-                  // 单删也要同步移出选中集，否则计数残留
-                  delete selectedFiles[filepath];
-                  updateFilesToolbar();
-                  refreshFiles();
-                } else {
-                  btn.disabled = false;
-                  toast('删除失败', 'error');
-                }
-              })
-              .catch(function(err) {
-                btn.disabled = false;
-                toast('删除失败：' + err.message, 'error');
-              });
-          }
+        btn.addEventListener('click', function(e) {
+          e.stopPropagation();  // 阻止冒泡，避免触发行选中
+          if (btn.disabled) return;
+          deleteOneFile(btn.dataset.path, btn);
         });
       });
     }).catch(function(err) {
@@ -206,6 +234,88 @@
     });
   }
   
+  // 方向键移动焦点行（Windows 式：单选高亮；Ctrl 叠加多选）
+  function focusFileRow(idx, additive) {
+    var rows = $$('.file-row');
+    if (!rows.length) return;
+    idx = Math.max(0, Math.min(rows.length - 1, idx));
+    _filesFocusIdx = idx;
+    if (!additive) selectedFiles = {};
+    var path = rows[idx].dataset.path;
+    selectedFiles[path] = true;
+    rows.forEach(function(r) { syncRowSelected(r); });
+    $$('.file-select').forEach(function(cb) { cb.checked = !!selectedFiles[cb.dataset.path]; });
+    rows[idx].scrollIntoView({ block: 'nearest' });
+    updateFilesToolbar();
+  }
+
+  // 行选中态高亮：与复选框 selectedFiles 保持一致
+  function syncRowSelected(row) {
+    if (!row) return;
+    if (selectedFiles[row.dataset.path]) row.classList.add('file-row-selected');
+    else row.classList.remove('file-row-selected');
+  }
+
+  // 删除单个文件（删除按钮 + 右键菜单共用）
+  async function deleteOneFile(filepath, btn) {
+    if (btn && btn.disabled) return;
+    if (!(await uiConfirm('确定删除此文件？'))) return;
+    if (btn) btn.disabled = true;
+    api('/api/files/batch-delete', { method: 'POST', body: { files: [filepath] } })
+      .then(function(result) {
+        if (result.deleted && result.deleted.length > 0) {
+          toast('已删除', 'success');
+          delete selectedFiles[filepath];
+          updateFilesToolbar();
+          refreshFiles();
+        } else {
+          if (btn) btn.disabled = false;
+          toast('删除失败', 'error');
+        }
+      })
+      .catch(function(err) {
+        if (btn) btn.disabled = false;
+        toast('删除失败：' + err.message, 'error');
+      });
+  }
+
+  // 复制文本到剪贴板（右键「复制文件路径」用）
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() {
+        toast('已复制文件路径', 'success');
+      }).catch(function() { fallbackCopyText(text); });
+    } else {
+      fallbackCopyText(text);
+    }
+  }
+  function fallbackCopyText(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); toast('已复制文件路径', 'success'); }
+    catch (e) { toast('复制失败，请手动复制', 'error'); }
+    document.body.removeChild(ta);
+  }
+
+  // 用系统默认程序打开单个文件（双击行触发）
+  function openFilePath(filepath) {
+    api('/api/open-file', { method: 'POST', body: { path: filepath } })
+      .then(function(data) {
+        if (data.status === 'headless') {
+          showRemotePathDialog(data);
+        } else {
+          toast('已打开文件', 'success');
+        }
+      })
+      .catch(function(err) {
+        toast('打开文件失败：' + err.message, 'error');
+      });
+  }
+
   // 打开文件所在目录
   function openFileDir(filepath) {
     api('/api/open-dir', { method: 'POST', body: { path: filepath } })
@@ -340,6 +450,7 @@
       // 上千文件点一次全选会卡住）：这里只改数据，循环外统一更新一次。
       if (checked) selectedFiles[checkbox.dataset.path] = true;
       else delete selectedFiles[checkbox.dataset.path];
+      syncRowSelected(checkbox.closest('.file-row'));
     });
     updateFilesToolbar();
   });
@@ -374,4 +485,47 @@
   // 打开下载目录
   $('#files-open-dir').addEventListener('click', function() {
     openFileDir('');
+  });
+
+  // ===== 键盘快捷键（仅「已完成」视图可见、且焦点不在输入框时生效）=====
+  // Ctrl+A 全选 / Delete·Backspace 删除选中 / Esc 清空选择
+  document.addEventListener('keydown', function(e) {
+    var view = $('#dl-view-files');
+    if (!view || view.style.display === 'none') return;
+    // 有输入焦点的控件里不抢快捷键（搜索框、设置项等）
+    var t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    // 有确认弹窗/右键菜单开着时不抢
+    if (document.querySelector('.ui-modal-mask, .ui-context-menu')) return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      var all = $('#select-all');
+      if (all) { all.checked = true; all.dispatchEvent(new Event('change')); }
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      var files = Object.keys(selectedFiles);
+      if (!files.length) return;
+      e.preventDefault();
+      $('#files-delete-selected').click();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      focusFileRow(_filesFocusIdx + (e.key === 'ArrowDown' ? 1 : -1), e.ctrlKey || e.metaKey);
+    } else if (e.key === 'Enter') {
+      var rows = $$('.file-row');
+      if (_filesFocusIdx >= 0 && _filesFocusIdx < rows.length) {
+        e.preventDefault();
+        openFilePath(rows[_filesFocusIdx].dataset.path);
+      }
+    } else if (e.key === 'Escape') {
+      var sel = Object.keys(selectedFiles);
+      if (!sel.length) return;
+      e.preventDefault();
+      selectedFiles = {};
+      _filesFocusIdx = -1;
+      $$('.file-select').forEach(function(cb) { cb.checked = false; });
+      $$('.file-row').forEach(function(r) { syncRowSelected(r); });
+      var sa = $('#select-all');
+      if (sa) { sa.checked = false; sa.indeterminate = false; }
+      updateFilesToolbar();
+    }
   });

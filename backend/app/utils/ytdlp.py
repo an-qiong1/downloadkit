@@ -7,6 +7,9 @@ import asyncio
 import subprocess
 from typing import Any
 
+# GUI 打包版（console=False）里起 yt-dlp 子进程必须带这个标志，否则弹黑框。
+CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
 
 def ytdlp_base_cmd() -> list[str]:
     """
@@ -36,6 +39,7 @@ async def ytdlp_run(*args: str, timeout: int = 60) -> str:
         *cmd,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        creationflags=CREATE_NO_WINDOW,
     )
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)

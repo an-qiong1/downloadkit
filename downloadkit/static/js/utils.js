@@ -227,8 +227,86 @@ function uiConfirm(message, options) {
     document.addEventListener('keydown', onKey, true);
 
     document.body.appendChild(mask);
-    okBtn.focus();
+    // Windows 惯例：危险操作（删除/恢复默认）默认聚焦「取消」，
+    // 防止误按 Enter 直接执行破坏操作；普通确认才聚焦「确认」。
+    (options.danger ? cancelBtn : okBtn).focus();
   });
+}
+
+// ========== 通用右键菜单（Windows 式）==========
+// 用法：uiContextMenu(e, [{label, icon, danger, divider, onClick}, ...])
+// 统一处理：定位（不让菜单溢出视窗）、点外部关闭、Esc 关闭、滚动/缩放时关闭。
+var _uiContextMenuEl = null;
+function _uiCtxOnOutside(ev) {
+  if (_uiContextMenuEl && !_uiContextMenuEl.contains(ev.target)) closeUiContextMenu();
+}
+function _uiCtxOnKey(ev) {
+  if (ev.key === 'Escape') { closeUiContextMenu(); ev.preventDefault(); ev.stopPropagation(); }
+}
+function uiContextMenu(e, items) {
+  e.preventDefault();
+  e.stopPropagation();
+  closeUiContextMenu();
+
+  var menu = document.createElement('div');
+  menu.className = 'ui-context-menu';
+  menu.setAttribute('role', 'menu');
+  items.forEach(function(it) {
+    if (it.divider) {
+      var sep = document.createElement('div');
+      sep.className = 'ui-context-sep';
+      menu.appendChild(sep);
+      return;
+    }
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ui-context-item' + (it.danger ? ' danger' : '');
+    btn.setAttribute('role', 'menuitem');
+    if (it.icon) {
+      var ico = document.createElement('i');
+      ico.setAttribute('data-lucide', it.icon);
+      btn.appendChild(ico);
+    }
+    var lbl = document.createElement('span');
+    lbl.textContent = it.label;
+    btn.appendChild(lbl);
+    btn.addEventListener('click', function() {
+      closeUiContextMenu();
+      if (it.onClick) it.onClick();
+    });
+    menu.appendChild(btn);
+  });
+  document.body.appendChild(menu);
+  if (window.lucide) lucide.createIcons({ root: menu });
+
+  // 定位：鼠标位置为左上角，越界时翻到左/上方
+  var pad = 4;
+  var rect = menu.getBoundingClientRect();
+  var x = e.clientX, y = e.clientY;
+  if (x + rect.width + pad > window.innerWidth) x = Math.max(pad, x - rect.width);
+  if (y + rect.height + pad > window.innerHeight) y = Math.max(pad, y - rect.height);
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+
+  _uiContextMenuEl = menu;
+  // 下一次点击（菜单项自身除外）关闭
+  setTimeout(function() {
+    document.addEventListener('mousedown', _uiCtxOnOutside, true);
+    document.addEventListener('keydown', _uiCtxOnKey, true);
+    window.addEventListener('resize', closeUiContextMenu, true);
+    window.addEventListener('scroll', closeUiContextMenu, true);
+  }, 0);
+}
+
+function closeUiContextMenu() {
+  document.removeEventListener('mousedown', _uiCtxOnOutside, true);
+  document.removeEventListener('keydown', _uiCtxOnKey, true);
+  window.removeEventListener('resize', closeUiContextMenu, true);
+  window.removeEventListener('scroll', closeUiContextMenu, true);
+  if (_uiContextMenuEl && _uiContextMenuEl.parentNode) {
+    _uiContextMenuEl.parentNode.removeChild(_uiContextMenuEl);
+  }
+  _uiContextMenuEl = null;
 }
 
 // Esc 关闭自定义弹窗（收藏两个 modal-overlay、资源页图片灯箱、远程路径弹窗）。
