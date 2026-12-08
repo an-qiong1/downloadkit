@@ -7,6 +7,58 @@
 
 ## [Unreleased]
 
+### v0.9.0 打包（2026-12-08）
+
+- 版本号 0.8.0 → **0.9.0**（pyproject.toml / cli.py / 关于页三处统一）。打包产物改名防与目录重名：`dist/downloadkit_v0.9.0.exe`、`dist/DownloadKit_v0.9.0_portable.zip`（解压目录 `DownloadKit_v0.9.0`），版本号从 pyproject 读取作为单一来源。
+- spec 补 `scripts/mda_account_playlists.py` 进 datas（网易云账号歌单在打包版要读它，漏了会报「缺少脚本」）。自检脚本 `test-exe.ps1`/`test-exe-douyin.py`/`test-exe-tray.py` 改为动态找 `downloadkit_v*.exe`，不再写死旧名。
+- 踩坑：PowerShell 5.1 下 `build-release.ps1` 的 UTF-8 BOM 被 edit 抹掉后中文 here-string 解析崩（乱码 token 报错）；补回 BOM 解决。旧 exe 进程占 8765 锁住文件导致 PyInstaller 覆盖失败，关掉旧进程后成功。
+- 打包后实测新 exe：酷狗/网易云登录态、两边账号歌单、账号差集（曲库 2108 键）、试听 token + Range 206 audio/mpeg 全部 200，前端是新版（audio-player.js / 二级页 / v0.9.0 都在）。
+
+### 账号歌单详情改二级页面（2026-12-08）
+
+- 主人反馈弹窗不方便操作，改成「我的歌单」tab 内的**二级视图**：一级列表（收藏歌单 + 账号歌单）→ 点歌单切到详情页（占满面板，带「返回歌单列表」按钮 + Esc 返回），不再用弹窗。手动收藏的歌单详情仍是弹窗（内容少，够用）。
+- 播放器底栏是全局的，**返回列表页后继续播放**（实测 Fire 3:48 播着返回仍在播）；切到别的顶层 tab 时若在详情页则自动复位，下次进来回列表页。
+- 详情页表头 sticky、曲目斑马纹、底栏出现时给面板留底部空白防遮挡。缓存版本升到 `20261208c`。回归钉加「不得再用 acct-detail-modal 弹窗」断言。
+
+### 账号歌单：逐首试听 + 勾选下载 + 差集预检（2026-12-08）
+
+- **播放器**：新增底部播放条 `static/js/audio-player.js`（播/暂停、上一首/下一首、拖动进度条、整歌单连播、关闭）。后端 `POST /api/music/preview` 解析可试听直链返回 token（**前端只交歌名/歌手/平台，URL 永远后端解析**，不给前端传任意 URL 的口子，防 SSRF），`GET /api/music/preview/{token}` 透传 Range 流支持拖进度条；token 缓存 1800s 避免每拖一下就重解一次直链。
+- **验真**：`downloader.resolve_play_url()` 只解析不下载，与下载链同一批源；拿到 URL 后先发小 Range 请求验 Content-Type 必须 `audio/*` —— 实测网易云 outer 外链对无版权曲会 302 到 `music.163.com/404`（返回 200 + text/html 107KB），不看类型会把 404 网页当音频交给 `<audio>`（无声且不报错）。验伪后自动换下一源。
+- **勾选下载**：曲目列表分块渲染（150 行/页，实测「我喜欢」2731 首不会一次卡死），每行复选框 + 试听按钮；「选本页/清空」、批量下载按钮。新端点 `POST /api/account/download` 直接复用现有 batch 队列（进度/取消/补下失败项都现成），产物落默认暂存夹（与脚本同一处）。
+- **差集口径统一**：抽出 `downloadkit/library_diff.py` 作为唯一判据来源（曲库快照 + 暂存夹已有 + 歌名/歌手归一化），脚本与后端接口共用，防两处规则漂移。`POST /api/account/missing` 只读预检返回缺歌下标，「只选曲库缺的」按钮直接勾。写对照探针 `scripts/probe/probe_diff_parity.py`（176 组 song_key + 真实索引/暂存夹逐键比对，全一致）。
+- **测试护栏修复**：`tests/test_e2e_full_flow.py` 的独立 server 子进程 conftest monkeypatch 管不到，会真下载假歌到默认暂存夹 —— 实测污染出 ~9MB×2 假歌文件。修法：给该子进程设 `MUSIC_DL_DIR` 到临时目录并收尾删除，真实暂存夹不再被碰。已清理残留。
+- 回归钉 `tests/test_account_player.py`（14 项，离线）：差集口径、验真逻辑、新端点、UI 接线。
+
+### 我的歌单页：显示账号歌单（网易云 + 酷狗，2026-12-08）
+
+- **修「登录了但界面看不到歌单」**：`我的歌单` 页此前只渲染手动粘贴链接的收藏（`/api/collections` 走 sqlite），账号里的歌单完全不显示（网易云同样如此，不止酷狗）。新增「账号歌单」区，登录后自动按平台分组列出（网易云 9 个 / 酷狗 3 个实测通过），点卡片弹窗看曲目（前 300 首）。
+- **新接口**：`GET /api/netease/playlists`、`GET /api/netease/playlists/{id}/tracks`（借 MDA venv 子进程读 DPAPI，`netease_login.py` 新增 `netease_account_playlists/netease_playlist_tracks`，并把子进程嵌套结构摊平成与酷狗同构的 `{success,id,name,songs,total}`）；`GET /api/kugou/playlists`（默认改为只列不展开）、`GET /api/kugou/playlists/{id}/tracks`。
+- **口径遵守既有约定**：账号歌单区**只读、不放下载按钮** —— 下缺歌仍走 `scripts/*_account_sync.py`（2026-12-06 定的规矩），弹窗里把可直接复制的命令显示出来。不调任何写账号的接口。
+- **顺带修酷狗解析真 bug**（真人账号实测暴露）：歌单列表字段是 `data.info[]` + `global_collection_id/name/count/pic`（原按 `data.list/specialid` 解析 → 恒为 0 个）；曲目在 `data.songs[]`；`timelen` 是**毫秒**（原当秒又 *1000 → 3 分半显示成 3400 分钟）；接口有 ~74/2731 条空壳行需丢弃。
+- 前端 `collections.js` 加账号歌单区 + `main.css` 加样式，缓存版本升到 `20261208a`。测试加界面接线回归钉与曲目摊平用例。
+
+### 酷狗账号能力：扫码登录 + 查看/同步歌单（2026-12-08）
+
+- **酷狗扫码登录（DLK 自研，不走 MDA）**：`platforms/kugou.py` 新增官方接口签名层（web/android 双盐 MD5、`calculateMid`），实测 `login-user.kugou.com/v2/qrcode` 出码（返回 base64 PNG）与 `get_userinfo_qrcode` 轮询（未扫 status=1）签名被接受。`downloadkit/kugou_login.py` 是状态机（start/status/cancel/logout），token+userid 存 `~/.downloadkit/cookies/kugou.json`（凭据文件，不进 git）。设备注册 `r_register_dev`（AES-CBC + RSA-PKCS1v1.5，纯 pycryptodome）作为尽力增强，拿不到 dfid 用 `-` 兜底。
+- **查看我的歌单**：`get_account_playlists()` 走 `gateway.kugou.com/v7/get_all_list`（x-router: cloudlist）+ `pubsongs/v2/get_other_list_file_nofilt` 展开曲目，返回与网易云同步脚本同构的 payload。新接口 `GET /api/kugou/playlists`。
+- **UI**：设置 → 账号登录 新增「酷狗」一行（`kugou-login.js`，与网易云那套同构），首屏登录摘要纳入酷狗。
+- **同步脚本**：`scripts/kugou_account_sync.py`（`--list / --liked / --all / --pick`），复用 `netease_account_sync.py` 的差集口径（歌名+歌手归一化、`pc_latest.jsonl` 当已有索引、默认 dry-run、`--download` 才下）。
+- 测试：`tests/test_kugou_login.py` 39 项（签名 known-answer、分页、错误码归一化、cookie 读写、路由存在），不发真实网络。
+
+### 网易云账号能力：登录同步歌单 + VIP 官方直链（2026-12-08）
+
+- **登录后可直接同步账号歌单**：新增 `scripts/mda_account_playlists.py`（MDA venv 子进程，读 DPAPI 里的 MUSIC_U，走 `GetUserPlaylists` + `GetPlaylistInfo` + `GetTrackDetail`）与 `scripts/netease_account_sync.py`（DLK 侧入口：`--list / --liked / --all / --pick 名字或序号`）。不用粘链接，直接拉「我喜欢的音乐」+ 账号全部歌单，接现有 `playlist_library_sync.py` 同一套差集口径（歌名+歌手归一化、`pc_latest.jsonl` 当已有索引、默认 dry-run、`--download` 才下）。脚本**只读账号**，不调任何写接口。
+  - 实测（本机真实账号）：9 个歌单全部拉通；红心歌单名带昵称前缀（「安琼Al喜欢的音乐」），故 `liked` 标记按「喜欢的音乐」子串判，不做全等。
+- **VIP 官方直链接入下载链**：`platforms/mda.py` 新增 `MDAPlatform.vip_download()`（**唯一区别是不带 `--anonymous`**，于是 MDA 用登录态签名命中账号权益）；`downloader._run_download_chain` 加 Step 0，仅对 `platform=="netease" && song_id` 且已登录时尝试，默认 `--quality mp3_320`。
+  - 实测端到端（`scripts/probe/vip_e2e_probe.py`）：产物 ffprobe `bit_rate=320000`（真 320k，非 128k 插值），封面 + ID3 标签照常写入。无损（`.flac`）刻意不作默认 —— `tagger.py` 只写 MP3 的 ID3，FLAC 会被整段跳过打不上标签。
+  - **登录态探测是子进程（2~4s），一首查一次会拖垮整批** → 加 300s TTL 缓存（`_ensure_vip_probe` / `reset_vip_probe_cache`）；`netease_login.py` 登录成功与退出登录时各失效一次，避免「刚扫完码还要等 5 分钟才认」。
+  - **VIP 超时会撞坏回退产物**（真 bug，已修 + 加回归钉）：`wait_for` 取消不了 `to_thread` 里的子进程，晚到的线程若直接 rename 到最终路径，会覆盖另一源已写好的文件、并与流式写入交错成拼接坏文件。改为 **VIP 产物只落独立临时目录**，超时即放弃结果、由 `add_done_callback` 收尾删目录；确认拿到才 `replace` 进 `filepath`。试听片段复核沿用 `_looks_like_preview_async`，判为片段就弃用回退。
+  - 失败口径：任何异常/超时/未登录一律静默回退原有 6 级链路，行为与改造前完全一致。
+  - **闸门顺序**：`vip_enabled()` 先判配置（纯本地读文件）再判登录态（要起 MDA 子进程，2~4s）。反过来写的话，用户把开关关了每首歌还白等一次探测。配置关 → 探测调用数必须为 0，`test_vip_enabled_config_shortcircuits_probe` 钉死。
+  - **VIP 源级超时 25s（不是更宽）**：整首只有 `DOWNLOAD_TOTAL_BUDGET_SEC=90s` 总预算且**所有源共享**。给到 70s 的话 VIP 卡住只剩 20s 给后面 6 级（单级就要 12~25s），会让「本来靠第三方能下成功的歌」反而整体失败 —— 净退步。实测正常路径（子进程 import 2~4s + 下 7.5MB ≈ 6s）取 25s 已有 4 倍余量。
+- **配置**：`DEFAULT_CONFIG` 新增 `music.vip_enabled`（默认 `true`）。`SettingsUpdateRequest` 只含 `general/proxy/cookie`，保存设置不会抹掉 `music` 段（与当年 `cookie` 段被清空那次事故同理，已核对）。
+- **测试**：新增 `tests/conftest.py` autouse 护栏 —— 默认禁用 VIP 级，否则跑一遍 pytest 等于用真实账号往曲库下载一批歌。新增 `tests/test_vip_download.py` 10 例（配置开关 / TTL 缓存只探一次 / 探测异常按未登录 / 登录走 VIP 且不跑第三方 / 未登录链路不变 / 非网易云不试 / 无 song_id 不试 / 抛错静默回退 / 试听片段不入库 / 超时晚到不覆盖回退产物）。
+
 ### 打包后复检：订阅下拉 MD3 化 + 真实头像（2026-12-07 晚）
 
 - **下载范围下拉**：原生 `<select>` 在 WebView2 里展开是系统菜单（字体/配色/圆角全不跟随主题），重构成 MD3 menu select（trigger + 浮层菜单，同 chip/stepper 渐进增强口径，业务链路零改动）。外部关闭（点别处/Esc/滚动）全局单次绑定防监听器泄漏；列表底部空间不足时菜单自动向上翻。
