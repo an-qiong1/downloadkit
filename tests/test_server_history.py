@@ -73,7 +73,7 @@ _Sample = [
 
 @pytest.mark.asyncio
 async def test_list_returns_records(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake(_Sample))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake(_Sample))
     result = await api_history_list()
     assert len(result) == 2
     assert result[0]["title"] == "晴天"
@@ -83,7 +83,7 @@ async def test_list_returns_records(monkeypatch):
 @pytest.mark.asyncio
 async def test_list_pagination(monkeypatch):
     fh = _make_fake(_Sample)
-    monkeypatch.setattr("server.download_history", fh)
+    monkeypatch.setattr("downloadkit.routes.history.download_history", fh)
     result = await api_history_list(limit=1, offset=0)
     assert len(result) == 1
     assert result[0]["title"] == "晴天"
@@ -95,7 +95,7 @@ async def test_list_pagination(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_list_empty_returns_empty(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake([]))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake([]))
     result = await api_history_list()
     assert result == []
 
@@ -115,7 +115,7 @@ async def test_list_negative_params_raise_400():
 
 @pytest.mark.asyncio
 async def test_search_by_title(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake(_Sample))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake(_Sample))
     result = await api_history_search(keyword="晴天")
     assert len(result) == 1
     assert result[0]["title"] == "晴天"
@@ -123,7 +123,7 @@ async def test_search_by_title(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_search_by_author(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake(_Sample))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake(_Sample))
     result = await api_history_search(keyword="UP主")
     assert len(result) == 1
     assert result[0]["author"] == "UP主"
@@ -131,7 +131,7 @@ async def test_search_by_author(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_search_no_match(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake(_Sample))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake(_Sample))
     result = await api_history_search(keyword="不存在的标题")
     assert result == []
 
@@ -155,7 +155,7 @@ async def test_delete_existing_record(monkeypatch):
         HistoryRecord(id=1, url="u", platform="p", title="t", author="a",
                       cover="", file_path="", file_size=0, downloaded_at="now"),
     ])
-    monkeypatch.setattr("server.download_history", fh)
+    monkeypatch.setattr("downloadkit.routes.history.download_history", fh)
     result = await api_history_delete(record_id=1)
     assert result == {"status": "deleted"}
     assert fh.get_total_count() == 0
@@ -165,7 +165,7 @@ async def test_delete_existing_record(monkeypatch):
 async def test_delete_nonexistent_does_not_raise(monkeypatch):
     """删除不存在的 ID 不报错，静默忽略（与原实现一致）。"""
     fh = _make_fake([])
-    monkeypatch.setattr("server.download_history", fh)
+    monkeypatch.setattr("downloadkit.routes.history.download_history", fh)
     result = await api_history_delete(record_id=999)
     assert result == {"status": "deleted"}
     assert fh.get_total_count() == 0
@@ -176,7 +176,7 @@ async def test_delete_nonexistent_does_not_raise(monkeypatch):
 @pytest.mark.asyncio
 async def test_clear_removes_all(monkeypatch):
     fh = _make_fake(_Sample)
-    monkeypatch.setattr("server.download_history", fh)
+    monkeypatch.setattr("downloadkit.routes.history.download_history", fh)
     result = await api_history_clear()
     assert result == {"status": "cleared"}
     assert fh.get_total_count() == 0
@@ -184,7 +184,7 @@ async def test_clear_removes_all(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_clear_empty_is_ok(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake([]))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake([]))
     result = await api_history_clear()
     assert result == {"status": "cleared"}
 
@@ -193,14 +193,14 @@ async def test_clear_empty_is_ok(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_count_returns_total(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake(_Sample))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake(_Sample))
     result = await api_history_count()
     assert result == {"count": 2}
 
 
 @pytest.mark.asyncio
 async def test_count_empty_is_zero(monkeypatch):
-    monkeypatch.setattr("server.download_history", _make_fake([]))
+    monkeypatch.setattr("downloadkit.routes.history.download_history", _make_fake([]))
     result = await api_history_count()
     assert result == {"count": 0}
 
@@ -211,9 +211,10 @@ def test_history_routes_not_shadowed_by_param_route():
     """确保 /api/history/search、/api/history/clear、/api/history/count
     不被 /api/history/{record_id} 参数路由先匹配。"""
     from server import app
+    from downloadkit.routes import iter_routes
 
     def first_match(method, url):
-        for route in app.routes:
+        for route in iter_routes(app):
             methods = getattr(route, "methods", None)
             if methods and method not in methods:
                 continue

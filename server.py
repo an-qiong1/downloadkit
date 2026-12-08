@@ -57,6 +57,16 @@ from downloadkit.download_queue import download_queue, TaskStatus, DownloadTask
 from downloadkit.history import download_history
 from downloadkit.exceptions import CancelException, PauseException
 
+# ---- 路由模块化（从 server.py 按域拆分，server 仅聚合 + re-export）----
+from downloadkit.routes.history import (
+    router as history_router,
+    api_history_list,
+    api_history_search,
+    api_history_delete,
+    api_history_clear,
+    api_history_count,
+)
+
 logger = logging.getLogger(__name__)
 
 # ── 后台任务登记表（第三轮审查 P0）─────────────────────────────────
@@ -3715,48 +3725,10 @@ async def api_cookies_save(req: CookieSaveRequest):
 
 
 # ==================================================================
-# 下载历史（P5-7b）
-# ==================================================================
+# 下载历史（P5-7b）—— 路由已拆到 downloadkit/routes/history.py
 # history.db 在**服务端**的 ~/.downloadkit/ 下，CLI 不能直连——进程隔离时读
 # 的是另一份文件，不隔离时两个进程共享同一 SQLite 也可能锁库。统一走 HTTP。
-
-
-@app.get("/api/history")
-async def api_history_list(limit: int = 50, offset: int = 0):
-    """列出下载历史（分页）"""
-    if limit < 0 or offset < 0:
-        raise HTTPException(400, "limit 和 offset 必须是非负整数")
-    records = download_history.get_records(limit=int(limit), offset=int(offset))
-    return [r.__dict__ for r in records]
-
-
-@app.post("/api/history/search")
-async def api_history_search(keyword: str):
-    """按标题或作者搜索下载历史"""
-    if not keyword or not keyword.strip():
-        raise HTTPException(400, "keyword 不能为空")
-    records = download_history.search_records(keyword=keyword.strip())
-    return [r.__dict__ for r in records]
-
-
-@app.delete("/api/history/{record_id}")
-async def api_history_delete(record_id: int):
-    """删除一条下载记录"""
-    download_history.delete_record(record_id=int(record_id))
-    return {"status": "deleted"}
-
-
-@app.post("/api/history/clear")
-async def api_history_clear():
-    """清空全部下载历史"""
-    download_history.clear_history()
-    return {"status": "cleared"}
-
-
-@app.get("/api/history/count")
-async def api_history_count():
-    """获取历史总条数"""
-    return {"count": download_history.get_total_count()}
+app.include_router(history_router)
 
 
 @app.post("/api/settings/update")
