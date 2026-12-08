@@ -29,7 +29,7 @@
   # 3. 确认没问题，加 --download 只下缺的
   python scripts/playlist_library_sync.py "https://t1.kugou.com/1wRkn2fG8V2" --download
 
-  # 4. 指定输出到曲库同步子目录（默认就写这里）
+  # 4. 指定输出到曲库同步子目录（默认下到 Downloads 暂存夹，定稿后再落库）
   python scripts/playlist_library_sync.py "<歌单链接>" --download --out "C:\\Users\\AQ\\Music\\曲库同步\\中文"
 
   # 5. 把差集清单存文件
@@ -69,7 +69,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 DEFAULT_INDEX = Path(r"C:\Users\AQ\Music\_meta\manifest\pc_latest.jsonl")
-DEFAULT_OUT = Path(r"C:\Users\AQ\Music\曲库同步")
+DEFAULT_OUT = Path(r"C:\Users\AQ\Downloads\DownloadKit\music")
 
 # 歌手字符串里常见的分隔符（全角半角都算）
 _ARTIST_SEP = "/&、,，;；|\\"
@@ -124,6 +124,40 @@ def load_library(index_path: Path, loose: bool = False) -> set:
     return keys
 
 
+
+def load_staged(out_dir: Path, loose: bool = False) -> set:
+    """把下载暂存夹里已有的音频也算作"已有"，避免同一首歌每轮重复下载。
+
+    暂存夹为空 / 不存在时返回空集合；单个文件读标签失败只跳过，不影响整体。
+    """
+    keys: set = set()
+    if not out_dir or not out_dir.exists():
+        return keys
+    try:
+        from mutagen import File as _MFile
+    except Exception:
+        return keys
+    for p in sorted(out_dir.rglob("*")):
+        if not p.is_file() or p.suffix.lower() not in (".mp3", ".flac", ".m4a"):
+            continue
+        try:
+            af = _MFile(str(p))
+        except Exception:
+            continue
+        if af is None or af.tags is None:
+            continue
+        try:
+            title = str(af.tags.get("TIT2", af.tags.get("©nam", "")) or "").strip()
+            artist = str(af.tags.get("TPE1", af.tags.get("©ART", "")) or "").strip()
+        except Exception:
+            continue
+        k = song_key(title, artist, loose)
+        if not k:
+            k = song_key(p.stem.split(" - ")[0], "", loose)
+        if k:
+            keys.add(k)
+    return keys
+
 def load_collection(collection_id: int):
     """从收藏库读一个已收藏歌单，返回 (name, platform, [(title, artist), ...])。
 
@@ -174,7 +208,9 @@ async def main() -> None:
     # 2. 读曲库索引
     print(f"[2/3] 读曲库索引: {args.index}")
     lib = load_library(args.index, args.loose)
-    print(f"      曲库已有 {len(lib)} 首（归一化键）")
+    staged = load_staged(args.out if hasattr(args, "out") else DEFAULT_OUT, args.loose)
+    lib |= staged
+    print(f"      曲库已有 {len(lib)} 首（其中暂存夹新下 {len(staged)} 首，归一化键）")
 
     # 3. 算差集
     missing = []

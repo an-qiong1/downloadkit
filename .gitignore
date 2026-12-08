@@ -69,6 +69,7 @@ backend/data/
 # 原来的 *.bak 只匹配以 .bak 结尾的文件，`.bak-日期` 匹配不到，
 # 于是 2026-11-28 改抖音解析时留的两份备份一直挂在未跟踪列表里。
 *.bak-*
+*.bak_*
 *.orig
 *.tmp
 video_url.txt
