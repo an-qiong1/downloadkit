@@ -10,6 +10,7 @@ exe 里的 playwright 会被 PyInstaller 掐掉，一碰抖音就抛 ImportError
 用法：
     .venv\\Scripts\\python.exe build\\test-exe-douyin.py
 """
+import glob
 import json
 import os
 import shutil
@@ -21,7 +22,9 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "dist", "downloadkit.exe")
+# 打包产物名带版本号（downloadkit_v<ver>.exe），动态取最新的，避免写死版本
+_cands = glob.glob(os.path.join(ROOT, "dist", "downloadkit_v*.exe"))
+EXE = max(_cands, key=os.path.getmtime) if _cands else os.path.join(ROOT, "dist", "downloadkit.exe")
 LOG = os.path.join(ROOT, "dist", "downloadkit.log")
 OUT = os.path.join(os.environ.get("TEMP", ROOT), "exe_douyin_test.txt")
 
@@ -154,7 +157,7 @@ def main():
     w("")
     w("[0] 前置检查")
     if not os.path.exists(EXE):
-        w("  FAIL: dist\\downloadkit.exe 不存在 —— 还没打包")
+        w("  FAIL: dist\\downloadkit_v*.exe 不存在 —— 还没打包")
         save()
         return 1
     size = os.path.getsize(EXE) / 1048576

@@ -37,6 +37,11 @@ a = Analysis(
         # netease_login._find_login_script() 运行时会从 sys._MEIPASS 找到它。
         (str(project_root / 'scripts' / 'mda_login.py'),
          'scripts'),
+        # 网易云账号歌单（登录后「我的歌单」页读账号用）：
+        # netease_login._find_account_script() 运行时从 sys._MEIPASS/scripts/ 找。
+        # 漏进去的话打包版「我的歌单」读网易云账号会报「缺少脚本」。
+        (str(project_root / 'scripts' / 'mda_account_playlists.py'),
+         'scripts'),
         # 托盘图标：只写下面的 icon= 只是把图标嵌进 exe 的资源段，
         # 运行时拿不到实体文件，Pillow 就打不开。必须再作为数据文件
         # 放一份进包，run.py 的 _tray_image() 才读得到。

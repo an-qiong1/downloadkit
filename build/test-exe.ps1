@@ -3,7 +3,11 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-$exe = Join-Path $Root "dist\downloadkit.exe"
+# 打包产物名带版本号（downloadkit_v<ver>.exe），动态找最新的一个，避免写死版本
+$exe = Get-ChildItem -Path (Join-Path $Root "dist") -Filter "downloadkit_v*.exe" -ErrorAction SilentlyContinue |
+       Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+if (-not $exe) { Write-Error "dist\downloadkit_v*.exe 不存在 —— 先跑 build\build-release.ps1"; exit 1 }
+$exeName = [System.IO.Path]::GetFileNameWithoutExtension($exe)
 $logFile = Join-Path $Root "dist\downloadkit.log"
 $wait = 25
 

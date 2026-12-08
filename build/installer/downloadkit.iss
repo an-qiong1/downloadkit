@@ -1,6 +1,6 @@
 [Setup]
 AppName=downloadkit
-AppVersion=0.8.0
+AppVersion=0.9.0
 AppPublisher=downloadkit
 AppPublisherURL=https://github.com/an-qiong1/downloadkit
 DefaultDirName={localappdata}\Programs\downloadkit
@@ -20,7 +20,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 ; onefile: single self-contained EXE (Python + deps + static frontend all embedded)
-Source: "..\..\dist\downloadkit.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\downloadkit_v0.9.0.exe"; DestDir: "{app}"; DestName: "downloadkit.exe"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\downloadkit"; Filename: "{app}\downloadkit.exe"; WorkingDir: "{app}"

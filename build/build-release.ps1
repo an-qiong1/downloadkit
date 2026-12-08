@@ -4,10 +4,11 @@
 .DESCRIPTION
     1. Resolve build tool — MUST be the project .venv (see note below)
     2. PyInstaller -> onefile standalone EXE
-    3. Output: dist/downloadkit.exe (portable, double-click to run)
+    3. Output: dist/downloadkit_v<version>.exe (portable, double-click to run)
+       Version read from pyproject.toml; zip/portable dir also carry it.
 .NOTES
     Portable mode: no installer, no admin rights needed, no UAC.
-    Just copy dist/downloadkit.exe anywhere and double-click to launch.
+    Just copy dist/downloadkit_v<version>.exe anywhere and double-click to launch.
 
     ENVIRONMENT NOTE:
     PyInstaller analyses the environment it is INSTALLED IN, not the one
@@ -28,8 +29,19 @@ Set-Location $Root
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
-Write-Host "=== downloadkit Build Script (portable) ===" -ForegroundColor Cyan
+# === Version: 单一来源 pyproject.toml，产物名带版本号防与目录重名 ===
+# 产物：dist/downloadkit_v<版本>.exe 与 dist/DownloadKit_v<版本>_portable.zip
+$VenvPython0 = Join-Path $Root ".venv\Scripts\python.exe"
+if (-not (Test-Path $VenvPython0)) { Write-Error "Project .venv not found: $VenvPython0"; exit 1 }
+$Version = (& $VenvPython0 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])").Trim()
+if (-not $Version) { Write-Error "Cannot read version from pyproject.toml"; exit 1 }
+$ExeName = "downloadkit_v$Version.exe"
+$ZipName = "DownloadKit_v$Version`_portable.zip"
+$PortableDirName = "DownloadKit_v$Version"
+
+Write-Host "=== downloadkit Build Script (portable) v$Version ===" -ForegroundColor Cyan
 Write-Host "Project dir: $Root" -ForegroundColor Gray
+Write-Host "Outputs: $ExeName / $ZipName" -ForegroundColor Gray
 
 # === 1. Resolve build tool (pinned to the project .venv) ===
 Write-Host ""
@@ -72,19 +84,21 @@ Write-Host "[3/4] PyInstaller (onefile)..." -ForegroundColor Yellow
 & $PyInstallerExe build\pyinstaller\downloadkit.spec
 if ($LASTEXITCODE -ne 0) { Write-Error "PyInstaller failed (exit $LASTEXITCODE)"; exit 1 }
 if (-not (Test-Path "dist\downloadkit.exe")) { Write-Error "PyInstaller did not produce dist\downloadkit.exe"; exit 1 }
-$exeSize = [math]::Round((Get-Item "dist\downloadkit.exe").Length / 1MB, 2)
-Write-Host "  PyInstaller done (EXE: $exeSize MB)" -ForegroundColor Green
+# spec 固定产出 downloadkit.exe；重命名为带版本号的名字，避免与解压目录 DownloadKit 重名
+Move-Item -Force "dist\downloadkit.exe" (Join-Path "dist" $ExeName)
+$exeSize = [math]::Round((Get-Item (Join-Path "dist" $ExeName)).Length / 1MB, 2)
+Write-Host "  PyInstaller done (EXE: $ExeName, $exeSize MB)" -ForegroundColor Green
 
 # === 4. 打包便携压缩包（exe + ffmpeg + downloads + 说明） ===
 Write-Host ""
 Write-Host "[4/4] Packaging portable zip..." -ForegroundColor Yellow
 
-$PortableDir = Join-Path "dist" "DownloadKit"
+$PortableDir = Join-Path "dist" $PortableDirName
 if (Test-Path $PortableDir) { Remove-Item -Recurse -Force $PortableDir }
 New-Item -ItemType Directory -Force -Path $PortableDir | Out-Null
 
-# 1) exe 本体
-Copy-Item "dist\downloadkit.exe" $PortableDir -Force
+# 1) exe 本体（已重命名为带版本号的名字）
+Copy-Item (Join-Path "dist" $ExeName) $PortableDir -Force
 
 # 2) ffmpeg / ffprobe 随包——朋友机器不装 ffmpeg 也能合并 B 站音视频、转码音乐
 $BinDir = Join-Path $Root "build\bin"
@@ -111,9 +125,9 @@ Set-Content -Path (Join-Path $DownloadsDir "下载的文件会保存在这里.tx
 # 4) 使用说明 + 免责声明
 $Readme = Join-Path $PortableDir "使用说明.txt"
 @"
-DownloadKit 使用说明
+DownloadKit v$Version 使用说明
 ====================
-1. 双击 downloadkit.exe 启动，托盘出现图标并自动打开操作页面。
+1. 双击 $ExeName 启动，托盘出现图标并自动打开操作页面。
 2. 粘贴链接即可下载（抖音 / B站 / 小红书 / YouTube / 网易云 / QQ音乐 等）。
 3. 下载的文件保存在本文件夹的 downloads\ 下。
 4. 抖音 / B站 需要登录时，在设置里扫码或导入浏览器 Cookie。
@@ -125,8 +139,8 @@ DownloadKit 使用说明
 禁止商用、禁止二次分发、去除水印后转载。平台可能封号，后果自负。
 "@ | Set-Content -Path $Readme -Encoding UTF8
 
-# 5) 打 zip
-$ZipPath = "dist\DownloadKit-portable.zip"
+# 5) 打 zip（带版本号，解压目录也带版本，三者不重名）
+$ZipPath = Join-Path "dist" $ZipName
 if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
 Compress-Archive -Path "$PortableDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
 $zipSize = [math]::Round((Get-Item $ZipPath).Length / 1MB, 2)
@@ -134,9 +148,9 @@ Write-Host "  Portable zip: $ZipPath ($zipSize MB)" -ForegroundColor Green
 
 # === Done ===
 Write-Host ""
-Write-Host "=== Build Result ===" -ForegroundColor Cyan
-Write-Host "  EXE:  dist\downloadkit.exe ($exeSize MB)" -ForegroundColor Green
+Write-Host "=== Build Result v$Version ===" -ForegroundColor Cyan
+Write-Host "  EXE:  dist\$ExeName ($exeSize MB)" -ForegroundColor Green
 Write-Host "  ZIP:  $ZipPath ($zipSize MB)" -ForegroundColor Green
 Write-Host "        (解压即用，下载内容落在解压目录的 downloads\ 下)" -ForegroundColor Gray
 Write-Host ""
-Write-Host "发给朋友：把 DownloadKit-portable.zip 发过去，解压后双击 exe 即可。" -ForegroundColor Cyan
+Write-Host "发给朋友：把 $ZipName 发过去，解压后双击 $ExeName 即可。" -ForegroundColor Cyan

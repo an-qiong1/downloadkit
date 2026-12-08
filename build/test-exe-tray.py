@@ -20,6 +20,7 @@
     .venv\\Scripts\\python.exe build\\test-exe-tray.py
 """
 import ctypes
+import glob
 import json
 import os
 import subprocess
@@ -42,7 +43,9 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXE = os.path.join(ROOT, "dist", "downloadkit.exe")
+# 打包产物名带版本号（downloadkit_v<ver>.exe），动态取最新的，避免写死版本
+_cands = glob.glob(os.path.join(ROOT, "dist", "downloadkit_v*.exe"))
+EXE = max(_cands, key=os.path.getmtime) if _cands else os.path.join(ROOT, "dist", "downloadkit.exe")
 LOG = os.path.join(ROOT, "dist", "downloadkit.log")
 OUT = os.path.join(os.environ.get("TEMP", ROOT), "exe_tray_test.txt")
 
@@ -333,7 +336,7 @@ def main():
     w("")
     w("[0] 前置检查")
     if not os.path.exists(EXE):
-        w("  FAIL: dist\\downloadkit.exe 不存在 —— 还没打包")
+        w("  FAIL: dist\\downloadkit_v*.exe 不存在 —— 还没打包")
         save()
         return 1
     size = os.path.getsize(EXE) / 1048576
@@ -428,7 +431,7 @@ def main():
         if val:
             check("值是带引号的命令行（路径含空格才不会被拆）",
                   val.startswith('"') and val.endswith('"'), repr(val))
-            check("指向 dist\\downloadkit.exe",
+            check("指向带版本号的 exe",
                   os.path.normcase(val.strip('"')) == os.path.normcase(EXE),
                   val)
         else:
