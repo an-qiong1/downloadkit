@@ -19,7 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOUYIN = (ROOT / "downloadkit" / "douyin.py").read_text(encoding="utf-8")
 JS = (ROOT / "downloadkit" / "static" / "js" / "douyin-login.js").read_text(encoding="utf-8")
-SERVER = (ROOT / "server.py").read_text(encoding="utf-8")
+# douyin 登录路由已拆到 downloadkit/routes/login.py
+SERVER = (ROOT / "downloadkit" / "routes" / "login.py").read_text(encoding="utf-8")
 
 
 def _start_login_body() -> str:

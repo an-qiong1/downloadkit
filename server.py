@@ -141,6 +141,16 @@ from downloadkit.routes.queue import (
     api_cancel_download, api_retry_download, api_retry_failed,
     api_dismiss_task, api_cancel_active,
 )
+from downloadkit.routes.bilibili_login import (
+    router as bilibili_login_router,
+    api_bilibili_login_status, api_bilibili_login_start,
+    api_bilibili_login_cancel, api_bilibili_logout,
+    BilibiliLoginStartRequest,
+)
+from downloadkit.routes.system import (
+    router as system_router,
+    system_browser_status, system_engines,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1843,118 +1853,12 @@ app.include_router(account_router)
 # Edge/Chrome 的 App-Bound 加密会让读取直接抛
 # "This operation requires admin"，用户明明登录了却读不到。
 
-class BilibiliLoginStartRequest(BaseModel):
-    timeout: int = 300
+# --- B站登录路由已拆到 downloadkit/routes/bilibili_login.py ---
+app.include_router(bilibili_login_router)
 
 
-@app.get("/api/bilibili/login/status")
-async def api_bilibili_login_status():
-    """查询 B站登录态（只读落盘 cookie 文件，很快）"""
-    from downloadkit import bilibili_login
-    try:
-        return await bilibili_login.login_status()
-    except Exception as e:
-        raise HTTPException(500, f"查询登录态失败：{e}")
-
-
-@app.post("/api/bilibili/login/start")
-async def api_bilibili_login_start(req: BilibiliLoginStartRequest):
-    """启动 B站扫码登录（立即返回，前端轮询 status）"""
-    from downloadkit import bilibili_login
-    try:
-        result = await bilibili_login.start_login(timeout=req.timeout)
-    except Exception as e:
-        raise HTTPException(500, f"启动登录失败：{e}")
-
-    if not result.get("ok"):
-        return JSONResponse(status_code=409, content=result)
-    return result
-
-
-@app.post("/api/bilibili/login/cancel")
-async def api_bilibili_login_cancel():
-    from downloadkit import bilibili_login
-    try:
-        return await bilibili_login.cancel_login()
-    except Exception as e:
-        raise HTTPException(500, f"取消登录失败：{e}")
-
-
-@app.post("/api/bilibili/logout")
-async def api_bilibili_logout():
-    from downloadkit import bilibili_login
-    try:
-        result = await bilibili_login.logout()
-    except Exception as e:
-        raise HTTPException(500, f"退出登录失败：{e}")
-    if not result.get("ok"):
-        return JSONResponse(status_code=409, content=result)
-    return result
-
-
-@app.get("/api/system/browser-status")
-async def system_browser_status():
-    """预检抖音浏览器内核（Edge / Playwright Chromium）是否就位。
-
-    前端在抖音页加载时调一次，缺内核就弹提示，而不是闷头卡半分钟才报错。
-    """
-    from downloadkit.douyin_browser import check_browser_available
-    available, detail = check_browser_available()
-    return {"available": available, "detail": detail}
-
-
-@app.get("/api/system/engines")
-async def system_engines(keyword: str = Query("稻香")):
-    """引擎健康自查：并发探一次「搜索能不能搜到 / 下载源能不能拿到直链」。
-
-    为什么需要它：各音乐源随时可能改接口或下线（2026-10-19 实测
-    itzo 域名已解析不了、migu 返回 HTML、QQ 音乐旧端点 500），而这类
-    失效在界面上只表现为「搜不到歌」「下载失败」，看不出是哪个源坏了。
-    这个端点把每个源的实际响应摊开，一分钟就能定位。
-
-    注意：会真的发起网络请求（约 5-15 秒），不要放在页面加载时调用。
-    """
-    import asyncio as _asyncio
-
-    result: dict = {"keyword": keyword, "search": {}, "download": {}}
-
-    # 搜索层
-    from downloadkit.platforms import PLATFORMS
-
-    async def _probe_search(p):
-        try:
-            songs = await _asyncio.wait_for(p.search(keyword, 3), timeout=20)
-            return {"ok": True, "count": len(songs),
-                    "sample": (f"{songs[0].title} - {songs[0].artist}" if songs else "")}
-        except Exception as e:
-            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
-
-    pairs = await _asyncio.gather(*[_probe_search(p) for p in PLATFORMS],
-                                  return_exceptions=True)
-    for p, r in zip(PLATFORMS, pairs):
-        result["search"][p.name] = (r if isinstance(r, dict)
-                                    else {"ok": False, "error": str(r)})
-
-    # 下载源（只探「能否拿到直链」，不真下文件）
-    from downloadkit.platforms import gequbao, kuwo, kugou, soda
-
-    async def _probe_dl(fn):
-        try:
-            url = await _asyncio.wait_for(fn(keyword, ""), timeout=25)
-            return {"ok": bool(url), "url": (url or "")[:80]}
-        except Exception as e:
-            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
-
-    dl_pairs = await _asyncio.gather(
-        *[_probe_dl(fn) for fn in (
-            gequbao.search_and_get_url, kuwo.search_and_get_url,
-            kugou.search_and_get_url, soda.search_and_get_url)],
-        return_exceptions=True)
-    for name, r in zip(("gequbao", "kuwo", "kugou", "soda"), dl_pairs):
-        result["download"][name] = (r if isinstance(r, dict)
-                                    else {"ok": False, "error": str(r)})
-
-    return result
+# --- 系统自检路由已拆到 downloadkit/routes/system.py ---
+app.include_router(system_router)
 
 
 # ------------------------------------------------------------------
