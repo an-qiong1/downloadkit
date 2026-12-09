@@ -24,7 +24,8 @@ from downloadkit.search_group import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVER = (ROOT / "server.py").read_text(encoding="utf-8")
+# 搜索 API 已拆到 downloadkit/routes/music.py
+SERVER = (ROOT / "downloadkit" / "routes" / "music.py").read_text(encoding="utf-8")
 SEARCHER = (ROOT / "downloadkit" / "searcher.py").read_text(encoding="utf-8")
 MUSIC_JS = (ROOT / "downloadkit" / "static" / "js" / "music.js").read_text(encoding="utf-8")
 CSS = (ROOT / "downloadkit" / "static" / "css" / "main.css").read_text(encoding="utf-8")
@@ -161,7 +162,7 @@ def test_group_as_dict_exposes_all_sources():
 
 def test_search_api_returns_groups():
     assert "search_grouped" in SERVER, "API 没走分组"
-    body = SERVER.split("async def api_search")[1].split("@app.")[0]
+    body = SERVER.split("async def api_search")[1].split("@router.")[0]
     assert "as_dict()" in body
     assert "group_count" in body, "没返回合并后数量，排查「怎么少了几条」没依据"
 
@@ -174,7 +175,7 @@ def test_search_api_count_limits_final_result():
     凑出 2 组返回 —— 老调用方约定的是「最多 count 条」。
     修法：分组之后按 count 截断。
     """
-    body = SERVER.split("async def api_search")[1].split("@app.")[0]
+    body = SERVER.split("async def api_search")[1].split("@router.")[0]
     assert "groups[:limit]" in body, \
         "没在分组后按 count 截断，最终条数会超出调用方预期"
 
