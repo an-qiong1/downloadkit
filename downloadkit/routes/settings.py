@@ -9,7 +9,14 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from downloadkit.utils import load_config, get_download_dir, validate_download_dir
+import logging
+
+from downloadkit.utils import (load_config, save_config, get_download_dir,
+                              validate_download_dir)
+from downloadkit.history import download_history
+from downloadkit.download_queue import download_queue
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -138,3 +145,47 @@ async def api_settings_autostart_set(req: AutostartSetRequest):
         raise HTTPException(400, res.get("message") or "设置开机启动失败")
     return res
 
+
+# ------------------------------------------------------------------
+# 保存设置（唯一写 config.toml 的入口）
+# ------------------------------------------------------------------
+class SettingsUpdateRequest(BaseModel):
+    general: dict | None = None
+    proxy: dict | None = None
+    cookie: dict | None = None
+
+
+@router.post("/api/settings/update")
+async def api_settings_update(req: SettingsUpdateRequest):
+    """更新配置，只更新传入的字段"""
+    config = {}
+    if req.general is not None:
+        config["general"] = req.general
+    if req.proxy is not None:
+        config["proxy"] = req.proxy
+    if req.cookie is not None:
+        config["cookie"] = req.cookie
+    if not config:
+        return {"status": "ok"}
+    save_config(config)
+    # 如果更新了 general 部分，同步 history_max_records
+    if req.general is not None:
+        history_max = req.general.get("history_max_records")
+        if history_max is not None:
+            # 非数字/0/负数会让设置保存 500 或清空历史，照 max_concurrent 做裁剪
+            try:
+                n = max(1, min(int(history_max), 100000))
+                download_history.update_max_records(n)
+            except (TypeError, ValueError):
+                logger.warning(f"[Settings] 忽略非法 history_max_records: {history_max!r}")
+        # 并发上限热生效（与启动时同一套 1~10 裁剪），否则改了要重启才动
+        max_concurrent = req.general.get("max_concurrent")
+        if max_concurrent is not None:
+            try:
+                applied = download_queue.set_max_concurrent(
+                    max(1, min(int(max_concurrent), 10))
+                )
+                logger.info(f"下载并发上限已更新：{applied}")
+            except (TypeError, ValueError):
+                logger.warning(f"忽略非法 max_concurrent: {max_concurrent!r}")
+    return {"status": "ok", "settings": load_config()}

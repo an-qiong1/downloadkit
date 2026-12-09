@@ -240,7 +240,8 @@ def fake_cfg(monkeypatch):
     # 设置路由已拆到 downloadkit.routes.settings，patch 新模块的 load_config
     from downloadkit.routes import settings as settings_mod
     monkeypatch.setattr(settings_mod, "load_config", lambda: cfg)
-    monkeypatch.setattr(server, "save_config", lambda c: saved.append(c))
+    # api_settings_update 已搬到 settings 模块，读的是该模块的 save_config
+    monkeypatch.setattr(settings_mod, "save_config", lambda c: saved.append(c))
     return cfg, saved
 
 

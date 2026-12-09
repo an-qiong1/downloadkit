@@ -107,9 +107,9 @@ from downloadkit.routes.cookies import (
 )
 from downloadkit.routes.settings import (
     router as settings_router,
-    api_settings_get, api_proxy_test, api_settings_download_dir_info,
+    api_settings_get, api_settings_update, api_proxy_test, api_settings_download_dir_info,
     api_settings_autostart_get, api_settings_autostart_set,
-    ProxyTestRequest, AutostartSetRequest,
+    ProxyTestRequest, AutostartSetRequest, SettingsUpdateRequest,
 )
 from downloadkit.routes.agent import (
     router as agent_router,
@@ -261,10 +261,7 @@ app.add_middleware(NoCacheMiddleware)
 
 
 
-class SettingsUpdateRequest(BaseModel):
-    general: dict | None = None
-    proxy: dict | None = None
-    cookie: dict | None = None
+
 
 
 
@@ -392,42 +389,6 @@ app.include_router(cookies_router)
 # history.db 在**服务端**的 ~/.downloadkit/ 下，CLI 不能直连——进程隔离时读
 # 的是另一份文件，不隔离时两个进程共享同一 SQLite 也可能锁库。统一走 HTTP。
 app.include_router(history_router)
-
-
-@app.post("/api/settings/update")
-async def api_settings_update(req: SettingsUpdateRequest):
-    """更新配置，只更新传入的字段"""
-    config = {}
-    if req.general is not None:
-        config["general"] = req.general
-    if req.proxy is not None:
-        config["proxy"] = req.proxy
-    if req.cookie is not None:
-        config["cookie"] = req.cookie
-    if not config:
-        return {"status": "ok"}
-    save_config(config)
-    # 如果更新了 general 部分，同步 history_max_records
-    if req.general is not None:
-        history_max = req.general.get("history_max_records")
-        if history_max is not None:
-            # 非数字/0/负数会让设置保存 500 或清空历史，照 max_concurrent 做裁剪
-            try:
-                n = max(1, min(int(history_max), 100000))
-                download_history.update_max_records(n)
-            except (TypeError, ValueError):
-                logger.warning(f"[Settings] 忽略非法 history_max_records: {history_max!r}")
-        # 并发上限热生效（与启动时同一套 1~10 裁剪），否则改了要重启才动
-        max_concurrent = req.general.get("max_concurrent")
-        if max_concurrent is not None:
-            try:
-                applied = download_queue.set_max_concurrent(
-                    max(1, min(int(max_concurrent), 10))
-                )
-                logger.info(f"下载并发上限已更新：{applied}")
-            except (TypeError, ValueError):
-                logger.warning(f"忽略非法 max_concurrent: {max_concurrent!r}")
-    return {"status": "ok", "settings": load_config()}
 
 
 # Mount static files after API routes
