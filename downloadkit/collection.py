@@ -1,7 +1,7 @@
 """歌单收藏管理器 - SQLite 持久化存储
 
 提供收藏歌单的增删改查、刷新缓存等核心操作。
-桌面版 (server.py) 和 NAS Docker 版 (backend/) 共用此模块。
+桌面版 (server.py) 与单容器 Docker 版共用此模块。
 
 数据库位置: ~/.downloadkit/collections.db
 表结构:

@@ -5,7 +5,7 @@
 本批修复前实测漏网的就是 motion_photo.py 的 3 处（挂在抖音实况照片主路径）。
 
 2026-12-08 加固：
-  - 扫描范围从 downloadkit/*.py 扩到 downloadkit/**/*.py + backend/**/*.py
+  - 扫描范围从 downloadkit/*.py 扩到 downloadkit/**/*.py
     + scripts/*.py + server.py，把 platforms/mda.py、netease 账号歌单等
     子进程调用点也纳入。
   - 拒绝 `getattr(asyncio.subprocess, "CREATE_NO_WINDOW", 0)` 这种写法：
@@ -23,10 +23,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# 扫描范围：GUI 进程会执行到的全部代码（含子包与 backend）
+# 扫描范围：GUI 进程会执行到的全部代码（含子包）
 SCAN_TARGETS = [ROOT / "server.py"]
 SCAN_TARGETS += sorted((ROOT / "downloadkit").rglob("*.py"))
-SCAN_TARGETS += sorted((ROOT / "backend").rglob("*.py"))
 SCAN_TARGETS += sorted((ROOT / "scripts").glob("*.py"))
 
 # 匹配四种进程创建调用

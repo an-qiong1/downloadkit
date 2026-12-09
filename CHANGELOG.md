@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### 删除 NAS 多容器版（2026-12-09）
+
+- `backend/`（FastAPI + Celery + Redis，45 个文件）与 `frontend/`（React + AntD，27 个文件）整栈删除，`docker-compose.nas.yml` / `docker-compose.prod.yml` 一并移除；`tests/test_backend_task_cleanup.py` 随之删除（被测代码已不存在，那条后台任务清理的修法在主线 `downloadkit/routes/_state.py` 里保持）。
+- 仓库只剩 **Windows 桌面版** 与 **单容器 Docker** 两套形态，统一走 `server.py` → `downloadkit/routes/`。全局搜索不再需要绕开 `backend/`；`tests/test_no_window_coverage.py` 的扫描范围、`.gitignore` 的 node/`backend` 条目、README / ARCHITECTURE / DEVELOPMENT 的部署说明同步收口。历史提交仍在 Git 里可追溯。测试基线随之 1884 → **1839 passed / 7 skipped**（删掉 7 个 backend 专属测试）。
+
 ### server.py 按域拆分（2026-12-09，进行中）
 
 - 建立 `downloadkit/routes/` 路由包，**全部 15 个域拆完**（history / collections / subscriptions / login / cookies / settings / agent / account / files / queue / bilibili_login / system / music / video / playlist + `_state` 共享状态），每域一笔提交、每笔全量测试绿。`server.py` 3967 → **515 行**（减 3452，只剩 13%），全部路由经 `include_router` 挂载，函数与模型全部 re-export 保持 `server.api_xxx` 兼容；路由总数展开后 110 条不变。

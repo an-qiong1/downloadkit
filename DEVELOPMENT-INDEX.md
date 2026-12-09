@@ -10,9 +10,8 @@
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。**2026-12-07 用户确认 UI 收工**：订阅卡/设置页/侧边栏全量 MD3 化，选集弹窗（盗版影视遗留）已删；UI 阶段文档已归档至 [archive/planning](archive/planning/) 与 [archive/handoff](archive/handoff/)。最新变更见 `CHANGELOG.md` |
 | 软件 | v0.9.0（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例）。0.9.0 含双平台账号歌单、网易云 VIP 320k 直链、逐首试听与 Windows 交互对齐（详见 `CHANGELOG.md`） |
 | 浏览器插件 | v0.5.1（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量保留；2026-12-06 新增全平台通用识别/媒体嗅探/自动双模式下载（v0.5.0 功能，manifest 版本号未升）；native host 在 `native-host/` |
-| 测试基线 | 全量 pytest **1884 passed / 7 skipped**（2026-12-09，跑前先退出 exe）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
+| 测试基线 | 全量 pytest **1839 passed / 7 skipped**（2026-12-09，删除 NAS 版 7 个遗留测试后；跑前先退出 exe）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
 | 下载引擎 | 沿用 yt-dlp，不自研；音乐走八级源链（平台直链→itzo→gequbao→migu→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
-| NAS / Docker 多容器版 | `backend/` `frontend/` `docs/nas/` —— 已决策「冻结、择机删除」，不再投入功能 |
 | 网易云 MUSIC_U | 源码已改读环境变量 `DLK_MUSIC_U`；旧 token 仍在 Git 历史/公开 GitHub，用户拍板「历史先不管」，**AI 不擅自重写历史**；建议用户本人重新扫码作废旧 token |
 
 ### 产品定位（v1.3 决策，2026-12-06 修订）
@@ -86,3 +85,10 @@
 19. **UI 已全量 MD3 化**，统一走 `downloadkit/static/css/main.css` 的 token 体系：字号用 `--md-font-*`（不能套简写的用 `--md-fs-*`），形状/间距/动效/层级一律 token；改控件优先「渐进增强」——原生 `<select>`/`<input>` 留 DOM 当数据源（视觉隐藏），前面挂 chip 组 / 数字 stepper，写回原生并派发 `change`，业务逻辑零改动。
 20. **视频下载统一走浏览器插件**：客户端资源解析页只保留单条链接解析（抖音/B站/YouTube/小红书），盗版影视站的「展开选集」弹窗及 `/api/video/episodes` 端点已删；`episodes.py` 与 CLI `-e/--episodes` 属独立能力，保留。
 21. 预览机制：`scripts/dev_preview_server.py` 起在 `127.0.0.1:8800`（只读 static、无业务 API），改 UI 刷新即看；**8800 无后端**，登录态/队列等报错属正常，真实数据看 8765 或重新打包 exe。UI 效果最终须在打包版真机确认。
+
+### 无构建前端：全局函数命名与加载顺序（2026-12-09 约定）
+
+22. `downloadkit/static/` 是无构建的手写前端：每个 JS 都是普通 `<script>`，文件内的 `function`/`var` 全是**页面级全局变量**，跨文件直接互调。两条硬约定：
+    - **新增全局函数一律加 `ui` / `dk` 前缀**（如 `uiContextMenu`、`uiConfirm`、`dkOpenPath`），避免和别的模块撞名；曾因 `refreshQueue` 这类通用名被迫改名。局部逻辑用 IIFE 或块内 `var` 收住，别往全局丢。
+    - **加载顺序即依赖顺序**：`index.html` 底部脚本按 utils → unified → music → resource → files → queue → settings → 各登录 → audio-player → subscriptions → collections → help → app 依次加载；被依赖的工具（`$` / `$$` / `api` / `toast` / `uiContextMenu`）必须在 `utils.js` 里先定义，调用方只能出现在其后的脚本。新增脚本要插在依赖之后、依赖它的脚本之前，并同步 bump `?v=` 缓存戳。
+    - 跨文件引用某个全局函数前，先在 `utils.js`/`index.html` 确认它已定义且加载顺序在前；不确定的通用名先搜全仓再定，宁可加前缀也别覆盖。`node --check` 只查语法，撞名/顺序错只有真机加载才暴露。

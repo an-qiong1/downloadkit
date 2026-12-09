@@ -103,8 +103,7 @@ def origin_of(url: str) -> str:
 def _yt_dlp_cmd() -> list[str]:
     """yt-dlp 调用方式：打包环境用独立 exe，开发环境用 python -m。
 
-    Windows 上 yt-dlp 常不在 PATH，`python -m yt_dlp` 是最稳的兜底
-    （同 backend/app/utils/ytdlp.py 的做法）。
+    Windows 上 yt-dlp 常不在 PATH，`python -m yt_dlp` 是最稳的兜底。
 
     **frozen（打包 exe）下绝不能返回 [sys.executable, "-m", ...]**：
     打包后 sys.executable 就是 downloadkit.exe 本体，spawn 出来的是一个

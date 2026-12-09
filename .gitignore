@@ -16,8 +16,6 @@ venv/
 
 # ── Node.js ─────────────────────────────────────────────────────────────
 node_modules/
-frontend/node_modules/
-frontend/dist/
 
 # ── Docker ──────────────────────────────────────────────────────────────
 config/
@@ -60,8 +58,6 @@ Thumbs.db
 # ── Credentials / secrets ──────────────────────────────────────────────
 *.cookies.json
 .env
-backend/.env
-backend/data/
 
 # ── Temp files ──────────────────────────────────────────────────────────
 *.bak

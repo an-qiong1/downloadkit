@@ -93,16 +93,14 @@ downloadkit/
 │       ├── css/
 │       ├── js/
 │       └── vendor/
-├── tests/                   # 测试用例（1006 passed / 6 skipped）
+
+├── tests/                   # 测试用例（1884 passed / 7 skipped）
 ├── docs/                    # 使用说明、验证与优化报告
 ├── build/                   # 打包与验收脚本（build-release.ps1、test-exe-*）
-├── backend/ frontend/       # NAS 多容器版（FastAPI+Celery+Redis / React+AntD）
 ├── run.py                   # 启动脚本
 ├── server.py                # 桌面版 Web 后端入口
 ├── pyproject.toml           # 项目配置
 ├── docker-compose.yml       # 单容器 Docker
-├── docker-compose.prod.yml  # 生产 Docker
-├── docker-compose.nas.yml   # NAS 多容器 Docker
 ├── Dockerfile               # 容器镜像
 ├── music-dl.cmd             # Windows 快捷启动
 ├── start.bat                # Windows 启动脚本
@@ -110,7 +108,7 @@ downloadkit/
 ├── PLAN.md                  # 当前开发计划与进度（交接文档）
 ├── PLAN-资源嗅探批量下载.md  # 资源嗅探专项计划
 ├── README.md                # 项目说明
-├── ARCHITECTURE.md          # 架构与三套部署形态判别
+├── ARCHITECTURE.md          # 架构与两套部署形态判别
 ├── CHANGELOG.md             # 更新日志
 └── DEVELOPMENT.md           # 开发指南
 ```

@@ -4,11 +4,10 @@
 
 > 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.8.x），浏览器插件版本看 `extension/manifest.json`（0.4.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
 
-**三套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
+**两套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
 
 - 🪟 **Windows 桌面版（主线）**：`server.py` + 手写静态 Web UI + 打包 exe，功能最全
 - 🐳 **单容器 Docker**：同一套代码，容器里跑
-- 🐳 **NAS 多容器 Docker**：`backend/` + `frontend/`（原 media-fetch），功能长期落后主线，改动需两边同步
 
 > 👉 **只是想用，不想看代码？** 直接看 → **[新手使用说明（图文）](docs/使用说明.md)**
 > 双击 exe、扫码登录、订阅创作者，全程带截图，不用装 Python、不用敲命令。
@@ -78,20 +77,6 @@ docker compose up -d --build
 ```
 
 访问 `http://<host>:8765`。
-
-### 方案三：NAS 多容器 Docker
-
-FastAPI + Celery + Redis + React 前端：
-
-```bash
-docker compose -f docker-compose.nas.yml up -d --build
-```
-
-访问 `http://<nas-ip>:3000`（前端）或 `http://<nas-ip>:8000`（API）。
-`docker-compose.prod.yml` 是同一套 NAS 版的常驻配置（重启策略 + 独立卷布局）。
-
-> ⚠️ NAS 版只有 20 条路由（主线 64 条），**没有**订阅 / 视频解析 / 队列 / 设置 / 书签嗅探 /
-> 抖音登录 / 文件管理，测试覆盖为 0。差异盘点见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ### 可选依赖
 
@@ -184,16 +169,15 @@ downloadkit/              # 核心 Python 包
 ├── proxy.py              # 代理三态与平台覆盖
 ├── browser_cookie.py     # Cookie 管理
 └── static/               # Web 前端（手写 HTML/CSS/JS，主线用）
-server.py                 # Web 后端（FastAPI，64 条路由）
+server.py                 # Web 后端（FastAPI，路由在 downloadkit/routes/ 分域，共 110 条）
 run.py                    # 桌面启动（WebView2 窗口 + 托盘 + 单实例）
-backend/  frontend/       # NAS 多容器版（FastAPI+Celery+Redis / React+AntD）
 build/                    # 打包与验收脚本（build-release.ps1、test-exe-*）
-tests/                    # 测试用例（1056 passed / 6 skipped）
+tests/                    # 测试用例（1884 passed / 7 skipped）
 docs/                     # 使用说明（图文）、验证与优化报告
 DEVELOPMENT-INDEX.md      # 现行开发入口（状态/红线/文档导航）
 PLAN-软件主界面优化-2026-12-06.md  # 本轮软件 UI 优化计划
 archive/                  # 历史计划/交接/报告/被否决方向（仅追溯）
-ARCHITECTURE.md           # 架构与三套部署形态判别
+ARCHITECTURE.md           # 架构与两套部署形态判别
 DEVELOPMENT.md            # 开发环境、加平台、发版流程
 CHANGELOG.md              # 更新日志
 ```
