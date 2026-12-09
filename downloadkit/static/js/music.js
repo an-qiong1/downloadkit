@@ -75,6 +75,14 @@
     if (e.key === 'Enter') handleMusicInput(); 
   });
   $('#music-btn').addEventListener('click', handleMusicInput);
+  // 键盘导航：搜索框按 ↓ 进入结果列表首张卡片（无结果则不拦截）。
+  $('#music-input').addEventListener('keydown', function(e) {
+    if (e.key !== 'ArrowDown') return;
+    var cards = $$('#music-results .song-card');
+    if (!cards.length) return;
+    e.preventDefault();
+    cards[0].focus();
+  });
   
   // 音乐搜索框清空按钮
   var musicInput = $('#music-input');
@@ -278,6 +286,31 @@
     
     // 绑定卡片点击事件（批量选择）
     $$('.song-card').forEach(function(card) {
+      // 键盘导航：↑↓ 在结果卡片间移动，Enter 下载，Space 切换选中，Esc 回搜索框。
+      // tabIndex 让卡片可聚焦；焦点环样式见 main.css 的 .song-card:focus-visible。
+      card.tabIndex = 0;
+      card.addEventListener('keydown', function(e) {
+        var cards = $$('#music-results .song-card');
+        var idx = cards.indexOf(card);
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (idx < cards.length - 1) cards[idx + 1].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (idx > 0) cards[idx - 1].focus();
+          else $('#music-input').focus();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          var btn = card.querySelector('.dl-btn');
+          if (btn) btn.click();
+        } else if (e.key === ' ' || e.key === 'Spacebar') {
+          e.preventDefault();
+          card.click();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          $('#music-input').focus();
+        }
+      });
       card.addEventListener('click', function(e) {
         if (e.target.closest('.dl-btn')) return;
         var id = card.dataset.id;

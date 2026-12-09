@@ -2372,6 +2372,11 @@ details[open] #dir-advanced-arrow {
   border-color: var(--md-outline-variant);
 }
 
+.song-card:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
 .song-card.selected {
   border-color: var(--md-primary);
   background: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface-container-lowest));

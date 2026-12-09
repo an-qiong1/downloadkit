@@ -740,12 +740,14 @@
 <!-- Toast容器 -->
 <div class="toast-container" id="toast-container" role="status" aria-live="polite"></div>
 
-<script src="js/utils.js?v=20261207a"></script>
+<!-- 无构建前端：脚本按依赖顺序加载，全局函数命名约定见 DEVELOPMENT-INDEX.md 第 22 条。
+     新增全局函数加 ui/dk 前缀；被依赖的工具必须在 utils.js 先定义。改 JS 后同步 bump ?v= 缓存戳。 -->
+<script src="js/utils.js?v=20261209a"></script>
 <script src="js/unified.js?v=20261204a"></script>
-<script src="js/music.js?v=20261207a"></script>
+<script src="js/music.js?v=20261209a"></script>
 <script src="js/resource.js?v=20261207a"></script>
 <script src="js/files.js?v=20260927m"></script>
-<script src="js/queue.js?v=20261019a"></script>
+<script src="js/queue.js?v=20261209a"></script>
 <script src="js/settings.js?v=20261207a"></script>
 <script src="js/douyin-login.js?v=20261019b"></script>
 <script src="js/bilibili-login.js?v=20261019a"></script>

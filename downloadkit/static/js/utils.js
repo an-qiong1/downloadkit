@@ -1,4 +1,7 @@
 // ========== 工具函数 ==========
+// 命名约定（2026-12-09）：本目录 JS 无构建、全是页面级全局函数，新增全局函数一律加
+// `ui`/`dk` 前缀避免撞名；本文件必须先于其它脚本加载（$ / $$ / api / toast / uiContextMenu
+// 都在这里定义）。加载顺序见 index.html 底部 script 标签。
 var $ = function(sel, ctx) { return (ctx || document).querySelector(sel); };
 var $$ = function(sel, ctx) { return [].slice.call((ctx || document).querySelectorAll(sel)); };
 

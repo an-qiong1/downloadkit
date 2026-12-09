@@ -375,6 +375,36 @@
           };
           row.el.addEventListener('dblclick', row.openHandler);
         }
+        // 右键菜单（Windows 式）：按任务状态给出与行内按钮一致的动作，统一走 handleQueueAction。
+        // 只绑一次；按钮区域不触发（避免和行内按钮冲突）。
+        if (!row.ctxHandler) {
+          row.ctxHandler = function(e) {
+            if (e.target.closest('.queue-item-actions')) return;
+            var cur = _queueRows[task.task_id];
+            var latest = cur && cur._task || task;
+            var st = latest.status;
+            var items = [];
+            if (st === 'downloading') {
+              items.push({ label: '暂停', icon: 'pause', onClick: function() { handleQueueAction('pause', task.task_id); } });
+              items.push({ label: '取消', icon: 'x', danger: true, onClick: function() { handleQueueAction('cancel', task.task_id); } });
+            } else if (st === 'paused') {
+              items.push({ label: '恢复', icon: 'play', onClick: function() { handleQueueAction('resume', task.task_id); } });
+              items.push({ label: '取消', icon: 'x', danger: true, onClick: function() { handleQueueAction('cancel', task.task_id); } });
+            } else if (st === 'failed') {
+              // 外部执行任务（插件/agent 链路）没有本队列 download_func，不能重试
+              if (!latest.external) {
+                items.push({ label: '重试', icon: 'refresh-cw', onClick: function() { handleQueueAction('retry', task.task_id); } });
+              }
+              items.push({ label: '删除记录', icon: 'trash-2', danger: true, onClick: function() { handleQueueAction('remove', task.task_id); } });
+            } else if (st === 'completed') {
+              items.push({ label: '打开文件', icon: 'file', onClick: function() { openCompletedTask(latest); } });
+              items.push({ label: '打开文件所在位置', icon: 'folder-open', onClick: function() { handleQueueAction('open-dir', task.task_id); } });
+            }
+            if (!items.length) return;
+            uiContextMenu(e, items);
+          };
+          row.el.addEventListener('contextmenu', row.ctxHandler);
+        }
         row._task = task;
         keep[task.task_id] = true;
         if (frag) frag.appendChild(row.el);
