@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import server
+from downloadkit.routes import queue as queue_mod
 from downloadkit.download_queue import DownloadQueue, DownloadTask, TaskStatus
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,8 +70,8 @@ def test_failed_task_shows_readable_error():
 async def test_cancel_active_only_cancels_live_tasks(monkeypatch):
     q = DownloadQueue(max_concurrent=1)
     d = {}
-    monkeypatch.setattr(server, "download_queue", q)
-    monkeypatch.setattr(server, "_downloads", d)
+    monkeypatch.setattr(queue_mod, "download_queue", q)
+    monkeypatch.setattr(queue_mod, "_downloads", d)
 
     def mk(tid, status):
         t = DownloadTask(task_id=tid, url="u", platform="p", title=tid,

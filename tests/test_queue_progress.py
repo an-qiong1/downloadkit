@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import server
+from downloadkit.routes import queue as queue_mod
 from downloadkit.download_queue import DownloadQueue, DownloadTask, TaskStatus
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,8 +25,8 @@ SERVER_SRC = (ROOT / "server.py").read_text(encoding="utf-8")
 def isolated(monkeypatch):
     q = DownloadQueue(max_concurrent=1)
     d = {}
-    monkeypatch.setattr(server, "download_queue", q)
-    monkeypatch.setattr(server, "_downloads", d)
+    monkeypatch.setattr(queue_mod, "download_queue", q)
+    monkeypatch.setattr(queue_mod, "_downloads", d)
     return q, d
 
 

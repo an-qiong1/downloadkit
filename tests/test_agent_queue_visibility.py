@@ -22,6 +22,7 @@ test_agent_service.py::test_single_work_registers_into_download_queue）。
 import pytest
 
 from downloadkit.download_queue import DownloadQueue, TaskStatus
+from downloadkit.routes import queue as queue_mod
 
 
 @pytest.fixture
@@ -183,8 +184,8 @@ async def test_api_queue_status_exposes_external_task(monkeypatch):
     import server
 
     q_isolated = DownloadQueue(3)
-    monkeypatch.setattr(server, "download_queue", q_isolated)
-    monkeypatch.setattr(server, "_downloads", {})
+    monkeypatch.setattr(queue_mod, "download_queue", q_isolated)
+    monkeypatch.setattr(queue_mod, "_downloads", {})
 
     q_isolated.register_external_task("agent_douyin_work_999",
                                       platform="douyin", title="插件作品")
@@ -210,8 +211,8 @@ async def test_api_queue_status_external_task_finished(monkeypatch):
     import server
 
     q2 = DownloadQueue(3)
-    monkeypatch.setattr(server, "download_queue", q2)
-    monkeypatch.setattr(server, "_downloads", {})
+    monkeypatch.setattr(queue_mod, "download_queue", q2)
+    monkeypatch.setattr(queue_mod, "_downloads", {})
 
     q2.register_external_task("agent_douyin_work_finished")
     q2.finish_external_task("agent_douyin_work_finished",

@@ -24,6 +24,7 @@ import pytest
 from fastapi import HTTPException
 
 import server
+from downloadkit.routes import queue as queue_mod
 from downloadkit.routes import files as files_mod
 from downloadkit.download_queue import DownloadQueue, DownloadTask, TaskStatus
 from downloadkit.file_manager import PathTraversalError, FileOutsideBaseError
@@ -128,8 +129,8 @@ def fake_queue(monkeypatch):
     """隔离的队列与 _downloads（不 start，不产生真实下载）"""
     q = DownloadQueue(max_concurrent=1)
     d = {}
-    monkeypatch.setattr(server, "download_queue", q)
-    monkeypatch.setattr(server, "_downloads", d)
+    monkeypatch.setattr(queue_mod, "download_queue", q)
+    monkeypatch.setattr(queue_mod, "_downloads", d)
     return q, d
 
 

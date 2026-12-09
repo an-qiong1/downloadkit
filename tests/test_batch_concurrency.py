@@ -17,6 +17,7 @@ import asyncio
 import pytest
 
 from downloadkit.download_queue import DownloadQueue, TaskStatus
+from downloadkit.routes import queue as queue_mod
 
 
 async def _run_until(q, done_event, timeout=5.0):
@@ -206,6 +207,9 @@ def batch_env(monkeypatch):
 
     q = DownloadQueue(max_concurrent=3)
     d = {}
+    # batch 路由在 server.py、queue 路由在 queue 模块：两边都 patch 到同一实例
+    monkeypatch.setattr(queue_mod, "download_queue", q)
+    monkeypatch.setattr(queue_mod, "_downloads", d)
     monkeypatch.setattr(server, "download_queue", q)
     monkeypatch.setattr(server, "_downloads", d)
 
