@@ -265,7 +265,7 @@ def test_write_qr_decodes_base64(tmp_path, monkeypatch):
 # ==================== server 路由存在 ====================
 
 def test_kugou_routes_registered():
-    src = (Path(__file__).resolve().parent.parent / "server.py").read_text(encoding="utf-8")
+    src = (Path(__file__).resolve().parent.parent / "downloadkit" / "routes" / "account.py").read_text(encoding="utf-8")
     for route in ("/api/kugou/login/status", "/api/kugou/login/start",
                   "/api/kugou/login/cancel", "/api/kugou/logout",
                   "/api/kugou/login/qr-image", "/api/kugou/playlists",

@@ -139,7 +139,8 @@ def test_preview_all_sources_fail(monkeypatch):
 # ==================== 3. server 端点（源码静态断言 + TestClient）====================
 
 def test_server_routes_present():
-    src = (ROOT / "server.py").read_text(encoding="utf-8")
+    # 路由已拆到 downloadkit/routes/account.py
+    src = (ROOT / "downloadkit" / "routes" / "account.py").read_text(encoding="utf-8")
     for route in ("/api/music/preview", "/api/music/preview/{token}",
                   "/api/account/missing", "/api/account/download"):
         assert f'"{route}"' in src, route
