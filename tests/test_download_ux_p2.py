@@ -14,7 +14,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVER = (ROOT / "server.py").read_text(encoding="utf-8")
+# 歌单批处理域已从 server.py 拆到 routes/playlist.py，源码断言改读新模块
+SERVER = (ROOT / "downloadkit" / "routes" / "playlist.py").read_text(encoding="utf-8")
 DOWNLOADER = (ROOT / "downloader.py" if False else ROOT / "downloadkit" / "downloader.py").read_text(encoding="utf-8")
 EXC = (ROOT / "downloadkit" / "exceptions.py").read_text(encoding="utf-8")
 MUSIC_JS = (ROOT / "downloadkit" / "static" / "js" / "music.js").read_text(encoding="utf-8")
@@ -32,8 +33,8 @@ def test_retry_failed_endpoint_exists():
 def test_batch_keeps_song_snapshot_for_retry():
     """批任务必须留原曲目，补下时不用重新解析歌单"""
     # 从函数定义处切（前面 _finalize_batch 的 docstring 里也提到了这个函数名）
-    body = SERVER.split("@app.post(\"/api/playlist/batch-download\")")[1].split(
-        "@app.get(\"/api/playlist/batch/{task_id}\")")[0]
+    body = SERVER.split("@router.post(\"/api/playlist/batch-download\")")[1].split(
+        "@router.get(\"/api/playlist/batch/{task_id}\")")[0]
     assert '"_songs"' in body, "批任务没留曲目快照，补下只能重新解析"
 
 
@@ -48,7 +49,7 @@ def test_snapshot_is_not_leaked_to_frontend():
 def test_retry_only_requeues_failed():
     """只重跑 status=failed 的，已完成的绝不重下"""
     body = SERVER.split("async def api_playlist_batch_retry_failed")[1].split(
-        "@app.")[0]
+        "@router.")[0]
     assert '== "failed"' in body, "没按 failed 筛选"
     assert "songs_state.pop" in body, \
         "没清旧终态 —— _finalize_batch 会以为它们早完事了"
@@ -57,7 +58,7 @@ def test_retry_only_requeues_failed():
 
 def test_retry_reacquires_lane_and_resets_status():
     body = SERVER.split("async def api_playlist_batch_retry_failed")[1].split(
-        "@app.")[0]
+        "@router.")[0]
     assert "ensure_lane" in body, "没重新申请 lane（上一轮收尾已 release）"
     assert '"downloading"' in body, "批状态没回到 downloading"
     assert 'pop("finished_at"' in body, "finished_at 没清，前端会以为已完成"
@@ -66,7 +67,7 @@ def test_retry_reacquires_lane_and_resets_status():
 def test_old_batch_without_snapshot_fails_loudly():
     """老任务没 _songs 要明确报错，不能静默什么都不做"""
     body = SERVER.split("async def api_playlist_batch_retry_failed")[1].split(
-        "@app.")[0]
+        "@router.")[0]
     assert "409" in body, "缺 409 明确拒绝"
     assert "没有保留曲目信息" in body
 

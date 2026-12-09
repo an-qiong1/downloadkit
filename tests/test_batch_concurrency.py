@@ -18,6 +18,7 @@ import pytest
 
 from downloadkit.download_queue import DownloadQueue, TaskStatus
 from downloadkit.routes import queue as queue_mod
+from downloadkit.routes import playlist as playlist_mod
 
 
 async def _run_until(q, done_event, timeout=5.0):
@@ -210,13 +211,17 @@ def batch_env(monkeypatch):
     # batch 路由在 server.py、queue 路由在 queue 模块：两边都 patch 到同一实例
     monkeypatch.setattr(queue_mod, "download_queue", q)
     monkeypatch.setattr(queue_mod, "_downloads", d)
+    # 批路由已搬到 routes/playlist.py：它自己命名空间里的 download_queue/_downloads 才是
+    # 函数实际读的全局，必须和 queue 域一起 patch 到同一实例。
+    monkeypatch.setattr(playlist_mod, "download_queue", q)
+    monkeypatch.setattr(playlist_mod, "_downloads", d)
     monkeypatch.setattr(server, "download_queue", q)
     monkeypatch.setattr(server, "_downloads", d)
 
     def _use_playlist(n):
         async def _fake(url):
             return _fake_playlist(n)
-        monkeypatch.setattr(server, "parse_playlist", _fake)
+        monkeypatch.setattr(playlist_mod, "parse_playlist", _fake)
 
     return server, q, d, _use_playlist
 
@@ -269,7 +274,7 @@ async def test_batch_status_finishes_when_all_songs_done(batch_env, monkeypatch)
     async def _ok(song, task_id=None):
         return _FakePath()
 
-    monkeypatch.setattr(server, "download_song", _ok)
+    monkeypatch.setattr(playlist_mod, "download_song", _ok)
 
     r = await server.api_playlist_batch_download(
         server.PlaylistBatchDownloadRequest(url="u", batch_size=3)
@@ -298,7 +303,7 @@ async def test_batch_status_done_when_some_fail(batch_env, monkeypatch):
     async def _none(song, task_id=None):
         return None  # 无直链 = 失败分支
 
-    monkeypatch.setattr(server, "download_song", _none)
+    monkeypatch.setattr(playlist_mod, "download_song", _none)
 
     r = await server.api_playlist_batch_download(
         server.PlaylistBatchDownloadRequest(url="u", batch_size=2)
@@ -325,7 +330,7 @@ async def test_batch_status_not_done_while_pending(batch_env, monkeypatch):
     async def _ok(song, task_id=None):
         return _FakePath()
 
-    monkeypatch.setattr(server, "download_song", _ok)
+    monkeypatch.setattr(playlist_mod, "download_song", _ok)
 
     r = await server.api_playlist_batch_download(
         server.PlaylistBatchDownloadRequest(url="u", batch_size=3)
@@ -357,7 +362,7 @@ async def test_batch_cancel_marks_pending_and_finalizes(batch_env, monkeypatch):
     async def _ok(song, task_id=None):
         return _FakePath()
 
-    monkeypatch.setattr(server, "download_song", _ok)
+    monkeypatch.setattr(playlist_mod, "download_song", _ok)
 
     r = await server.api_playlist_batch_download(
         server.PlaylistBatchDownloadRequest(url="u", batch_size=5)
@@ -400,7 +405,7 @@ async def test_batch_cancel_final_after_cancel_keeps_cancelled(batch_env, monkey
         from downloadkit.exceptions import CancelException
         raise CancelException("下载已取消")
 
-    monkeypatch.setattr(server, "download_song", _boom)
+    monkeypatch.setattr(playlist_mod, "download_song", _boom)
 
     r = await server.api_playlist_batch_download(
         server.PlaylistBatchDownloadRequest(url="u", batch_size=2)
@@ -449,7 +454,7 @@ async def test_batch_cancel_idempotent(batch_env, monkeypatch):
     async def _none(song, task_id=None):
         return None
 
-    monkeypatch.setattr(server, "download_song", _none)
+    monkeypatch.setattr(playlist_mod, "download_song", _none)
     r = await server.api_playlist_batch_download(
         server.PlaylistBatchDownloadRequest(url="u", batch_size=1)
     )
