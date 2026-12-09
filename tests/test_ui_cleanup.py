@@ -54,6 +54,9 @@ def test_shared_probe_removed_from_frontend():
 
 def test_backend_bookmark_apis_kept():
     """后端书签/选集 API 是通用能力，不能随 UI 一起删"""
+    # 视频/书签域已拆到 downloadkit/routes/video.py（server.py 拆分轮）
     server = (ROOT / "server.py").read_text(encoding="utf-8")
-    assert "/api/bookmarks/import" in server
-    assert "/api/bookmarks/probe" in server
+    video = (ROOT / "downloadkit" / "routes" / "video.py").read_text(encoding="utf-8")
+    assert "/api/bookmarks/import" in video
+    assert "/api/bookmarks/probe" in video
+    assert "video_router" in server, "server 未挂载 video 路由"

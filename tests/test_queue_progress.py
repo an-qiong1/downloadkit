@@ -18,9 +18,9 @@ from downloadkit.routes import queue as queue_mod
 from downloadkit.download_queue import DownloadQueue, DownloadTask, TaskStatus
 
 ROOT = Path(__file__).resolve().parent.parent
-# api_download 已拆到 music 模块，api_video_download 仍在 server.py：拼接两份源码
+# api_download 已拆到 music 模块，api_video_download 已拆到 video 模块：拼接两份源码
 SERVER_SRC = ((ROOT / "downloadkit" / "routes" / "music.py").read_text(encoding="utf-8")
-              + "\n" + (ROOT / "server.py").read_text(encoding="utf-8"))
+              + "\n" + (ROOT / "downloadkit" / "routes" / "video.py").read_text(encoding="utf-8"))
 
 
 @pytest.fixture

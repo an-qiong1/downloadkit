@@ -22,12 +22,14 @@ from starlette.responses import JSONResponse, PlainTextResponse
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = (ROOT / "server.py").read_text(encoding="utf-8")
 UTILS = (ROOT / "downloadkit" / "utils.py").read_text(encoding="utf-8")
+# media/proxy 已拆到 video 路由模块（server.py 拆分轮）
+VIDEO = (ROOT / "downloadkit" / "routes" / "video.py").read_text(encoding="utf-8")
 # cookies/save 已拆到独立路由模块（server.py 拆分轮）
 COOKIES = (ROOT / "downloadkit" / "routes" / "cookies.py").read_text(encoding="utf-8")
 SETTINGS = (ROOT / "downloadkit" / "routes" / "settings.py").read_text(encoding="utf-8")
 
 # proxy 白名单那段函数体
-PROXY_BODY = SERVER.split("async def media_proxy")[1].split("\n@app.")[0]
+PROXY_BODY = VIDEO.split("async def media_proxy")[1].split("\n@router.")[0]
 COOKIE_SAVE_BODY = COOKIES.split("async def api_cookies_save")[1].split("\n@router.")[0]
 
 

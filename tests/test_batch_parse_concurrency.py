@@ -7,7 +7,7 @@
   4. 某条抛异常不影响其他条（部分失败隔离）；
   5. 边界：空列表 / 单条 / 500 条 / 空链接跳过。
 
-不连真实网络，全部 monkeypatch server 命名空间的解析函数。
+不连真实网络，全部 monkeypatch downloadkit.routes.video 命名空间的解析函数。
 """
 import asyncio
 import types
@@ -15,6 +15,7 @@ import types
 import pytest
 
 import server
+from downloadkit.routes import video as video_mod
 
 
 # ── 假的解析结果对象 ────────────────────────────────────────────
@@ -28,7 +29,7 @@ def _video(title="t", **kw):
 
 
 def _patch_detect(monkeypatch, platform):
-    monkeypatch.setattr(server, "detect_platform", lambda url: platform)
+    monkeypatch.setattr(video_mod, "detect_platform", lambda url: platform)
 
 
 # ── 1. 结果顺序 ────────────────────────────────────────────────
@@ -42,7 +43,7 @@ async def test_results_preserve_input_order_despite_reversed_completion(monkeypa
         await asyncio.sleep((5 - idx) * 0.01)
         return _video(title=url)
 
-    monkeypatch.setattr(server, "parse_bilibili", fake_parse)
+    monkeypatch.setattr(video_mod, "parse_bilibili", fake_parse)
     req = server.BatchParseRequest(urls=[f"u{i}" for i in range(5)])
     out = await server.api_batch_parse(req)
     assert [r["title"] for r in out["results"]] == [f"u{i}" for i in range(5)]
@@ -62,7 +63,7 @@ async def test_generic_platform_concurrency_capped_at_four(monkeypatch):
         state["cur"] -= 1
         return _video(title=url)
 
-    monkeypatch.setattr(server, "parse_youtube", fake_parse)
+    monkeypatch.setattr(video_mod, "parse_youtube", fake_parse)
     req = server.BatchParseRequest(urls=[f"u{i}" for i in range(12)])
 
     task = asyncio.create_task(server.api_batch_parse(req))
@@ -90,7 +91,7 @@ async def test_douyin_parse_is_serialized(monkeypatch):
         state["cur"] -= 1
         return _video()
 
-    monkeypatch.setattr(server, "fetch_content", fake_fetch)
+    monkeypatch.setattr(video_mod, "fetch_content", fake_fetch)
     req = server.BatchParseRequest(urls=[f"d{i}" for i in range(6)])
     out = await server.api_batch_parse(req)
     assert state["max"] == 1, f"抖音解析并发峰值应为 1，实际 {state['max']}"
@@ -107,7 +108,7 @@ async def test_one_failure_does_not_kill_the_batch(monkeypatch):
             raise RuntimeError("boom")
         return _video(title=url)
 
-    monkeypatch.setattr(server, "parse_bilibili", fake_parse)
+    monkeypatch.setattr(video_mod, "parse_bilibili", fake_parse)
     req = server.BatchParseRequest(urls=["u0", "u1", "u2", "u3"])
     out = await server.api_batch_parse(req)
     results = out["results"]
@@ -120,7 +121,7 @@ async def test_one_failure_does_not_kill_the_batch(monkeypatch):
 # ── 5. 边界 ────────────────────────────────────────────────────
 async def test_empty_and_single(monkeypatch):
     _patch_detect(monkeypatch, "bilibili")
-    monkeypatch.setattr(server, "parse_bilibili", lambda url: _async_video(url))
+    monkeypatch.setattr(video_mod, "parse_bilibili", lambda url: _async_video(url))
 
     out = await server.api_batch_parse(server.BatchParseRequest(urls=[]))
     assert out == {"results": []}
@@ -140,7 +141,7 @@ async def test_empty_urls_are_skipped(monkeypatch):
     async def fake_parse(url):
         return _video(title=url)
 
-    monkeypatch.setattr(server, "parse_bilibili", fake_parse)
+    monkeypatch.setattr(video_mod, "parse_bilibili", fake_parse)
     req = server.BatchParseRequest(urls=["", "  ", "u0", "u1"])
     out = await server.api_batch_parse(req)
     # 空链接按原逻辑跳过，不出现在结果里
@@ -154,7 +155,7 @@ async def test_500_items_all_returned(monkeypatch):
         await asyncio.sleep(0)
         return _video(title=url)
 
-    monkeypatch.setattr(server, "parse_youtube", fake_parse)
+    monkeypatch.setattr(video_mod, "parse_youtube", fake_parse)
     urls = [f"u{i}" for i in range(500)]
     out = await server.api_batch_parse(server.BatchParseRequest(urls=urls))
     assert len(out["results"]) == 500
