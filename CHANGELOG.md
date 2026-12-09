@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### server.py 按域拆分（2026-12-09，进行中）
+
+- 建立 `downloadkit/routes/` 路由包，已拆 6 域（history / collections / subscriptions / login / cookies / settings），每域一笔提交、每笔全量 1883 绿。`server.py` 3967 → 3231 行，110 条路由全经 `include_router` 挂载，函数与模型全部 re-export 保持 `server.api_xxx` 兼容。
+- 固化 fastapi 0.141 延迟展开坑：`include_router` 在 `app.routes` 留下 `_IncludedRouter` 包装，新增 `iter_routes()` 递归展开供路由存在性测试遍历；相关测试已迁移。monkeypatch 路径、源码静态断言测试同步迁到新模块。
+- 剩余（视频/账号试听/文件/agent 域）与拆分模式、坑位、前置依赖见 `docs/拆分server路由-交接文档-2026-12-09.md`。
+
 ### 一致性优化：文档对齐 + 日志轮转（2026-12-08）
 
 - **文档对齐**：`DEVELOPMENT-INDEX.md` 软件版本 v0.8.0 → **v0.9.0**（与 `pyproject.toml` / cli / index.html / installer 一致，双版本号口径同步）；测试基线更新为 1883 passed / 6 skipped；整理与当前状态日期推进到 2026-12-08。红线「agent 只实现抖音、music/generic 返回未实现」经核对与 `agent_service.py` 现行代码一致，无需改。`docs/使用说明.md` 截图仍是旧 UI，需主人真机重截（本轮不改）。
