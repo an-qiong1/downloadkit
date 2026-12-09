@@ -3,6 +3,7 @@
 从 server.py 拆出：与 douyin/netease 同构的扫码登录流程。
 """
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 router = APIRouter()

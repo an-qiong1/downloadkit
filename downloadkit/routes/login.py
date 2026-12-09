@@ -4,7 +4,7 @@
 业务全在 downloadkit.douyin / downloadkit.netease_login。
 """
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 router = APIRouter()

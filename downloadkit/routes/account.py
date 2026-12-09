@@ -5,7 +5,7 @@
 URL 永远后端解析，前端只交歌名/歌手/平台（防 SSRF）。
 """
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel
 
@@ -14,6 +14,10 @@ import uuid
 import logging
 
 import httpx
+
+from downloadkit.download_queue import download_queue
+from downloadkit.utils import get_download_subdir, load_config, save_config
+from downloadkit.routes._state import _downloads
 
 logger = logging.getLogger(__name__)
 
@@ -211,6 +215,10 @@ async def api_account_download(req: AccountDownloadRequest):
     """
     from downloadkit.platforms.base import SongInfo
     from downloadkit.library_diff import known_keys, DEFAULT_INDEX, DEFAULT_STAGED
+    # 复用歌单批处理的下载函数工厂（局部 import：playlist 模块顶层也 import music 模型）
+    from downloadkit.routes.playlist import _make_batch_download_func
+    # 复用歌单批处理的下载函数工厂（局部 import：playlist 模块也 import music 模型）
+    from downloadkit.routes.playlist import _make_batch_download_func
 
     if not req.songs:
         raise HTTPException(400, "没有勾选任何歌曲")

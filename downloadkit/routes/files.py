@@ -9,12 +9,13 @@ from pathlib import Path
 from typing import Optional
 
 import os
+import sys
 import time
 import asyncio
 import subprocess
 import logging
 
-from downloadkit.utils import get_download_dir
+from downloadkit.utils import get_download_dir, CREATE_NO_WINDOW
 from downloadkit.file_manager import (
     safe_download_path, safe_delete_path, list_directory_safe,
     get_media_type, PathTraversalError, FileOutsideBaseError,

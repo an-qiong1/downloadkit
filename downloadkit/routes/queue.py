@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from downloadkit.download_queue import download_queue, TaskStatus
 from downloadkit.routes._state import _downloads, _prune_downloads
+from downloadkit.routes.video import VideoDownloadRequest
 
 router = APIRouter()
 
