@@ -24,6 +24,7 @@ import pytest
 from fastapi import HTTPException
 
 import server
+from downloadkit.routes import files as files_mod
 from downloadkit.download_queue import DownloadQueue, DownloadTask, TaskStatus
 from downloadkit.file_manager import PathTraversalError, FileOutsideBaseError
 
@@ -49,7 +50,7 @@ def dl_dir(tmp_path, monkeypatch):
     (tmp_path / "videos" / VIDEO_NAME).write_bytes(b"x")
     (tmp_path / "music").mkdir()
     (tmp_path / "music" / "song.mp3").write_bytes(b"x")
-    monkeypatch.setattr(server, "get_download_dir", lambda: tmp_path)
+    monkeypatch.setattr(files_mod, "get_download_dir", lambda: tmp_path)
     return tmp_path
 
 
@@ -58,41 +59,41 @@ def dl_dir(tmp_path, monkeypatch):
 
 def test_resolve_bare_filename_finds_file_in_subdir(dl_dir):
     """队列任务只存文件名，必须能递归找到分类子目录里的文件"""
-    got = server._resolve_open_file(VIDEO_NAME)
+    got = files_mod._resolve_open_file(VIDEO_NAME)
     assert got.resolve() == (dl_dir / "videos" / VIDEO_NAME).resolve()
 
 
 def test_resolve_relative_subpath(dl_dir):
-    got = server._resolve_open_file(f"videos/{VIDEO_NAME}")
+    got = files_mod._resolve_open_file(f"videos/{VIDEO_NAME}")
     assert got.resolve() == (dl_dir / "videos" / VIDEO_NAME).resolve()
 
 
 def test_resolve_rejects_traversal(dl_dir):
     with pytest.raises(PathTraversalError):
-        server._resolve_open_file("../secret.mp4")
+        files_mod._resolve_open_file("../secret.mp4")
 
 
 def test_resolve_rejects_absolute_outside(dl_dir):
     """绝对路径必须被拦在下载目录外 —— 递归查找不许变成越界后门"""
     with pytest.raises(FileOutsideBaseError):
-        server._resolve_open_file(str(dl_dir.parent / "outside.mp4"))
+        files_mod._resolve_open_file(str(dl_dir.parent / "outside.mp4"))
 
 
 def test_resolve_missing_file_404(dl_dir):
     with pytest.raises(HTTPException) as ei:
-        server._resolve_open_file("不存在.mp4")
+        files_mod._resolve_open_file("不存在.mp4")
     assert ei.value.status_code == 404
 
 
 def test_resolve_empty_path_400(dl_dir):
     with pytest.raises(HTTPException) as ei:
-        server._resolve_open_file("")
+        files_mod._resolve_open_file("")
     assert ei.value.status_code == 400
 
 
 def test_resolve_directory_rejected(dl_dir):
     with pytest.raises(HTTPException) as ei:
-        server._resolve_open_file("videos")
+        files_mod._resolve_open_file("videos")
     assert ei.value.status_code == 400
 
 
@@ -102,7 +103,7 @@ def test_resolve_directory_rejected(dl_dir):
 @pytest.mark.asyncio
 async def test_api_open_file_headless_returns_file_paths(dl_dir, monkeypatch):
     """容器环境不调系统程序，返回文件的 NAS 路径信息（前端弹窗展示）"""
-    monkeypatch.setattr(server, "_is_container", lambda: True)
+    monkeypatch.setattr(files_mod, "_is_container", lambda: True)
     monkeypatch.setenv("NAS_FILES_PATH", "/volume1/files")
 
     info = await server.api_open_file(server.OpenFileRequest(path=VIDEO_NAME))
