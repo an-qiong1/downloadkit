@@ -9,8 +9,8 @@
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。**2026-12-07 用户确认 UI 收工**：订阅卡/设置页/侧边栏全量 MD3 化，选集弹窗（盗版影视遗留）已删；UI 阶段文档已归档至 [archive/planning](archive/planning/) 与 [archive/handoff](archive/handoff/)。最新变更见 `CHANGELOG.md` |
 | 软件 | v0.9.0（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例）。0.9.0 含双平台账号歌单、网易云 VIP 320k 直链、逐首试听与 Windows 交互对齐（详见 `CHANGELOG.md`） |
-| 浏览器插件 | v0.4.4（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量保留；2026-12-06 新增全平台通用识别/媒体嗅探/自动双模式下载（v0.5.0 功能，manifest 版本号未升）；native host 在 `native-host/` |
-| 测试基线 | 全量 pytest **1883 passed / 6 skipped**（2026-12-08，跑前先退出 exe）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
+| 浏览器插件 | v0.5.1（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量保留；2026-12-06 新增全平台通用识别/媒体嗅探/自动双模式下载（v0.5.0 功能，manifest 版本号未升）；native host 在 `native-host/` |
+| 测试基线 | 全量 pytest **1884 passed / 7 skipped**（2026-12-09，跑前先退出 exe）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
 | 下载引擎 | 沿用 yt-dlp，不自研；音乐走八级源链（平台直链→itzo→gequbao→migu→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
 | NAS / Docker 多容器版 | `backend/` `frontend/` `docs/nas/` —— 已决策「冻结、择机删除」，不再投入功能 |
 | 网易云 MUSIC_U | 源码已改读环境变量 `DLK_MUSIC_U`；旧 token 仍在 Git 历史/公开 GitHub，用户拍板「历史先不管」，**AI 不擅自重写历史**；建议用户本人重新扫码作废旧 token |
@@ -73,13 +73,13 @@
 
 ### 音乐/下载口径
 
-15. 无 VIP 拿不到真 320k；版本一致与 320k 互斥；转码 320k 必须 ffprobe 实测标注，不谎报。
-16. MDA（GPL-3.0）只能子进程调用，不得移植代码；未安装/未登录优雅降级。R5 主线是「去 MDA 自研链路」，接入 MDA 的方案已作废（见 archive/rejected/）。
+15. 320k 口径（2026-12-08 变更）：网易云**已登录**时走 VIP 官方直链（MDA `vip_download()` 不带 `--anonymous`），默认 `mp3_320`，实测 ffprobe 真 320000；未登录/其它平台仍拿不到真 320k。版本一致与 320k 互斥；转码 320k 必须 ffprobe 实测标注，不谎报。`music.vip_enabled` 默认 true。
+16. MDA（GPL-3.0）只能子进程调用，不得移植代码；未安装/未登录优雅降级。「去 MDA」旧决策已被 VIP 直链推翻 —— 主线现在是「VIP 级走 MDA 子进程、普通级走自研源链」（见 `CHANGELOG.md` 2026-12-08）。
 17. 时长不能单独判版本（不同录音差可达 ±92s），须配合专辑+版本标记；MDA `auth_status` 不可靠，直接测 `stream()`。
 
 ### 双版本号口径
 
-18. 插件 v0.4.4 = `extension/manifest.json` + popup footer；软件 v0.9.0 = `pyproject.toml` / cli / index.html / installer。两套独立，别混。
+18. 插件 v0.5.1 = `extension/manifest.json` + popup footer；软件 v0.9.0 = `pyproject.toml` / cli / index.html / installer。两套独立，别混。
 
 ### 软件 UI 口径（2026-12-07 收工）
 
