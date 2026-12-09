@@ -237,7 +237,9 @@ async def test_proxy_test_http_error_status_not_ok(fake_httpx):
 def fake_cfg(monkeypatch):
     cfg = {"proxy": {"mode": "manual", "global": "http://127.0.0.1:7890"}}
     saved = []
-    monkeypatch.setattr(server, "load_config", lambda: cfg)
+    # 设置路由已拆到 downloadkit.routes.settings，patch 新模块的 load_config
+    from downloadkit.routes import settings as settings_mod
+    monkeypatch.setattr(settings_mod, "load_config", lambda: cfg)
     monkeypatch.setattr(server, "save_config", lambda c: saved.append(c))
     return cfg, saved
 
