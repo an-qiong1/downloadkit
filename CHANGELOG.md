@@ -9,10 +9,10 @@
 
 ### server.py 按域拆分（2026-12-09，进行中）
 
-- 建立 `downloadkit/routes/` 路由包，已拆 14 域（history / collections / subscriptions / login / cookies / settings / agent / account / files / queue / bilibili_login / system / music + `_state` 共享状态），每域一笔提交、每笔全量 1883 绿。`server.py` 3967 → 1824 行（减 2143，已减半多），全部路由经 `include_router` 挂载，函数与模型全部 re-export 保持 `server.api_xxx` 兼容。
+- 建立 `downloadkit/routes/` 路由包，**全部 15 个域拆完**（history / collections / subscriptions / login / cookies / settings / agent / account / files / queue / bilibili_login / system / music / video / playlist + `_state` 共享状态），每域一笔提交、每笔全量测试绿。`server.py` 3967 → **515 行**（减 3452，只剩 13%），全部路由经 `include_router` 挂载，函数与模型全部 re-export 保持 `server.api_xxx` 兼容；路由总数展开后 110 条不变。
 - `_downloads` / `_files_lock` / `_BACKGROUND_TASKS` / `_track_task` / `_prune_downloads` 抽到 `downloadkit/routes/_state.py`，server 与各路由模块 import 同一实例（已用 `is` 验证），解除队列/视频域的共享状态耦合。
 - 固化 fastapi 0.141 延迟展开坑：`include_router` 在 `app.routes` 留下 `_IncludedRouter` 包装，新增 `iter_routes()` 递归展开供路由存在性测试遍历；相关测试已迁移。monkeypatch 路径、源码静态断言测试同步迁到新模块；跨模块 patch 两遍、跨域调用局部 import 避免循环。
-- 剩余（视频域 / 歌单批处理 / settings/update 单例）与拆分模式、坑位、前置依赖见 `docs/拆分server路由-交接文档-2026-12-09.md`。
+- 拆分顺序、每域踩的坑（延迟展开的 `iter_routes` 遍历、`include_router` 重复挂载、monkeypatch 改指新模块、共享状态不要重新赋值）与 13 个被漏测掩盖的真 `NameError` 复盘见 `docs/拆分server路由-交接文档-2026-12-09.md`。新增静态名扫描守门 `scripts/check_module_names.py` + `tests/test_module_names_clean.py` 进全量测试，以后拆模块漏导入会直接挂。
 
 ### 一致性优化：文档对齐 + 日志轮转（2026-12-08）
 
