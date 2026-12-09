@@ -18,8 +18,9 @@ URL = "/api/subscriptions/poller"
 def _first_match(method: str, url: str):
     """按 Starlette 的方式找第一个能匹配上这个 URL 的路由"""
     from server import app
+    from downloadkit.routes import iter_routes
 
-    for route in app.routes:
+    for route in iter_routes(app):
         if getattr(route, "methods", None) and method not in route.methods:
             continue
         regex = getattr(route, "path_regex", None)
@@ -78,8 +79,9 @@ AGENT_CANCEL = "/api/agent/tasks/agent_test_123/cancel"
 
 def _first_route(method: str, url: str):
     from server import app
+    from downloadkit.routes import iter_routes
 
-    for route in app.routes:
+    for route in iter_routes(app):
         methods = getattr(route, "methods", None)
         if methods is not None and method not in methods:
             continue

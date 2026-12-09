@@ -227,9 +227,10 @@ def test_queue_js_opens_file_and_dismisses_completed_row():
 def test_open_file_routes_registered_unshadowed():
     """新端点必须注册成功且不被参数路由吃掉（同 test_server_routes 的坑）"""
     from server import app
+    from downloadkit.routes import iter_routes
 
     def first_match(url):
-        for route in app.routes:
+        for route in iter_routes(app):
             if "POST" not in (getattr(route, "methods", None) or set()):
                 continue
             regex = getattr(route, "path_regex", None)

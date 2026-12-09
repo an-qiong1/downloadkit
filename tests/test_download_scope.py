@@ -440,10 +440,11 @@ def test_budget_semantics():
 def test_scope_route_registered():
     """/{sec}/scope 必须注册成自己的路由，不能被其它参数化路由吃掉"""
     from server import app
+    from downloadkit.routes import iter_routes
 
     sec = "MS4wLjABAAAA9jVXMI9P5Gye45GdF88OIr1Frk2Gf1q7PS416m3PxGo"
     hit = None
-    for r in app.routes:
+    for r in iter_routes(app):
         if not (getattr(r, "methods", None) and "POST" in r.methods):
             continue
         regex = getattr(r, "path_regex", None)
