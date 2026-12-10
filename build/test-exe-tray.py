@@ -113,7 +113,7 @@ def exe_pids():
     onefile 必 fork：Popen 拿到的是 bootloader，真正干活的是子进程，
     所以只能按进程名 + 启动前后差集来认，绝不能信 Popen 的返回值。
     """
-    out = _ps("(Get-Process -Name downloadkit -ErrorAction SilentlyContinue).Id")
+    out = _ps("(Get-Process -Name downloadkit* -ErrorAction SilentlyContinue).Id")
     pids = set()
     for line in out.splitlines():
         line = line.strip()
@@ -152,12 +152,12 @@ def wait_port(before_pids, limit=90):
 
 
 def kill_exe():
-    out = _ps("Get-Process -Name downloadkit -ErrorAction SilentlyContinue | "
+    out = _ps("Get-Process -Name downloadkit* -ErrorAction SilentlyContinue | "
               "Select-Object -ExpandProperty Id")
     pids = [x.strip() for x in out.splitlines() if x.strip().isdigit()]
     if not pids:
         return 0
-    _ps("Get-Process -Name downloadkit -ErrorAction SilentlyContinue | Stop-Process -Force")
+    _ps("Get-Process -Name downloadkit* -ErrorAction SilentlyContinue | Stop-Process -Force")
     for _ in range(20):
         if not exe_pids():
             break
@@ -457,8 +457,8 @@ def main():
         w("[6] 托盘图标是否创建成功（pystray 进包 + ico 进 datas）")
         txt = log_text()
         check("日志有「托盘图标已启动」", "托盘图标已启动" in txt)
-        check("日志有「close_to_tray 已启用」",
-              "close_to_tray 已启用" in txt)
+        check("日志有「托盘已启动」",
+              "托盘已启动" in txt)
         if "pystray 不可用" in txt:
             check("pystray 在 exe 里可用", False, "pystray 不可用（没进包）")
         else:

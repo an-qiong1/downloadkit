@@ -67,15 +67,14 @@
     var box = el('sub-stats');
     if (!box || !s) return;
     var enabled = s.enabled || 0;
-    box.innerHTML =
-      '<span>已订阅 <b>' + (s.creators || 0) + '</b> 位</span>' +
-      '<span>轮询中 <b>' + enabled + '</b> 位</span>' +
-      '<span>已发现作品 <b>' + (s.works_seen || 0) + '</b> 个</span>' +
-      (enabled
-        ? '<button class="btn btn-primary" id="sub-check-all" style="padding:4px 12px;font-size:12px;margin-left:auto">' +
-          '<i data-lucide="refresh-cw"></i> 检查全部更新</button>'
-        : '<span style="color:var(--text-tertiary);margin-left:auto">没有可检查的订阅</span>');
+    box.innerHTML = '<div class="sub-stat-group">' +
+      '<span class="sub-stat-item"><b>' + (s.creators || 0) + '</b><span>已订阅</span></span>' +
+      '<span class="sub-stat-item"><b>' + enabled + '</b><span>启用中</span></span>' +
+      '<span class="sub-stat-item"><b>' + (s.works_seen || 0) + '</b><span>已发现作品</span></span></div>' +
+      (enabled ? '<button class="btn btn-primary sub-check-all" id="sub-check-all"><i data-lucide="refresh-cw"></i>检查全部更新</button>' : '<span class="sub-stats-disabled">没有启用中的订阅</span>');
+    if (window.lucide) lucide.createIcons({ root: box });
   }
+
 
   // ---------- 下载范围（P2-1） ----------
   // 一个下拉 + 一个条件出现的数字框，都放在卡片的元信息行里。
@@ -148,81 +147,66 @@
     var paused = !c.enabled;
     var nick = escHtml(c.nickname || '(未获取昵称)');
     var avatar = avatarMarkup(c);
-
     var title = c.home_url
-      ? '<a class="sub-card-title" href="' + escAttr(c.home_url) + '" target="_blank" ' +
-        'rel="noopener" title="打开主页">' + nick +
-        '<i data-lucide="external-link" class="sub-ext-icon"></i></a>'
+      ? '<a class="sub-card-title" href="' + escAttr(c.home_url) + '" target="_blank" rel="noopener" title="打开主页">' + nick + '<i data-lucide="external-link" class="sub-ext-icon"></i></a>'
       : '<span class="sub-card-title">' + nick + '</span>';
+    var avatarFix = c.avatar ? '' : '<button class="sub-avatar-fix" data-act="refresh" data-sec="' + escAttr(c.sec_uid) + '" title="抓取头像"><i data-lucide="camera"></i></button>';
+    var meta = ['<span class="sub-meta-item"><i data-lucide="film"></i>作品 ' + (c.works_count || 0) + '</span>',
+      '<span class="sub-meta-item"><i data-lucide="clock-3"></i>上次检查 ' + escHtml(fmtWhen(c.last_attempt || c.last_checked)) + '</span>', statusSpan(c)].filter(Boolean).join('');
+    return '<div class="sub-card' + (paused ? ' is-paused' : '') + '" data-sec="' + escAttr(c.sec_uid) + '" data-enabled="' + (c.enabled ? '1' : '0') + '">' +
+      '<div class="sub-card-avatar">' + avatar + avatarFix + '</div><div class="sub-card-body"><div class="sub-card-main">' +
+      '<div class="sub-card-head">' + title + (paused ? '<span class="sub-paused-chip">已暂停</span>' : '') + '</div>' +
+      '<div class="sub-card-meta">' + meta + '</div><div class="sub-card-range"><span class="sub-range-label">下载范围</span>' +
+      '<span class="sub-scope-cell"><i data-lucide="list-filter"></i>' + scopeSelect(c) + '</span></div></div></div>' +
+      '<div class="sub-card-actions">' + (paused ? '' : '<button class="btn btn-tonal btn-xs" data-act="check" data-sec="' + escAttr(c.sec_uid) + '"><i data-lucide="refresh-cw"></i>检查更新</button>') +
+      '<details class="sub-more"><summary aria-label="更多操作" title="更多操作"><i data-lucide="ellipsis"></i></summary><div class="sub-more-menu">' +
+      '<button class="sub-more-item" data-act="toggle" data-sec="' + escAttr(c.sec_uid) + '" data-enabled="' + (c.enabled ? 1 : 0) + '"><i data-lucide="' + (paused ? 'play' : 'pause') + '"></i>' + (paused ? '恢复订阅' : '暂停订阅') + '</button>' +
+      '<button class="sub-more-item" data-act="detail" data-sec="' + escAttr(c.sec_uid) + '"><i data-lucide="list-video"></i>已发现作品</button>' +
+      '<button class="sub-more-item is-danger" data-act="remove" data-sec="' + escAttr(c.sec_uid) + '"><i data-lucide="trash-2"></i>删除订阅</button></div></details></div></div>';
+  }
 
-    // 头像缺失时给一个补抓入口，不自动抓（抓主页要走浏览器、可能触发风控）。
-    var avatarFix = c.avatar ? '' :
-      '<button class="sub-avatar-fix" data-act="refresh" data-sec="' +
-      escAttr(c.sec_uid) + '" title="抓取头像"><i data-lucide="camera"></i></button>';
 
-    var meta = [
-      '<span class="sub-meta-item"><i data-lucide="film"></i>作品 ' + (c.works_count || 0) + '</span>',
-      '<span class="sub-meta-item"><i data-lucide="clock-3"></i>上次检查 ' +
-        escHtml(fmtWhen(c.last_attempt || c.last_checked)) + '</span>',
-      statusSpan(c),
-      '<span class="sub-scope-cell" title="下载范围（下次检查生效）">' +
-        '<i data-lucide="list-filter"></i>' + scopeSelect(c) + '</span>',
-      paused ? '<span class="sub-paused-chip">已暂停</span>' : ''
-    ].filter(Boolean).join('');
-
-    return '<div class="sub-card' + (paused ? ' is-paused' : '') + '" data-sec="' +
-      escAttr(c.sec_uid) + '">' +
-      '<div class="sub-card-avatar">' + avatar + avatarFix + '</div>' +
-      '<div class="sub-card-body">' +
-        '<div class="sub-card-head">' + title + '</div>' +
-        '<div class="sub-card-meta">' + meta + '</div>' +
-      '</div>' +
-      '<div class="sub-card-actions">' +
-        (paused ? '' :
-          '<button class="btn btn-tonal btn-xs" data-act="check" data-sec="' +
-          escAttr(c.sec_uid) + '"><i data-lucide="refresh-cw"></i>检查更新</button>') +
-        '<button class="btn btn-secondary btn-xs" data-act="toggle" data-sec="' +
-        escAttr(c.sec_uid) + '" data-enabled="' + (c.enabled ? 1 : 0) + '">' +
-        (paused ? '恢复' : '暂停') + '</button>' +
-        '<button class="btn btn-secondary btn-xs" data-act="detail" data-sec="' +
-        escAttr(c.sec_uid) + '">已发现</button>' +
-        '<button class="btn btn-danger btn-xs" data-act="remove" data-sec="' +
-        escAttr(c.sec_uid) + '">删除</button>' +
-      '</div></div>';
+  function applyCreatorFilters() {
+    var box = el('sub-list');
+    if (!box) return;
+    var input = el('sub-search'), query = input ? (input.value || '').trim().toLocaleLowerCase() : '';
+    var group = el('sub-filter-group'), active = group && group.querySelector('[data-sub-filter][aria-pressed="true"]');
+    var filter = active ? active.getAttribute('data-sub-filter') : 'all', cards = box.querySelectorAll('.sub-card'), visible = 0;
+    cards.forEach(function (card) {
+      var title = card.querySelector('.sub-card-title');
+      var text = (title ? title.textContent : '').toLocaleLowerCase();
+      var uid = (card.getAttribute('data-sec') || '').toLocaleLowerCase();
+      var enabled = card.getAttribute('data-enabled') === '1';
+      var matchesText = !query || text.indexOf(query) >= 0 || uid.indexOf(query) >= 0;
+      var matchesState = filter === 'all' || (filter === 'enabled' && enabled) || (filter === 'paused' && !enabled);
+      card.hidden = !(matchesText && matchesState);
+      if (!card.hidden) visible++;
+    });
+    var empty = box.querySelector('.sub-filter-empty');
+    if (empty) empty.style.display = cards.length && !visible ? '' : 'none';
   }
 
   function renderList(creators) {
     var box = el('sub-list');
     if (!box) return;
+    var toolbar = el('sub-list-toolbar');
     if (!creators || !creators.length) {
-      box.innerHTML = '<div class="empty-state">' +
-        '<div class="empty-icon"><i data-lucide="users"></i></div>' +
-        '<div class="empty-title">还没有订阅任何创作者</div>' +
-        '<div class="empty-text">在上面粘贴创作者主页链接就能订阅</div></div>';
+      if (toolbar) toolbar.hidden = true;
+      box.innerHTML = '<div class="empty-state"><div class="empty-icon"><i data-lucide="users"></i></div><div class="empty-title">还没有订阅任何创作者</div><div class="empty-text">在上面粘贴创作者主页链接就能订阅</div></div>';
       if (window.lucide) lucide.createIcons({ root: box });
       return;
     }
-    box.innerHTML = creators.map(creatorCard).join('');
-    // 「下载范围」是每张卡片动态渲染的原生 select，视觉换成 MD3 menu。
-    // 先挂 select 再挂 N 框：两者各自建 host，顺序无依赖，但要都建完再统一
-    // 处理图片回退，避免中途重排把 N 框的 host 判断打乱。
-    box.querySelectorAll('select.sub-scope').forEach(function (s) {
-      enhanceOne(s, 'menu');
-    });
-    // 卡片内的「往回补 N」数字框是每次 render 新建的，需要重新挂 stepper。
-    // 增强前它自带 style="display:none"（非 backfill 的卡），enhanceOne 会把
-    // 显隐状态迁到外层 host，所以这里只管挂、不用再手动设显隐。
-    document.querySelectorAll('#sub-list .sub-scope-n').forEach(function (inp) {
-      enhanceOne(inp, ENHANCE['sub-scope-n']);
-    });
-    // 图片加载失败时切到首字回退头像（在容器上收窄 createIcons，避免全文档重建）。
-    box.querySelectorAll('.sub-avatar-img').forEach(function (img) {
-      img.addEventListener('error', function () {
-        img.parentNode.classList.add('is-failed');
-      });
-    });
+    if (toolbar) toolbar.hidden = false;
+    var count = el('sub-list-count');
+    if (count) count.textContent = String(creators.length);
+    box.innerHTML = creators.map(creatorCard).join('') + '<div class="sub-filter-empty" role="status" style="display:none">没有符合条件的创作者</div>';
+    box.querySelectorAll('select.sub-scope').forEach(function (s) { enhanceOne(s, 'menu'); });
+    box.querySelectorAll('#sub-list .sub-scope-n').forEach(function (inp) { enhanceOne(inp, ENHANCE['sub-scope-n']); });
+    box.querySelectorAll('.sub-avatar-img').forEach(function (img) { img.addEventListener('error', function () { img.parentNode.classList.add('is-failed'); }); });
     if (window.lucide) lucide.createIcons({ root: box });
+    applyCreatorFilters();
   }
+
 
   // ---------- 自动检查（A5） ----------
 
@@ -241,7 +225,7 @@
 
     // 回写前确认没聚焦：否则用户正点着下拉框时列表刷新会把选择弹掉
     if (document.activeElement !== tog) tog.checked = !!p.enabled;
-    if (opts) opts.style.display = p.enabled ? 'block' : 'none';
+    if (opts) opts.style.display = 'block'; // details controls collapse; settings remain editable when polling is off
 
     // L2 常驻频率徽标（不看 enabled，展开与否都能一眼看到当前频率）
     var badge = el('sub-freq-badge');
@@ -362,13 +346,22 @@
 
   // ---------- 数据 ----------
 
+  var refreshSeq = 0;
+  var initialized = false;
+
   function refresh() {
+    var seq = ++refreshSeq;
     return api(API).then(function (d) {
+      // 首次打开可能与切页触发的请求重叠；只接受最后发出的请求，
+      // 防止较早的失败/旧响应覆盖更新的数据。
+      if (seq !== refreshSeq) return;
       renderStats(d.stats);
       renderList(d.creators);
       loadPoller();          // 顺带把自动检查状态也刷新了
     }).catch(function (e) {
-      renderList([]);
+      if (seq !== refreshSeq) return;
+      // 瞬时失败不能伪装成「没有订阅」并清空已有卡片；保留当前内容，
+      // 只显示错误提示，等再次进入页面时重试。
       showMsg('读取订阅列表失败：' + (e.message || e), 'error');
     });
   }
@@ -1040,11 +1033,26 @@
   }
 
   function init() {
+    if (initialized) return;
+    initialized = true;
     var b1 = el('sub-add-btn'), b2 = el('sub-preview-btn');
     var list = el('sub-list'), stats = el('sub-stats');
     if (b1) b1.addEventListener('click', addSubscription);
     if (b2) b2.addEventListener('click', previewCreator);
     if (list) list.addEventListener('click', onListClick);
+    var search = el('sub-search');
+    if (search) search.addEventListener('input', applyCreatorFilters);
+    var filterGroup = el('sub-filter-group');
+    if (filterGroup) filterGroup.addEventListener('click', function (e) {
+      var button = e.target && e.target.closest ? e.target.closest('[data-sub-filter]') : null;
+      if (!button) return;
+      filterGroup.querySelectorAll('[data-sub-filter]').forEach(function (item) {
+        var selected = item === button;
+        item.classList.toggle('is-active', selected);
+        item.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      });
+      applyCreatorFilters();
+    });
     // 下载范围的下拉与 N 输入框都是动态渲染的卡片内容，
     // 靠 sub-list 冒泡接住 change（数字框要等失焦/回车才触发 change）
     if (list) list.addEventListener('change', function (e) {
@@ -1101,9 +1109,14 @@
     });
 
     // 如果这一页正好是当前激活页，直接加载。
-    // 早先只在点击导航项时加载，导致把订阅页设成默认页启动时
-    // 列表一片空白，得手动点一下侧边栏才有数据。
+    // 进入订阅页时在导航项上绑定（而非依赖 click target），这样点图标、
+    // 文案或导航空白处都能稳定刷新；事件冒泡顺序保证此时 panel 已激活。
     if (isActive()) refresh();
+    $$('.nav-item[data-tab="subscriptions"]').forEach(function (item) {
+      item.addEventListener('click', function () {
+        if (isActive()) refresh();
+      });
+    });
   }
 
   if (document.readyState === 'loading') {
@@ -1111,12 +1124,4 @@
   } else {
     init();
   }
-
-  // 切到本页时刷新
-  document.addEventListener('click', function (e) {
-    var t = e.target;
-    if (t && t.dataset && t.dataset.tab === 'subscriptions' && el('sub-list')) {
-      refresh();
-    }
-  });
 })();

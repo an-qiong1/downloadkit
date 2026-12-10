@@ -452,25 +452,32 @@ class DouyinBrowser:
             (是否已登录, 说明文字)
         """
         await self.start()
-        page = await self._get_page()
-
-        # about:blank 上发同源 fetch 会被 CORS 拦，先确保在抖音域名
-        if not page.url.startswith("https://www.douyin.com"):
-            try:
-                await page.goto(DOUYIN_HOME, wait_until="domcontentloaded",
-                                timeout=60000)
-                await page.wait_for_timeout(2000)
-            except Exception as e:
-                return False, f"打开抖音首页失败：{e}"
-
+        # Use a private tab: login polling must not navigate the user's active page.
+        page = await self._get_page(reuse=False)
         try:
-            res = await page.evaluate(_LOGIN_PROBE_JS, [LOGIN_PROBE_URL])
-        except Exception as e:
-            return False, f"探测请求失败：{e}"
 
-        if not res.get("ok"):
-            return False, str(res.get("err", "探测失败"))
-        return bool(res.get("logged_in")), str(res.get("msg", ""))
+            # about:blank 上发同源 fetch 会被 CORS 拦，先确保在抖音域名
+            if not page.url.startswith("https://www.douyin.com"):
+                try:
+                    await page.goto(DOUYIN_HOME, wait_until="domcontentloaded",
+                                    timeout=60000)
+                    await page.wait_for_timeout(2000)
+                except Exception as e:
+                    return False, f"打开抖音首页失败：{e}"
+
+            try:
+                res = await page.evaluate(_LOGIN_PROBE_JS, [LOGIN_PROBE_URL])
+            except Exception as e:
+                return False, f"探测请求失败：{e}"
+
+            if not res.get("ok"):
+                return False, str(res.get("err", "探测失败"))
+            return bool(res.get("logged_in")), str(res.get("msg", ""))
+        finally:
+            try:
+                await page.close()
+            except Exception as e:
+                logger.debug("关闭抖音登录探测页失败（忽略）: %s", e)
 
     async def open_login_page(self) -> None:
         """打开抖音首页，等用户自己点右上角扫码。

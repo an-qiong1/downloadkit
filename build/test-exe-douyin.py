@@ -90,7 +90,7 @@ def exe_pids():
     所以绝不能按启动时的 PID 找端口，必须按进程名找，
     再用启动前后的差集排除掉历史残留实例。
     """
-    out = _ps("(Get-Process -Name downloadkit -ErrorAction SilentlyContinue).Id")
+    out = _ps("(Get-Process -Name downloadkit* -ErrorAction SilentlyContinue).Id")
     pids = set()
     for line in out.splitlines():
         line = line.strip()
@@ -316,12 +316,12 @@ def kill_exe():
     按进程名杀而非按 PID 树：onefile 的 bootloader → 子进程关系在启动
     阶段会变，孤儿进程还会占着 8765-8800 端口，让下一轮测试误判。
     """
-    out = _ps("Get-Process -Name downloadkit -ErrorAction SilentlyContinue | "
+    out = _ps("Get-Process -Name downloadkit* -ErrorAction SilentlyContinue | "
               "Select-Object -ExpandProperty Id")
     pids = [x.strip() for x in out.splitlines() if x.strip().isdigit()]
     if not pids:
         return 0
-    _ps("Get-Process -Name downloadkit -ErrorAction SilentlyContinue | Stop-Process -Force")
+    _ps("Get-Process -Name downloadkit* -ErrorAction SilentlyContinue | Stop-Process -Force")
     for _ in range(20):          # 最多等 10 秒
         if not exe_pids():
             break

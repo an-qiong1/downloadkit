@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+### v0.9.0 重打包 + 验收脚本进程名修复（2026-12-10）
+
+- 用当前工作区代码重打包便携版：`dist/downloadkit_v0.9.0.exe`（114.8 MB）、`dist/DownloadKit_v0.9.0_portable.zip`（188 MB，zipfile.testzip 无损），旧产物备份到 `dist_previous_20261210_0940/`。
+- 修复三套打包版验收脚本的进程名匹配：产物自 v0.9.0 改名 `downloadkit_v0.9.0.exe` 后，脚本里 `Get-Process -Name downloadkit` 是精确匹配、永远查不到带版本号的进程，导致 `exe_pids()` 恒空、端口等待 90 秒超时、测试假阴性且残留进程杀不掉。三脚本统一改成 `downloadkit*`（`build/test-exe-douyin.py`、`build/test-exe-tray.py`、`build/test-exe.ps1`）。
+- 顺带修正托盘脚本陈旧日志断言：`close_to_tray 已启用` 源码里根本不存在，真实文案是 `托盘已启动`（run.py:829）。
+- 修复后三套验收全绿：API 冒烟全过、托盘 **33/33**、抖音 **9/9**（playwright 在 exe 内抓取成功、登录态/订阅读到、download=false 无误下载）。失败重跑曾出现窗口枚举顺序不稳导致的假阴性，干净环境下复跑即恢复。
+
 ### 删除 NAS 多容器版（2026-12-09）
 
 - `backend/`（FastAPI + Celery + Redis，45 个文件）与 `frontend/`（React + AntD，27 个文件）整栈删除，`docker-compose.nas.yml` / `docker-compose.prod.yml` 一并移除；`tests/test_backend_task_cleanup.py` 随之删除（被测代码已不存在，那条后台任务清理的修法在主线 `downloadkit/routes/_state.py` 里保持）。

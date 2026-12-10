@@ -82,3 +82,6 @@ native-host/build/
 extension/key_pub.b64
 # native host 清单由 install_host.bat 生成本机版本
 native-host/com.downloadkit.bridge.json
+
+# ── 打包旧产物备份（重打包前的 dist 快照，巨vh exe/zip 不入库） ──────
+dist_previous_*/

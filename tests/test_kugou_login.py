@@ -296,6 +296,17 @@ def test_account_playlist_ui_wired():
     assert ".acct-list" in css and "#acct-detail-info" in css
 
 
+def test_account_playlist_hide_and_restore_reuse_cached_results():
+    """隐藏/恢复只重绘缓存，不应再次拉取两个平台的完整歌单。"""
+    root = Path(__file__).resolve().parent.parent
+    js = (root / "downloadkit" / "static" / "js" / "collections.js").read_text(encoding="utf-8")
+    hide = js[js.index("function hideOne("):js.index("function renderHiddenPanel(")]
+    assert hide.count("renderAcctFromCache();") == 2
+    assert "loadAcct();" not in hide
+    assert "var acctPlaylistCache = {};" in js
+    assert "Promise.all(ACCT_PLATFORMS.map" in js
+
+
 def test_netease_tracks_flattened(tmp_path, monkeypatch):
     """子进程返回嵌套 playlists[]，接口层必须摊平成 {songs,total}（与酷狗同构）。"""
     import asyncio

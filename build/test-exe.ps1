@@ -12,7 +12,7 @@ $logFile = Join-Path $Root "dist\downloadkit.log"
 $wait = 25
 
 Remove-Item -Force $logFile -ErrorAction SilentlyContinue
-Get-Process -Name "downloadkit" -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process -Name "downloadkit*" -ErrorAction SilentlyContinue | Stop-Process -Force
 
 Write-Host "=== Test 1: Launch EXE ===" -ForegroundColor Cyan
 $proc = Start-Process -FilePath $exe -PassThru

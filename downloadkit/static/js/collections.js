@@ -4,11 +4,14 @@
   'use strict';
 
   var container, listEl, loadingEl, emptyEl;
+  var renderedContainer = null;
 
-  // 初始化
+  // 初始化；面板隐藏/显示时保留已有 DOM，避免切换 tab 时整块重建闪烁。
   function init() {
     container = $('#collections-app');
     if (!container) return;
+    if (container === renderedContainer && container.firstElementChild) return;
+    renderedContainer = container;
     render();
   }
 
@@ -106,7 +109,11 @@
       if (id) downloadCollection(id);
     });
     var ar = $('#acct-refresh');
-    if (ar) ar.addEventListener('click', loadAcct);
+    if (ar) ar.addEventListener('click', function () {
+      acctPlaylistCache = {};
+      acctTrackCache.clear();
+      loadAcct();
+    });
     var hb = $('#acct-hidden-btn');
     if (hb) hb.addEventListener('click', function () {
       var panel = $('#acct-hidden-panel');
@@ -378,6 +385,9 @@
   // 键格式「平台:歌单ID」，与后端 /api/playlists/hidden 约定一致。
   var hiddenKeys = [];
   var hiddenLabels = {};   // key -> {name, pf} 供恢复面板显示名字
+  var acctPlaylistCache = {}; // 平台 -> 最近一次已取回的完整歌单列表，隐藏/恢复只重绘不重拉接口
+  var acctTrackCache = new Map(); // 平台+歌单 ID -> 本次运行期已加载曲目，重复打开直接复用
+  var acctLoadSeq = 0;
 
   function hideKey(pfKey, pl) { return pfKey + ':' + String(pl.id || ''); }
 
@@ -402,7 +412,7 @@
     hiddenLabels[key] = { name: pl.name || '(未命名)', pf: pf.key, label: pf.label };
     saveHidden().then(function () {
       toast('已隐藏「' + (pl.name || '') + '」，可点列表顶部「已隐藏」恢复', 'success');
-      loadAcct();
+      renderAcctFromCache();
     }).catch(function (e) { toast('隐藏失败: ' + (e && e.message || ''), 'error'); });
   }
 
@@ -410,7 +420,7 @@
     hiddenKeys = hiddenKeys.filter(function (k) { return k !== key; });
     saveHidden().then(function () {
       toast('已恢复显示', 'success');
-      loadAcct();
+      renderAcctFromCache();
     }).catch(function (e) { toast('恢复失败: ' + (e && e.message || ''), 'error'); });
   }
 
@@ -451,103 +461,127 @@
   }
 
   function loadAcctPlatforms(section, grids) {
-    var pending = ACCT_PLATFORMS.length, shown = 0;
-
-    ACCT_PLATFORMS.forEach(function (pf) {
-      // 直接拉歌单列表即可判定登录态：未登录时 listApi 返回
-      // {success:false, error_code:'not_logged_in'}。省掉以前那次
-      // login/status 子进程探测（实测 2~4.6s，还堵住整个后端），
-      // 打开歌单页从 ~6s 降到 ~1s。
-      api(pf.listApi + '?tracks=false').then(function (d) {
-        if (!d || !d.success) { next(); return; }  // 未登录/失败：整组不显示
-        shown++;
-        section.style.display = 'block';
-        next();
-        var box = document.createElement('div');
-        box.className = 'acct-group';
-        box.innerHTML =
-          '<div class="acct-group-head"><span class="plat-badge plat-' + pf.key + '">' +
-            escHtml(pf.label) + '</span><span>账号里的歌单</span></div>';
-        grids.appendChild(box);
-        var list = d.playlists || [];
-        // 记下每个歌单的名字，供「已隐藏」面板显示；再滤掉已隐藏的。
-        var visible = [];
-        list.forEach(function (p) {
-          var key = hideKey(pf.key, p);
-          hiddenLabels[key] = { name: p.name || '(未命名)', pf: pf.key, label: pf.label };
-          if (hiddenKeys.indexOf(key) < 0) visible.push(p);
-        });
-        if (!list.length) {
-          var em = document.createElement('div');
-          em.className = 'status-msg';
-          em.textContent = '账号里没有歌单';
-          box.appendChild(em);
-          return;
-        }
-        if (!visible.length) {
-          var em2 = document.createElement('div');
-          em2.className = 'status-msg';
-          em2.textContent = '这个平台的歌单都已隐藏（点列表顶部「已隐藏」恢复）';
-          box.appendChild(em2);
-          return;
-        }
-        var wrap = document.createElement('div');
-        wrap.className = 'acct-list';
-        wrap.innerHTML = visible.map(function (p, i) {
-          var initial = (String(p.name || '?')[0] || '?').toUpperCase();
-          var cnt = p.track_count || (p.songs ? p.songs.length : 0) || 0;
-          return '<div class="coll-card acct-card" data-pf="' + pf.key +
-            '" data-idx="' + i + '">' +
-            '<span class="coll-avatar plat-' + pf.key + '" aria-hidden="true">' + escHtml(initial) + '</span>' +
-            '<div class="coll-body"><div class="coll-name">' + escHtml(p.name || '(未命名)') + '</div>' +
-            '<div class="coll-meta"><span>' + cnt + ' 首</span>' +
-            (p.liked ? '<span class="acct-liked">收藏</span>' : '') + '</div></div>' +
-            '<div class="coll-actions">' +
-            '<button class="btn btn-secondary btn-xs acct-view" title="查看曲目"><i data-lucide="eye"></i></button>' +
-            '<button class="btn btn-secondary btn-xs acct-hide" title="隐藏这个歌单"><i data-lucide="eye-off"></i></button>' +
-            '</div></div>';
-        }).join('');
-        box.appendChild(wrap);
-        if (window.lucide) lucide.createIcons({ root: box });
-        wrap.querySelectorAll('.acct-card').forEach(function (card) {
-          var idx = parseInt(card.dataset.idx, 10);
-          card.addEventListener('click', function (e) {
-            if (e.target.closest('button')) return;
-            openAcctDetail(pf, visible[idx]);
-          });
-          var vb = card.querySelector('.acct-view');
-          if (vb) vb.addEventListener('click', function (e) {
-            e.stopPropagation(); openAcctDetail(pf, visible[idx]);
-          });
-          var hb = card.querySelector('.acct-hide');
-          if (hb) hb.addEventListener('click', function (e) {
-            e.stopPropagation(); hideOne(pf, visible[idx]);
-          });
-          card.addEventListener('contextmenu', function (e) {
-            var pl = visible[idx];
-            uiContextMenu(e, [
-              { label: '查看曲目', icon: 'eye', onClick: function() { openAcctDetail(pf, pl); } },
-              { label: '隐藏这个歌单', icon: 'eye-off', onClick: function() { hideOne(pf, pl); } }
-            ]);
-          });
-        });
-      }).catch(function () { next(); });  // 后端没起：这个平台整组不显示
-
-      function next() {
-        if (--pending === 0) {
-          if (!shown) section.style.display = 'none';
-          // 各平台名已登记完，重绘隐藏面板，让持久化的隐藏项显示真实歌单名。
-          renderHiddenPanel();
-        }
-      }
+    var seq = ++acctLoadSeq;
+    // 首次打开/手动刷新才请求平台接口；两个平台并发取数，统一渲染，
+    // 避免隐藏/恢复时重拉整份歌单，且旧请求不能覆盖更新后的结果。
+    var hasResolvedCache = ACCT_PLATFORMS.every(function (pf) {
+      return Array.isArray(acctPlaylistCache[pf.key]) || acctPlaylistCache[pf.key] === null;
     });
+    if (hasResolvedCache) {
+      renderAcctFromCache(section, grids);
+      return;
+    }
+    if (section && grids) {
+      section.style.display = 'block';
+      grids.innerHTML = '<div class="status-msg">正在读取账号歌单…</div>';
+    }
+    Promise.all(ACCT_PLATFORMS.map(function (pf) {
+      return api(pf.listApi + '?tracks=false').then(function (d) {
+        return { pf: pf, data: d };
+      }).catch(function () { return { pf: pf, data: null }; });
+    })).then(function (results) {
+      if (seq !== acctLoadSeq) return;
+      results.forEach(function (r) {
+        acctPlaylistCache[r.pf.key] = r.data && r.data.success
+          ? (r.data.playlists || []) : null;
+      });
+      renderAcctFromCache(section, grids);
+    });
+  }
+
+  function renderAcctFromCache(section, grids) {
+    section = section || $('#acct-section');
+    grids = grids || $('#acct-grids');
+    if (!section || !grids) return;
+    grids.innerHTML = '';
+    var shown = 0;
+    ACCT_PLATFORMS.forEach(function (pf) {
+      var list = acctPlaylistCache[pf.key];
+      if (list === null) {
+        shown++;
+        var failedBox = document.createElement('div');
+        failedBox.className = 'acct-group';
+        failedBox.innerHTML = '<div class="acct-group-head"><span class="plat-badge plat-' +
+          pf.key + '">' + escHtml(pf.label) + '</span><span>账号里的歌单</span></div>';
+        var failedMsg = document.createElement('div');
+        failedMsg.className = 'status-msg';
+        failedMsg.textContent = '读取失败，请检查平台登录状态后点击刷新重试';
+        failedBox.appendChild(failedMsg);
+        grids.appendChild(failedBox);
+        return;
+      }
+      if (!Array.isArray(list)) return;
+      shown++;
+      var box = document.createElement('div');
+      box.className = 'acct-group';
+      box.innerHTML =
+        '<div class="acct-group-head"><span class="plat-badge plat-' + pf.key + '">' +
+          escHtml(pf.label) + '</span><span>账号里的歌单</span></div>';
+      grids.appendChild(box);
+      var visible = [];
+      list.forEach(function (p) {
+        var key = hideKey(pf.key, p);
+        hiddenLabels[key] = { name: p.name || '(未命名)', pf: pf.key, label: pf.label };
+        if (hiddenKeys.indexOf(key) < 0) visible.push(p);
+      });
+      if (!list.length || !visible.length) {
+        var em = document.createElement('div');
+        em.className = 'status-msg';
+        em.textContent = !list.length ? '账号里没有歌单' :
+          '这个平台的歌单都已隐藏（点列表顶部「已隐藏」恢复）';
+        box.appendChild(em);
+        return;
+      }
+      var wrap = document.createElement('div');
+      wrap.className = 'acct-list';
+      wrap.innerHTML = visible.map(function (p, i) {
+        var initial = (String(p.name || '?')[0] || '?').toUpperCase();
+        var cnt = p.track_count || (p.songs ? p.songs.length : 0) || 0;
+        return '<div class="coll-card acct-card" data-pf="' + pf.key +
+          '" data-idx="' + i + '">' +
+          '<span class="coll-avatar plat-' + pf.key + '" aria-hidden="true">' + escHtml(initial) + '</span>' +
+          '<div class="coll-body"><div class="coll-name">' + escHtml(p.name || '(未命名)') + '</div>' +
+          '<div class="coll-meta"><span>' + cnt + ' 首</span>' +
+          (p.liked ? '<span class="acct-liked">收藏</span>' : '') + '</div></div>' +
+          '<div class="coll-actions">' +
+          '<button class="btn btn-secondary btn-xs acct-view" title="查看曲目"><i data-lucide="eye"></i></button>' +
+          '<button class="btn btn-secondary btn-xs acct-hide" title="隐藏这个歌单"><i data-lucide="eye-off"></i></button>' +
+          '</div></div>';
+      }).join('');
+      box.appendChild(wrap);
+      if (window.lucide) lucide.createIcons({ root: box });
+      wrap.querySelectorAll('.acct-card').forEach(function (card) {
+        var idx = parseInt(card.dataset.idx, 10);
+        card.addEventListener('click', function (e) {
+          if (e.target.closest('button')) return;
+          openAcctDetail(pf, visible[idx]);
+        });
+        var vb = card.querySelector('.acct-view');
+        if (vb) vb.addEventListener('click', function (e) {
+          e.stopPropagation(); openAcctDetail(pf, visible[idx]);
+        });
+        var hb = card.querySelector('.acct-hide');
+        if (hb) hb.addEventListener('click', function (e) {
+          e.stopPropagation(); hideOne(pf, visible[idx]);
+        });
+        card.addEventListener('contextmenu', function (e) {
+          var pl = visible[idx];
+          uiContextMenu(e, [
+            { label: '查看曲目', icon: 'eye', onClick: function() { openAcctDetail(pf, pl); } },
+            { label: '隐藏这个歌单', icon: 'eye-off', onClick: function() { hideOne(pf, pl); } }
+          ]);
+        });
+      });
+    });
+    section.style.display = shown ? 'block' : 'none';
+    renderHiddenPanel();
   }
 
   // 账号歌单详情：曲目列表 + 勾选下载 + 逐首试听
   // 大歌单（实测「我喜欢」2731 首）不能一次渲染完 —— 分块 150 行 +「加载更多」。
   // 勾选状态存内存 Set，不靠 DOM，否则追渲染/翻页会丢选择。
   var ACCT_PAGE = 150;
-  var acct = { pl: null, pf: null, songs: [], shown: 0, sel: new Set(), task: null, timer: null };
+  var acct = { pl: null, pf: null, songs: [], shown: 0, sel: new Set(), task: null, timer: null, trackKey: null };
 
   function selKey(t, i) {
     return (t.platform || '') + ':' + (t.id || t.song_id || '') + ':' + (t.title || '') + ':' + i;
@@ -568,6 +602,7 @@
     showAcctView(false);
     // 不停止播放：底栏是全局的，返回列表后继续听
     acct.pl = null;
+    acct.trackKey = null;
   }
 
   function openAcctDetail(pf, pl) {
@@ -595,24 +630,31 @@
     if (acct.timer) { clearInterval(acct.timer); acct.timer = null; }
     bindAcctDetail();
 
-    var id = encodeURIComponent(pl.id || '');
+    var rawId = String(pl.id || '');
+    var id = encodeURIComponent(rawId);
     if (!id) {
       tracks.innerHTML = '<div class="coll-tracks-empty">这个歌单没有可用 ID，打不开曲目</div>';
       return;
     }
+    var cacheKey = pf.key + ':' + rawId;
+    acct.trackKey = cacheKey;
+    if (acctTrackCache.has(cacheKey)) {
+      acct.songs = acctTrackCache.get(cacheKey).slice();
+      setTxtSafe('#acct-count', acct.songs.length + ' 首（歌单报 ' + (pl.track_count || 0) + '）');
+      if (acct.songs.length) renderMore();
+      else tracks.innerHTML = '<div class="coll-tracks-empty">曲目为空</div>';
+      return;
+    }
     api(pf.trackApi + id + '/tracks').then(function (d) {
       if (!d || !d.success) {
+        if (acct.trackKey !== cacheKey) return;
         tracks.innerHTML = '<div class="status-msg error">' +
           escHtml((d && (d.error || d.error_code)) || '读取失败') + '</div>';
         return;
       }
       var raw = d.songs || d.tracks || [];
-      if (!raw.length) {
-        tracks.innerHTML = '<div class="coll-tracks-empty">曲目为空</div>';
-        return;
-      }
       // 统一字段名（酷狗给 id/duration_ms，网易云同构），播放器与后端都吃这套
-      acct.songs = raw.map(function (s) {
+      var songs = raw.map(function (s) {
         return {
           title: s.title || s.name || '',
           artist: s.artist || '',
@@ -622,9 +664,14 @@
           duration: Math.round((s.duration_ms || 0) / 1000)
         };
       });
+      if (acct.trackKey !== cacheKey) return;
+      acctTrackCache.set(cacheKey, songs);
+      acct.songs = songs.slice();
       setTxtSafe('#acct-count', acct.songs.length + ' 首（歌单报 ' + (pl.track_count || 0) + '）');
-      renderMore();
+      if (acct.songs.length) renderMore();
+      else tracks.innerHTML = '<div class="coll-tracks-empty">曲目为空</div>';
     }).catch(function (err) {
+      if (acct.trackKey !== cacheKey) return;
       tracks.innerHTML = '<div class="status-msg error">加载失败: ' + escHtml(err.message || '') + '</div>';
     });
   }

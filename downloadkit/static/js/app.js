@@ -8,6 +8,8 @@
       return;
     }
     
+    // 歌单页数据与 DOM 已缓存，切回时不再做入场动画；重复点当前页也不重播。
+    var animatePanel = state.activeTab !== tab && tab !== 'collections';
     state.activeTab = tab;
     
     $$('.nav-item').forEach(function(item) {
@@ -21,15 +23,15 @@
       var on = panel.id === 'panel-' + tab;
       panel.classList.toggle('active', on);
       panel.classList.remove('panel-enter');
-      if (on) {
-        // 强制 reflow 后再加，确保 animation 每次切换都重新触发
+      if (on && animatePanel) {
+        // 强制 reflow 后再加，确保动画只在需要时触发
         void panel.offsetWidth;
         panel.classList.add('panel-enter');
       }
     });
     // 动画结束清理一次性 class
     var activePanel = $('#panel-' + tab);
-    if (activePanel) {
+    if (activePanel && animatePanel) {
       activePanel.addEventListener('animationend', function handler(e) {
         if (e.target === activePanel) {
           activePanel.classList.remove('panel-enter');
@@ -138,34 +140,47 @@
     });
   });
 
-  // ========== 账号登录摘要 L1：读三个登录态文本，首屏显示「已登录：xx」 ==========
-  // 纯 UI 层，不改登录逻辑；登录脚本改 status 文本时自动刷新摘要
+  // 启动先显示本机记住的上次状态，平台接口在后台确认；缓存只用于显示，不授权下载/订阅。
   (function initLoginSummary() {
     var summary = $('#login-summary');
     var platforms = [
-      { id: 'dy-login-status', name: '抖音' },
-      { id: 'bili-login-status', name: 'B站' },
-      { id: 'ne-login-status', name: '网易云' },
-      { id: 'kg-login-status', name: '酷狗' }
+      { id: 'dy-login-status', key: 'douyin', name: '抖音' },
+      { id: 'bili-login-status', key: 'bilibili', name: 'B站' },
+      { id: 'ne-login-status', key: 'netease', name: '网易云' },
+      { id: 'kg-login-status', key: 'kugou', name: '酷狗' }
     ];
-    if (!summary) return;
+    if (!summary || !window.DLKLoginSummaryCache) return;
+    function clock() { return window.performance && window.performance.now ? window.performance.now() : Date.now(); }
+    var timingStart = clock();
+    var statusTimings = Object.create(null);
+    var timingReported = false;
+    var storage = null;
+    try { storage = window.localStorage; } catch (_) {}
     function update() {
-      var logged = [], pending = 0;
-      platforms.forEach(function(p) {
+      var statuses = platforms.map(function (p) {
         var el = document.getElementById(p.id);
-        var t = el ? (el.textContent || '') : '';
-        if (t.indexOf('已登录') === 0) logged.push(p.name);
-        else if (t.indexOf('正在检查') >= 0 || t.indexOf('等待扫码') >= 0) pending++;
+        return { id: p.key, name: p.name, text: el ? (el.textContent || '') : '' };
       });
-      if (pending && !logged.length) summary.textContent = '正在检查登录状态…';
-      else if (logged.length) summary.textContent = '已登录：' + logged.join('、');
-      else summary.textContent = '未登录任何平台';
+      statuses.forEach(function (item) {
+        var text = String(item.text || '').trim();
+        if (text && text.indexOf('正在检查登录状态') !== 0 && !Object.prototype.hasOwnProperty.call(statusTimings, item.id)) {
+          statusTimings[item.id] = Math.round(clock() - timingStart);
+        }
+      });
+      if (!timingReported && platforms.every(function (p) { return Object.prototype.hasOwnProperty.call(statusTimings, p.key); })) {
+        timingReported = true;
+        console.info('[DownloadKit] login-status first response (ms)', statusTimings);
+      }
+      var state = window.DLKLoginSummaryCache.summarize(statuses, storage);
+      summary.textContent = state.text;
+      summary.setAttribute('data-login-state', state.state);
+      summary.title = state.state.indexOf('stale-') === 0
+        ? '这里显示的是上次状态，实际下载和订阅仍会重新验证登录态'
+        : '';
     }
-    platforms.forEach(function(p) {
+    platforms.forEach(function (p) {
       var el = document.getElementById(p.id);
-      if (!el) return;
-      // MutationObserver 捕获登录脚本对 status 的更新
-      if (window.MutationObserver) {
+      if (el && window.MutationObserver) {
         new MutationObserver(update).observe(el, { childList: true, characterData: true, subtree: true });
       }
     });

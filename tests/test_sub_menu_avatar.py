@@ -82,3 +82,13 @@ def test_avatar_extract_anchored_and_filtered():
     assert "bytednsdoc" in blk, "丢了官方静态资源域排除（会误抓活动图）"
     assert "douyinpic" in blk, "丢了抖音图片 CDN 特征"
     assert "digAvatar" not in blk, "旧的无锚定全局 DFS 又回来了"
+
+
+def test_subscription_load_is_navigation_target_and_stale_safe():
+    """点导航图标/文字均触发订阅刷新，较早失败不能抹掉成功结果。"""
+    assert ".nav-item[data-tab=\"subscriptions\"]" in JS
+    assert "item.addEventListener('click', function ()" in JS
+    assert JS.count("if (seq !== refreshSeq) return;") >= 2
+    refresh = JS[JS.index("function refresh()"):JS.index("// ---------- 动作 ----------")]
+    assert "renderList([])" not in refresh
+    assert "读取订阅列表失败" in refresh
