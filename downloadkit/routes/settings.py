@@ -51,6 +51,18 @@ async def api_version():
             version = d.get("version", version)
         except Exception:
             pass
+    else:
+        # 源码态无构建产物（BUILD_INFO.json 不入库）：从 git HEAD 兜底取 commit，
+        # 避免溯源静默显示 unknown；打包态始终有 BUILD_INFO，不走这里。
+        if commit == "unknown":
+            try:
+                import subprocess
+                commit = subprocess.run(
+                    ["git", "rev-parse", "HEAD"], cwd=str(root),
+                    capture_output=True, text=True, timeout=5,
+                ).stdout.strip() or commit
+            except Exception:
+                pass
     return {"version": version, "commit": commit, "build_time": build_time}
 
 

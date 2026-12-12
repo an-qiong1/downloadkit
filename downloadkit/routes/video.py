@@ -467,6 +467,10 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
         except Exception as e:
             logger.exception(f"[Proxy] 重新解析失败")
             # fall through，仍尝试用原始 URL 请求
+
+    # 刷新路径覆盖后必须重新校验（与快速路径一致）：
+    # 解析出的内网/元数据地址必须在此拒绝，不能被上面 except 吞掉。
+    _check_proxy_url(url)
     
     # 透传浏览器 Range 头，且对抖音 CDN 加上鉴权 Referer
     proxy_headers = {

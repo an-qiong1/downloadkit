@@ -163,6 +163,8 @@ def kill_exe():
         if not exe_pids():
             break
         time.sleep(0.5)
+    # 等单实例锁/窗口释放，避免下轮启动误判「已在运行」
+    time.sleep(2)
     return len(pids)
 
 
