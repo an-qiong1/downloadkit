@@ -94,7 +94,7 @@ downloadkit/
 │       ├── js/
 │       └── vendor/
 
-├── tests/                   # 测试用例（1884 passed / 7 skipped）
+├── tests/                   # 测试用例（基线见 docs/测试报告/ 下最近一次报告）
 ├── docs/                    # 使用说明、验证与优化报告
 ├── build/                   # 打包与验收脚本（build-release.ps1、test-exe-*）
 ├── run.py                   # 启动脚本

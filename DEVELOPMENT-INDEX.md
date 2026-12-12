@@ -9,9 +9,9 @@
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。**2026-12-07 用户确认 UI 收工**：订阅卡/设置页/侧边栏全量 MD3 化，选集弹窗（盗版影视遗留）已删；UI 阶段文档已归档至 [archive/planning](archive/planning/) 与 [archive/handoff](archive/handoff/)。最新变更见 `CHANGELOG.md` |
 | 软件 | v0.9.0（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例）。0.9.0 含双平台账号歌单、网易云 VIP 320k 直链、逐首试听与 Windows 交互对齐（详见 `CHANGELOG.md`） |
-| 浏览器插件 | v0.5.1（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量保留；2026-12-06 新增全平台通用识别/媒体嗅探/自动双模式下载（v0.5.0 功能，manifest 版本号未升）；native host 在 `native-host/` |
-| 测试基线 | 全量 pytest **1839 passed / 7 skipped**（2026-12-09，删除 NAS 版 7 个遗留测试后；跑前先退出 exe）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
-| 下载引擎 | 沿用 yt-dlp，不自研；音乐走八级源链（平台直链→itzo→gequbao→migu→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
+| 浏览器插件 | v0.5.1（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量保留；通用网页仅有限识别/媒体嗅探（v0.5.0 功能，manifest 版本号未升）；agent 端点仅支持抖音，music/generic 未支持时给出明确提示；native host 在 `native-host/` |
+| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准（2026-12-12 复验 1852 passed / 7 skipped / 0 failed）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
+| 下载引擎 | 沿用 yt-dlp，不自研；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
 | 网易云 MUSIC_U | 源码已改读环境变量 `DLK_MUSIC_U`；旧 token 仍在 Git 历史/公开 GitHub，用户拍板「历史先不管」，**AI 不擅自重写历史**；建议用户本人重新扫码作废旧 token |
 
 ### 产品定位（v1.3 决策，2026-12-06 修订）
@@ -32,10 +32,10 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 四层架构 + 三套部署判别（部分历史数字过时，以本文为准） |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加平台、调试、发版（发版流程以 exe 打包为准） |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源，Unreleased 按日期记） |
-| [docs/使用说明.md](docs/使用说明.md) | 新手图文教程。⚠ **截图仍是 2026-12-06 UI 优化前的旧版**，与现行界面不符，待用户安排重截 |
+| [docs/使用说明.md](docs/使用说明.md) | 新手图文教程。截图已于 2026-12-12 真机重截（4 张，与现行 8765 界面逐一对应） |
 | [docs/拆分server路由-交接文档-2026-12-09.md](docs/拆分server路由-交接文档-2026-12-09.md) | **进行中**：server.py 按域拆分（3967→1824 行，已拆 14 域 / 剩视频·歌单批处理·settings/update），含拆分模式、fastapi 0.141 坑位与剩余策略 |
 | [docs/交接文档-Windows交互与一致性优化-2026-12-08.md](docs/交接文档-Windows交互与一致性优化-2026-12-08.md) | 自用一致性优化 6 项清单 + Windows 交互改动全记录（拆 server.py 项已推进，见上行） |
-| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 八级源链、死源冷却等权威结论（含未结 TODO） |
+| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 音乐源链、死源冷却等历史结论（当时为八级，现为六级回退；含未结 TODO） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 实为 CLI 退出码约定（0/1/2），非贡献流程 |
 
 ### 归档（仅追溯，切勿当现行）
@@ -55,6 +55,7 @@
 2. 混有非本会话遗留改动时，只提交本次改过的文件，其余留给用户。
 3. 改服务端任意 `.py` → 全量 pytest（`pytest tests/ -q --ignore=tests/test_e2e_full_flow.py --ignore=tests/test_server_entry.py`），跑前退出 exe。
 4. 只动 `extension/` → 跑对应 `scripts/probe/*` + `background.js`/`content.js`/`popup.js` 三套 `node --check`。
+   P2-5 探针留存策略：`scripts/probe/` 下一次性探针归档到 `archive/probe/` 并登记用途；长期保留白名单 = `contract_verify_probe.py`、`pause_resume_probe.py`、`concurrency_fix_probe.py`、`vip_e2e_probe.py`、`home_playing_recognize_probe.py`、`flicker_probe.py`、`ui_merged_probe.py`、`queue_batch_probe.py`、`from_page_upgrade_probe.py`、`round2_fix_probe.py`、`recognition_signals_probe.py`、`switch_no_regress_probe.py`（其余为历史一次性取证，原位保留；大产物 `dist_previous_*` 已于 2026-12-12 移出仓库至 `C:\我的仓库\工作空间\项目\downloadkit_历史产物存档\`，可整块搬回）。
 5. **probe 绿 ≠ 功能可用**：probe 入口（`/video/{id}` 直接 goto）与用户真实路径（首页精选→点卡片→弹层→全屏）不一致；真机测试只有用户能跑，交付说清结论来自 probe 还是真机；每步单独真机复测，不攒批交付。
 6. Windows 中文文件显式 `encoding='utf-8'`；`PYTHONIOENCODING=utf-8`；禁 PowerShell `Out-File`/`>` 写中文 md；写文件显式 LF；终端 GBK 打不出 emoji 不算失败（把结果写进 UTF-8 文件再读）。
 7. `git status` 假 modified 用 `git diff --quiet` 判；SQLite 连接未释放时删库会 PermissionError；临时脚本/probe 产物用完即删，但**已跟踪的 probe JSON 是历史证据别误删**。
@@ -68,7 +69,7 @@
 12. native host manifest 由 `make_manifest.py` 生成别手写；host 必须是 PyInstaller 真 exe（bat 在 CREATE_NO_WINDOW 下起不来）；冻结后 `__file__` 在 `_MEIPASS`，找项目根用 `sys.executable`；拉起命令绝不漏 `run.py`。
 13. 服务不可用且带 `imageUrls` 时图文走 `chrome.downloads` 直下兜底，视频无直链必须靠服务。
 14. 抖音签名体系已换代，不能主动驱动分页：走 route 拦截页面自身请求，`has_more=0` 判完整性；登录过期返回 `incomplete/blocked_403`，不谎报成功。
-15. **全平台双模式（2026-12-06，v0.5.0 功能）**：插件注入 `<all_urls>`，`platform-detect.js` 分流抖音/通用；`generic-adapter.js` 提 og/JSON-LD/DOM 语义；`background.js` 用 webRequest 嗅探媒体并按 tab 归集。自动路由：音乐平台(163/kugou/kuwo/qq)→`/api/song-info`+`/api/download`；m3u8/mpd 或拿不准→`/api/video/download`；完整文件直链→`chrome.downloads` 直下，失败/异常小(视频<100KB、音频<50KB)自动转客户端。任务轮询按登记时 `options.pollPath` 选 `/api/download/`、`/api/video/`、`/api/agent/tasks/` 三端点之一；**不要**统一用 agent 端点（只实现抖音，music/generic 返回未实现）。前端工具端直角 MD3。
+15. **插件以抖音为主，通用网页有限支持（2026-12-06 起口径收敛）**：插件注入 `<all_urls>` 做抖音页面识别与媒体嗅探；`generic-adapter.js` 仅提取 og/JSON-LD/DOM 语义供展示，通用网页不做跨站通用下载承诺。音乐/通用页面走服务端现有 `/api/song-info` 与 `/api/video` 路由；`/api/agent/tasks/` 端点当前仅实现 `douyin_work`/`douyin_creator`，music/generic 等未支持类型返回明确提示（不静默失败）。任务轮询按登记时的 `options.pollPath` 选 `/api/download/`、`/api/video/`、`/api/agent/tasks/` 之一。前端工具端直角 MD3。
 
 ### 音乐/下载口径
 

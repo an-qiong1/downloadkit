@@ -111,6 +111,8 @@
 
 ### 插件全平台识别 + 自动双模式下载（2026-12-06）
 
+> 口径说明（2026-12-12 收敛）：以下为当时记录，现行口径为「抖音为主，通用网页有限支持」；agent 端点仅实现抖音，未支持类型给出明确提示。
+
 - 浏览器插件从「只认抖音」扩为猫爪式全平台：注入 `<all_urls>`，`platform-detect.js` 按域名分流，
   `generic-adapter.js` 从 og/JSON-LD/DOM 提取标题/作者/封面/媒体地址，抖音专用逻辑原样保留。
 - `background.js` 新增 webRequest 媒体嗅探（按 tab 归集、5 分钟时效）与全自动路由：
@@ -159,7 +161,7 @@
 - 软件主界面（`downloadkit/static/`）**解冻**，进入优化阶段，计划见 `PLAN-软件主界面优化-2026-12-06.md`。
 - 新增 `DEVELOPMENT-INDEX.md` 作为唯一现行开发入口（当前状态 + 常驻红线 + 文档导航）。
 - 27 份历史计划/交接/报告/被否决方向文档移入 `archive/` 四组并加归档状态标记；常驻工程红线提炼进总纲。
-- 修正 README「五级回退→八级源链」、文档索引；修正 DEVELOPMENT.md `git add .` 与红线冲突、ARCHITECTURE.md history 端点旧说法。
+- 修正 README「五级回退→八级源链」、文档索引；修正 DEVELOPMENT.md `git add .` 与红线冲突、ARCHITECTURE.md history 端点旧说法。（历史口径，当时为八级，后降至六级）
 
 > **插件版本口径（2026-12-05）**：界面重构计划 M5→M8 期间穿插了「批量暂停/继续」等功能，
 > `extension/manifest.json` 的实际版本已到 **0.4.4**（popup footer 同步显示 v0.4.4）。
@@ -725,7 +727,7 @@ QQ 音乐搜索很好用（比汽水强得多）但直链被风控挡住；等�
     且影响归一化匹配。酷我无公开歌单接口，`get_playlist` 明确抛
     ValueError，`detect_platform` 加了容错避免它影响其他平台。
   - **剔除两个失效下载源**：itzo（DNS 解析失败，每次都白等一次超时）、
-    migu（接口返回 HTML）。下载链从 8 级降到 6 级。
+    migu（接口返回 HTML）。下载链从 8 级降到 6 级。（历史口径，当时为八级，后降至六级）
   - **下载链重排 + 去重**：原先 8 段 `if not result:` 复制粘贴，
     改成 `_try()` 辅助函数；顺序按实测耗时排
     （gequbao 1.9s → kuwo 1.4s → kugou 1.3s → soda 2.6s → yt-dlp）。

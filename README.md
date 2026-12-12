@@ -16,7 +16,8 @@
 
 **下载能力**
 
-- **音乐下载**：网易云、QQ 音乐、酷狗、酷我、汽水等多源，**八级回退**（平台直链 → itzo → gequbao → migu → kuwo → kugou → soda → yt-dlp 兜底；itzo/migu 已作死源移除），MP3 带 ID3 标签；单曲 / 搜索选曲 / 歌单批量
+- **音乐下载**：网易云、QQ 音乐、酷狗、酷我、汽水等多源，**六级回退（VIP 直链另计）**（平台直链 → gequbao → kuwo → kugou → soda → yt-dlp 兜底；VIP 官方直链单独走，不计入六级；itzo/migu 已作死源移除），MP3 带 ID3 标签；单曲 / 搜索选曲 / 歌单批量
+  > 注：QQ 音乐单曲链接暂不支持解析，请用搜索选曲；歌单/搜索正常。
 - **视频下载**：抖音（无水印）、B站、YouTube、小红书，外加 generic 兜底（任意网页/直链）
 - **资源解析**：`L0 直链 → L1 yt-dlp 静态解析 → L2 浏览器嗅探` 三层降级；多行输入批量解析、播放页选集展开、多流勾选、解析期 Referer 透传
 - **探测能力**：书签 HTML 导入 → 批量并发探测 → 勾选批量下载，按剧名建子目录；已并入资源解析页，不再有独立 Tab
@@ -25,7 +26,7 @@
 
 **管理能力**
 
-- **下载队列**：暂停/恢复/重试/取消、断点续传、进度保留、一键重试全部失败、完成项点行直接打开文件
+- **下载队列**：暂停/恢复/重试/取消、同源断点续传（换源重下）、进度显示（队列为内存态，重启需重新添加）、一键重试全部失败、完成项点行直接打开文件
 - **文件管理**：分类目录浏览、勾选删除、打开目录（全链路路径安全校验）
 - **下载历史**：SQLite 持久化，搜索与清理
 - **我的歌单**：收藏歌单，一键批量下载
@@ -41,7 +42,7 @@
 
 ### 方案一：Windows 桌面（推荐）
 
-**直接用打包版**：双击 `dist/downloadkit.exe`（无需 Python）。重新打包：
+**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.0.exe`，无需 Python）。重新打包：
 
 ```powershell
 powershell -File build\build-release.ps1
@@ -141,7 +142,7 @@ downloadkit queue open <task_id>       # 打开产物文件并移出列表
 
 ## 下载原理
 
-1. 音乐搜索走网易云 / QQ 音乐官方接口；下载按**八级回退**逐级尝试（平台直链 → itzo → gequbao → migu → kuwo → kugou → soda → yt-dlp），itzo/migu 已作死源移除
+1. 音乐搜索走网易云 / QQ 音乐官方接口；下载按**六级回退**逐级尝试（平台直链 → gequbao → kuwo → kugou → soda → yt-dlp），VIP 官方直链另计；itzo/migu 已作死源移除
 2. 视频按平台分发到 `downloadkit/video_service.py`（`detect_platform` → `parse_url` → `download_parsed`），UI 与 CLI 共用同一套逻辑
 3. 通用网页走三层降级：直链识别 → yt-dlp 静态解析 → 浏览器嗅探（DrissionPage + Edge，可过 WAF）
 4. 断点续传只对**同一来源 URL** 生效，换源一律重下，避免拼接出坏文件
@@ -153,7 +154,7 @@ downloadkit/              # 核心 Python 包
 ├── cli.py                # CLI 入口（click + rich）
 ├── video_service.py      # 视频平台分发共享层（server 与 CLI 共用）
 ├── searcher.py           # 聚合搜索
-├── downloader.py         # 下载引擎（多源回退、断点续传）
+├── downloader.py         # 下载引擎（六级回退、同源断点续传）
 ├── download_queue.py     # 下载队列
 ├── playlist.py           # 歌单解析
 ├── platforms/            # 音乐平台适配（netease, qqmusic, itzo, gequbao, migu…）
@@ -172,7 +173,7 @@ downloadkit/              # 核心 Python 包
 server.py                 # Web 后端（FastAPI，路由在 downloadkit/routes/ 分域，共 110 条）
 run.py                    # 桌面启动（WebView2 窗口 + 托盘 + 单实例）
 build/                    # 打包与验收脚本（build-release.ps1、test-exe-*）
-tests/                    # 测试用例（1884 passed / 7 skipped）
+tests/                    # 测试用例（基线见 docs/测试报告/ 下最近一次报告）
 docs/                     # 使用说明（图文）、验证与优化报告
 DEVELOPMENT-INDEX.md      # 现行开发入口（状态/红线/文档导航）
 PLAN-软件主界面优化-2026-12-06.md  # 本轮软件 UI 优化计划
@@ -237,7 +238,7 @@ allow_origins = ["http://127.0.0.1:8765", "http://localhost:8765"]
 ## 测试
 
 ```bash
-# 全量（当前 1785 passed / 6 skipped）
+# 全量（以 docs/测试报告/ 下最近一次带日期报告为准）
 $env:PYTHONIOENCODING='utf-8'; .\.venv\Scripts\python.exe -m pytest tests -q
 
 # 指定用例
@@ -270,7 +271,7 @@ python build\test-exe-douyin.py             # 抖音 9 项
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 分层架构、三套部署形态判别、功能落差 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加新平台、调试与发版 |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源） |
-| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 八级源链、死源冷却等权威结论 |
+| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 音乐源链、死源冷却等历史结论（当时为八级，现为六级回退） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | CLI 退出码约定（0/1/2），非贡献流程 |
 
 历史文档已移入 [archive/](archive/)（planning / handoff / reports / rejected 四组，每份头部有状态标记，仅作追溯，不作现行依据）。
