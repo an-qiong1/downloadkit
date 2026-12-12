@@ -47,10 +47,18 @@ def _make_pl(name="周杰伦全集", songs=None):
 
 
 def _patch_run_async(monkeypatch, value):
-    """把 cli.run_async 替换为直接返回值，绕过 asyncio.run。"""
+    """把 cli.run_async 替换为直接返回值，绕过 asyncio.run。
+    P2-4：丢弃未 await 的协程会触发 RuntimeWarning「never awaited」；
+    这里显式 close() 并记录，避免空转绿灯。"""
+    seen = []
     def _noop(coro):
+        seen.append(coro)
+        close = getattr(coro, "close", None)
+        if callable(close):
+            close()
         return value
     monkeypatch.setattr(cli, "run_async", _noop)
+    return seen
 
 
 # ============================ playlist --dry-run ============================
