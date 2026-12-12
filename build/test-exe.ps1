@@ -38,14 +38,25 @@ foreach ($c in $children) {
     }
 }
 
-# Find port
+# Find port —— 前缀匹配 + 端口归属双重确认；一次通过即通过，禁止以重跑恢复作为放行理由
 Write-Host ""
 Write-Host "=== Test 2: Find port ===" -ForegroundColor Cyan
-$ports = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
-    Where-Object { $allPids -contains $_.OwningProcess -and $_.LocalPort -ge 8765 -and $_.LocalPort -le 8800 } |
-    Select-Object -ExpandProperty LocalPort -Unique
+$ports = @()
+$deadline = (Get-Date).AddSeconds(30)
+while (-not $ports -and (Get-Date) -lt $deadline) {
+    $allPids = @($procId)
+    $children = Get-CimInstance Win32_Process -Filter "ParentProcessId=$procId" -ErrorAction SilentlyContinue
+    foreach ($c in $children) { if ($c.Name -like "downloadkit*") { $allPids += $c.ProcessId } }
+    $ports = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+        Where-Object { $allPids -contains $_.OwningProcess -and $_.LocalPort -ge 8765 -and $_.LocalPort -le 8800 } |
+        Select-Object -ExpandProperty LocalPort -Unique)
+    if (-not $ports) { Start-Sleep -Seconds 1 }
+}
 if (-not $ports) {
-    Write-Host "FAILED: No listening port" -ForegroundColor Red
+    Write-Host "FAILED: No listening port (30s 内未确认)" -ForegroundColor Red
+    Write-Host "--- 当前 downloadkit 进程快照（失败诊断，不许静默超时）---" -ForegroundColor Yellow
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -like "downloadkit*" } |
+        Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize | Out-String | Write-Host
     if (Test-Path $logFile) { Get-Content $logFile -Tail 20 }
     exit 1
 }
@@ -62,6 +73,20 @@ try {
     Write-Host "  GET /api/settings/get  : $($r.StatusCode), $($r.Content.Length) bytes" -ForegroundColor Green
 } catch {
     Write-Host "  GET /api/settings/get  : FAIL: $($_.Exception.Message)" -ForegroundColor Red
+}
+
+# 3a2. 构建溯源：/api/version 的 commit 必须等于当前 git HEAD（禁止手工维护）
+try {
+    $expectedCommit = (& git -C $Root rev-parse HEAD 2>$null | Out-String).Trim()
+    $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/version" -UseBasicParsing -TimeoutSec 5
+    $v = $r.Content | ConvertFrom-Json
+    if ($v.commit -and $v.commit -eq $expectedCommit) {
+        Write-Host "  GET /api/version : $($v.version) @ $($v.commit.Substring(0,8)) (matches HEAD)" -ForegroundColor Green
+    } else {
+        Write-Host "  GET /api/version : FAIL: commit=$($v.commit) expected=$expectedCommit" -ForegroundColor Red
+    }
+} catch {
+    Write-Host "  GET /api/version : FAIL: $($_.Exception.Message)" -ForegroundColor Red
 }
 
 # 3b. Download dir info (new endpoint)

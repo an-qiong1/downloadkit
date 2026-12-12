@@ -392,6 +392,46 @@ async def debug_last_parse():
     return _last_parse_result
 
 
+def _check_proxy_url(u: str):
+    """代理目标必须是公网 http(s)，禁止内网/元数据地址（防 SSRF）。
+
+    不做字符串前缀匹配（2130706433 / 0x7f000001 / ::ffff:127.0.0.1 都能绕过），
+    而是把 host 解析成 IP 后用 ipaddress 判定：回环/私有/链路本地/保留段全拒。
+
+    安全口径：**每次调用都重新 getaddrinfo 并逐 IP 判定，不做任何缓存**。
+    早期版本试过「TTL 内复用上轮同 host 的公网结论」，但一旦把上一轮解析到的
+    IP 集合当成可复用事实，DNS 重绑定（同一域名先后解析到公网与内网）即可绕过，
+    属于典型 TOCTOU 窗口。故删除缓存，宁可多解析一次，也不留绕过面。
+    """
+    import socket, ipaddress
+    from urllib.parse import urlparse
+    if not u.startswith(('http://', 'https://')):
+        raise HTTPException(400, "不支持的URL协议")
+    try:
+        host = (urlparse(u).hostname or "").lower()
+    except Exception:
+        raise HTTPException(400, "URL 格式错误")
+    if not host:
+        raise HTTPException(400, "URL 格式错误")
+    # localhost 名义地址直接拒
+    if host == "localhost" or host.endswith(".localhost"):
+        raise HTTPException(400, "不允许代理内网地址")
+    try:
+        # getaddrinfo 会把十进制/十六进制 IPv4、IPv4映射IPv6 都解析成真实 IP
+        infos = socket.getaddrinfo(host, None)
+    except Exception:
+        raise HTTPException(400, "URL 主机名无法解析")
+    for fam, _, _, _, sockaddr in infos:
+        ip_str = sockaddr[0]
+        try:
+            ip = ipaddress.ip_address(ip_str)
+        except ValueError:
+            raise HTTPException(400, "URL 主机名解析异常")
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            raise HTTPException(400, "不允许代理内网地址")
+
+
 @router.get("/api/media/proxy")
 async def media_proxy(request: Request, url: str = Query(...), video_url: str = Query(None)):
     """代理获取媒体资源（透传Range头 + 全量缓冲）
@@ -405,48 +445,7 @@ async def media_proxy(request: Request, url: str = Query(...), video_url: str = 
     - 只传分享链接 → 重新解析获取最新地址（刷新路径）
     - 解析结果接受 VIDEO 和 ANIMATED（实况视频）两种类型
     """
-    # host→是否公网 判定缓存：拖进度条每次请求都会走到这里，
-    # 同一个 host 没必要反复 getaddrinfo（第四轮 P6）。
-    _host_public_cache = {}
-
-    def _check_proxy_url(u: str):
-        """代理目标必须是公网 http(s)，禁止内网/元数据地址（防 SSRF）。
-
-        不做字符串前缀匹配（2130706433 / 0x7f000001 / ::ffff:127.0.0.1 都能绕过），
-        而是把 host 解析成 IP 后用 ipaddress 判定：回环/私有/链路本地/保留段全拒。
-        """
-        import socket, ipaddress
-        from urllib.parse import urlparse
-        if not u.startswith(('http://', 'https://')):
-            raise HTTPException(400, "不支持的URL协议")
-        try:
-            host = (urlparse(u).hostname or "").lower()
-        except Exception:
-            raise HTTPException(400, "URL 格式错误")
-        if not host:
-            raise HTTPException(400, "URL 格式错误")
-        # localhost 名义地址直接拒
-        if host == "localhost" or host.endswith(".localhost"):
-            raise HTTPException(400, "不允许代理内网地址")
-        if _host_public_cache.get(host):
-            return  # 已确认公网，直接放行
-        try:
-            # getaddrinfo 会把十进制/十六进制 IPv4、IPv4映射IPv6 都解析成真实 IP
-            infos = socket.getaddrinfo(host, None)
-        except Exception:
-            raise HTTPException(400, "URL 主机名无法解析")
-        for fam, _, _, _, sockaddr in infos:
-            ip_str = sockaddr[0]
-            try:
-                ip = ipaddress.ip_address(ip_str)
-            except ValueError:
-                raise HTTPException(400, "URL 主机名解析异常")
-            if (ip.is_private or ip.is_loopback or ip.is_link_local
-                    or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
-                raise HTTPException(400, "不允许代理内网地址")
-        # 全部 IP 都是公网才缓存（内网每次都拒绝，不吃缓存，避免 DNS 重绑定绕过）
-        _host_public_cache[host] = True
-
+    # 每次请求都重新解析并逐 IP 校验，不做任何缓存（防 DNS 重绑定绕过 SSRF 防护）。
     _check_proxy_url(url)
 
     # 快速路径：前端传了已解析的视频URL，直接使用（覆盖后必须重新校验）

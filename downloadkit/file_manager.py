@@ -32,18 +32,21 @@ def normalize_path(file_path: str) -> str:
     Returns:
         标准化后的路径字符串
     """
-    # 移除空字节（防止 null byte 注入）
-    file_path = file_path.replace('\x00', '')
-    
-    # 使用 PurePosixPath 处理正斜杠，统一处理
-    # 然后转换回字符串
-    normalized = PurePosixPath(file_path).as_posix()
-    
-    # 移除开头的斜杠（防止绝对路径）
-    while normalized.startswith('/'):
-        normalized = normalized[1:]
-    
-    return normalized
+    # P2-6：统一规范化 URL 解码去 NUL、反斜杠转正斜杠、按段白名单化，
+    # 一次性覆盖盘符 / UNC / 设备名 / ADS / .. 穿越。
+    decoded = unquote(file_path).replace(chr(0), "")
+    normalized = decoded.replace(chr(92)+chr(92), "/").replace(chr(92), "/")
+    parts = []
+    for seg in normalized.split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == ".." or ":" in seg:
+            return ""
+        parts.append(seg)
+    joined = "/".join(parts)
+    if len(joined) >= 2 and joined[1] == ":":
+        return ""
+    return joined
 
 
 def has_traversal_pattern(file_path: str) -> bool:

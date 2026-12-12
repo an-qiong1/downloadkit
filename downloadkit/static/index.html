@@ -166,7 +166,7 @@
               </div><div id="sub-poller-status" style="display:none"></div></div>
             </details>
           </section>
-          <details class="strategy-card" id="sub-check-strategy"><summary class="adv-sub-summary strategy-summary"><span>本次检查设置</span><span class="strategy-hint">只影响下一次手动检查</span></summary>
+          <details class="strategy-card" id="sub-check-strategy"><summary class="adv-sub-summary strategy-summary"><span>本次检查设置</span><span class="strategy-hint">只影响本次手动检查，不改订阅设置</span></summary>
             <div class="adv-sub-panel"><label class="adv-sub-check"><input type="checkbox" class="switch" id="strat-download" checked>发现新作品就下载</label>
               <label>单轮最多 <select class="search-input compact" id="strat-maxnew"><option value="1">1 个</option><option value="3">3 个</option><option value="5">5 个</option><option value="0">不限</option></select></label>
               <label>下载范围 <select class="search-input compact" id="strat-scope"><option value="">跟随各创作者设置</option><option value="only_new">仅新作品</option><option value="backfill_n">往回补 N 个</option><option value="all">全部补下</option></select></label>
@@ -498,6 +498,7 @@
                   <div>
                     <div class="about-name">DownloadKit <span id="setting-version">v0.9.0</span></div>
                     <div class="about-desc">程序在本机运行，下载内容只保存在你设置的目录里。</div>
+                    <div class="about-desc" id="about-build-info" style="font-size:11px;opacity:.7">构建信息加载中…</div>
                   </div>
                 </div>
                 <button class="btn btn-secondary" id="open-help"><i data-lucide="circle-help"></i>常见问题与解答</button>

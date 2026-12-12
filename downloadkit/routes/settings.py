@@ -20,6 +20,40 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+@router.get("/api/version")
+async def api_version():
+    """返回版本与构建溯源信息（commit / 构建时间），供关于页展示。
+
+    BUILD_INFO.json 由 build-release.ps1 在构建成功后写入并随产物分发：
+    冻结态（PyInstaller）从 exe 同目录读，源码态从仓库根读。
+    """
+    import json
+    import sys
+    from pathlib import Path
+    if getattr(sys, "frozen", False):
+        root = Path(sys.executable).resolve().parent
+    else:
+        root = Path(__file__).resolve().parent.parent.parent
+    version = "0.9.0"
+    commit = "unknown"
+    build_time = "unknown"
+    try:
+        from downloadkit import __version__
+        version = __version__
+    except Exception:
+        pass
+    p = root / "BUILD_INFO.json"
+    if p.exists():
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            commit = d.get("commit", commit)
+            build_time = d.get("build_time", build_time)
+            version = d.get("version", version)
+        except Exception:
+            pass
+    return {"version": version, "commit": commit, "build_time": build_time}
+
+
 
 # ========== 设置接口 ==========
 

@@ -4,6 +4,17 @@
   // 系统代理探测值（settings/get 附带），「跟随系统」态回显与测试都用它
   var systemProxyValue = '';
 
+  // ========== 加载构建溯源信息（关于页）==========
+  function loadBuildInfo() {
+    var el = document.getElementById('about-build-info');
+    if (!el) return;
+    api('/api/version').then(function(d) {
+      el.textContent = '版本 ' + (d.version || '-') + ' · 提交 ' + String(d.commit || '-').slice(0, 8) + ' · 构建 ' + (d.build_time || '-');
+    }).catch(function() { el.textContent = ''; });
+  }
+  document.addEventListener('DOMContentLoaded', loadBuildInfo);
+
+
   // ========== 加载设置 ==========
   window.loadSettings = function() {
     api('/api/settings/get').then(function(data) {

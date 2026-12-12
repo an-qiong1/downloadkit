@@ -89,6 +89,28 @@ Move-Item -Force "dist\downloadkit.exe" (Join-Path "dist" $ExeName)
 $exeSize = [math]::Round((Get-Item (Join-Path "dist" $ExeName)).Length / 1MB, 2)
 Write-Host "  PyInstaller done (EXE: $ExeName, $exeSize MB)" -ForegroundColor Green
 
+# === 3.5 构建溯源：写 BUILD_INFO.json（验收硬要求，禁止手工维护）===
+# version 取自 pyproject.toml，commit 取构建时的 git HEAD，build_time 取当前时间。
+# 三处落盘：仓库根（源码态/测试读取）、dist\（exe 同目录，冻结态读取）、
+# 便携包目录（随 zip 一起分发）。UTF-8 无 BOM，避免 json.loads 报 BOM 错。
+$Commit = ""
+try {
+    $Commit = (& git -C $Root rev-parse HEAD 2>$null | Out-String).Trim()
+} catch { $Commit = "" }
+if (-not $Commit) { $Commit = "unknown" }
+$BuildTime = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+$BuildInfo = [ordered]@{
+    version    = $Version
+    commit     = $Commit
+    build_time = $BuildTime
+    note       = "由 build-release.ps1 在构建成功后自动写入；commit 取自 git HEAD，勿手工改"
+}
+$BuildInfoJson = $BuildInfo | ConvertTo-Json -Compress
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path $Root "BUILD_INFO.json"), $BuildInfoJson, $utf8NoBom)
+[System.IO.File]::WriteAllText((Join-Path "dist" "BUILD_INFO.json"), $BuildInfoJson, $utf8NoBom)
+Write-Host "  BUILD_INFO: version=$Version commit=$($Commit.Substring(0, [Math]::Min(8, $Commit.Length))) build_time=$BuildTime" -ForegroundColor Green
+
 # === 4. 打包便携压缩包（exe + ffmpeg + downloads + 说明） ===
 Write-Host ""
 Write-Host "[4/4] Packaging portable zip..." -ForegroundColor Yellow
@@ -99,6 +121,9 @@ New-Item -ItemType Directory -Force -Path $PortableDir | Out-Null
 
 # 1) exe 本体（已重命名为带版本号的名字）
 Copy-Item (Join-Path "dist" $ExeName) $PortableDir -Force
+
+# 1b) 构建溯源文件随包分发（冻结态从 exe 同目录读取）
+Copy-Item (Join-Path $Root "BUILD_INFO.json") $PortableDir -Force
 
 # 2) ffmpeg / ffprobe 随包——朋友机器不装 ffmpeg 也能合并 B 站音视频、转码音乐
 $BinDir = Join-Path $Root "build\bin"

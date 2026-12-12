@@ -241,6 +241,11 @@ def _resolve_open_file(path: str) -> Path:
     if not path:
         raise HTTPException(400, "缺少文件路径")
 
+    # P2-6：绝对路径一律拒绝，不能靠递归查找兜底越界
+    _p = path.replace(chr(92), "/")
+    if _p.startswith("/") or (len(_p) >= 2 and _p[1] == ":"):
+        raise FileOutsideBaseError()
+
     try:
         direct = safe_download_path(path, download_dir, check_exists=True)
     except HTTPException as e:

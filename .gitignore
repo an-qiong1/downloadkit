@@ -70,6 +70,9 @@ Thumbs.db
 *.tmp
 video_url.txt
 
+# 构建溯源文件由 build-release.ps1 生成，不入库（随产物分发）
+BUILD_INFO.json
+
 # ── native messaging host 构建产物（由 build_host.bat 生成） ──────────
 native-host/dist/
 native-host/__pycache__/

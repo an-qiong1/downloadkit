@@ -127,6 +127,7 @@ def wait_port(before_pids, limit=90):
         if ports:
             return ports[0]
         time.sleep(1)
+    _dump_processes_on_failure('端口等待超时')
     return None
 
 

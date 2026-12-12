@@ -188,7 +188,8 @@ app = FastAPI(title="DownloadKit", description="Multi-platform resource download
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:8765", "http://localhost:8765"],
+    # 端口不写死：run.py 的 find_available_port 会在 8765 被占时顺延到 8800 等端口；主机仍由 LocalOnlyMiddleware 把守。
+    allow_origin_regex=r"^http://(127\.0\.0\.1|localhost)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -228,17 +229,17 @@ class LocalOnlyMiddleware(BaseHTTPMiddleware):
         origin = (request.headers.get("origin") or "").strip().lower()
         if origin:
             from urllib.parse import urlparse
-            # 浏览器扩展的 chrome-extension:// / moz-extension:// 来源必须放行，
-            # 否则插件 popup 调本地服务的所有请求都会被 403（下载功能全断）。
-            # Origin: null 来自 file:// 页面/沙箱 iframe，本机工具场景也放行。
-            if (origin.startswith(("chrome-extension://", "moz-extension://"))
-                    or origin == "null"):
-                pass
-            else:
-                oh = (urlparse(origin).hostname or "").lower()
-                if oh not in _ALLOWED_HOSTS:
-                    logger.warning(f"[Security] 拒绝非本机 Origin: {origin!r} path={request.url.path}")
+            parsed = urlparse(origin)
+            ext_id = (parsed.hostname or "").lower()
+            if origin == "null":
+                pass  # file:// 本机工具场景
+            elif parsed.scheme in ("chrome-extension", "moz-extension"):
+                if ext_id != "mnggeflphfhnlfjaolkjegmnokcbgeij":
+                    logger.warning(f"[Security] 拒绝非本扩展 Origin: {origin!r} path={request.url.path}")
                     return JSONResponse({"detail": "forbidden"}, status_code=403)
+            elif (parsed.hostname or "").lower() not in _ALLOWED_HOSTS:
+                logger.warning(f"[Security] 拒绝非本机 Origin: {origin!r} path={request.url.path}")
+                return JSONResponse({"detail": "forbidden"}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
