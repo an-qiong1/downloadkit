@@ -72,3 +72,63 @@ def test_normalize_path_blocks_windows_traversal():
     assert normalize_path("//server/share/file.mp3") == "server/share/file.mp3"
     assert normalize_path("a/stream.mp3:ads") == ""
     assert normalize_path("/absolute/file.mp3") == "absolute/file.mp3"
+
+
+def test_proxy_refresh_path_rechecks_resolved_url(monkeypatch):
+    """刷新路径把 video_url 覆盖成内网地址时必须再次校验并拒绝（防 SSRF 绕过）。"""
+    import asyncio
+    import socket
+    import types
+    import ipaddress
+    from fastapi import HTTPException
+    from downloadkit.douyin import ContentType
+    import downloadkit.douyin as douyin_mod
+
+    def _fake_getaddrinfo(host, *a, **kw):
+        # IP 字面量返回其本身（内网判定才准），域名统一返回公网 IP
+        try:
+            ip = ipaddress.ip_address(host)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (str(ip), 0))]
+        except ValueError:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", _fake_getaddrinfo)
+
+    class _FakeContent:
+        video_url = "http://169.254.169.254/latest/meta-data"
+        content_type = ContentType.VIDEO
+
+    async def _fake_fetch(_url):
+        return _FakeContent()
+
+    monkeypatch.setattr(douyin_mod, "fetch_content", _fake_fetch)
+
+    from downloadkit.routes.video import media_proxy
+    req = types.SimpleNamespace(headers={})
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(media_proxy(req, url="https://v.douyin.com/abc", video_url=None))
+    assert exc.value.status_code == 400
+
+
+def test_build_release_writes_build_info():
+    """构建脚本必须自动写 BUILD_INFO.json，字段含 version/commit/build_time。"""
+    src = (ROOT / "build" / "build-release.ps1").read_text(encoding="utf-8")
+    assert "BUILD_INFO.json" in src
+    assert "rev-parse HEAD" in src
+    for field in ("version", "commit", "build_time"):
+        assert field in src
+
+
+def test_api_version_reads_build_info_commit():
+    """/api/version 在 BUILD_INFO 存在时返回其 commit，与文件一致。"""
+    import asyncio
+    import json
+    from downloadkit.routes.settings import api_version
+
+    info_path = ROOT / "BUILD_INFO.json"
+    if not info_path.exists():
+        pytest.skip("BUILD_INFO.json 未生成（尚未构建）")
+    d = json.loads(info_path.read_text(encoding="utf-8"))
+    r = asyncio.run(api_version())
+    assert r["commit"] == d["commit"]
+    assert r["version"] == d["version"]
