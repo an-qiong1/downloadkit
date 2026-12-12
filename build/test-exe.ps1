@@ -12,7 +12,12 @@ $logFile = Join-Path $Root "dist\downloadkit.log"
 $wait = 25
 
 Remove-Item -Force $logFile -ErrorAction SilentlyContinue
-Get-Process -Name "downloadkit*" -ErrorAction SilentlyContinue | Stop-Process -Force
+function Kill-Downloadkit {
+    Get-Process -Name "downloadkit*" -ErrorAction SilentlyContinue | Stop-Process -Force
+    # 等单实例锁/窗口释放，避免新进程误判「已在运行」
+    Start-Sleep -Seconds 2
+}
+Kill-Downloadkit
 
 Write-Host "=== Test 1: Launch EXE ===" -ForegroundColor Cyan
 $proc = Start-Process -FilePath $exe -PassThru
@@ -25,6 +30,7 @@ $proc.Refresh()
 if ($proc.HasExited) {
     Write-Host "FAILED: Process exited" -ForegroundColor Red
     if (Test-Path $logFile) { Get-Content $logFile -Tail 20 }
+    Kill-Downloadkit
     exit 1
 }
 Write-Host "OK: Process alive" -ForegroundColor Green
@@ -58,6 +64,7 @@ if (-not $ports) {
     Get-CimInstance Win32_Process | Where-Object { $_.Name -like "downloadkit*" } |
         Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize | Out-String | Write-Host
     if (Test-Path $logFile) { Get-Content $logFile -Tail 20 }
+    Kill-Downloadkit
     exit 1
 }
 $port = $ports[0]
