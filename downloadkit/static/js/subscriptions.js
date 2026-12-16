@@ -435,6 +435,11 @@
       if (r.baselined) {
         showMsg('<b>' + escHtml(r.nickname || '') + '</b>：' + escHtml(r.message), 'ok');
         toast('已建立基线，不下载存量作品', 'success');
+      } else if (r.queued > 0 || r.backfilled > 0) {
+        // 2026-12-16：补下的历史作品也算「有结果」，不能被 new_count==0
+        // 的「没有新作品」吞掉——用户设了补下范围就是想把历史作品下下来。
+        showMsg('<b>' + escHtml(r.nickname || '') + '</b>：' + escHtml(r.message), 'ok');
+        toast('已加入下载队列 ' + (r.queued || r.backfilled) + ' 个', 'success');
       } else if (r.new_count === 0) {
         showMsg('<b>' + escHtml(r.nickname || '') + '</b>：没有新作品', 'ok');
       } else {

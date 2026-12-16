@@ -115,16 +115,28 @@ async def api_video_parse(req: VideoParseRequest):
     try:
         if platform == 'douyin':
             content = await fetch_content(url)
-            # 实况照片：从 motion_photo_pairs 提取全部配对数据
+            # 实况照片：展示全部图片，其中命中 motion_pairs 的挂 video_url。
+            # 2026-12-16 修复：此前只遍历 motion_pairs（1 对），把轮播里其它
+            # 普通图全丢了 —— 3 图 1 实况只显示 1 张。现改为以 content.images
+            # 全集为准，用实况对的 img url 反查匹配（resolve_note 的 images 是
+            # 全部图、motion_pairs 是其中带实况的那几张，URL 一致）。
             live_video_urls = []
             live_images = []
-            if content.content_type == ContentType.ANIMATED and content.motion_photo_pairs:
-                for pair in content.motion_photo_pairs:
-                    live_images.append({
-                        "url": pair.image.url,
-                        "video_url": pair.video.url
-                    })
+            if content.content_type == ContentType.ANIMATED:
+                # img url -> video url（实况对）
+                motion_by_img = {}
+                for pair in content.motion_photo_pairs or []:
+                    motion_by_img[pair.image.url] = pair.video.url
                     live_video_urls.append(pair.video.url)
+                # 正常轮播 resolve_note 会填满 images；若为空则退回实况对的图兜底
+                source_images = list(content.images or [])
+                if not source_images:
+                    source_images = [pair.image for pair in (content.motion_photo_pairs or [])]
+                for img in source_images:
+                    item = {"url": img.url}
+                    if img.url in motion_by_img:
+                        item["video_url"] = motion_by_img[img.url]
+                    live_images.append(item)
             else:
                 live_images = [{"url": img.url} for img in content.images] if content.images else []
             

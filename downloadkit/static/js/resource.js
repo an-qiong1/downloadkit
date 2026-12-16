@@ -410,12 +410,16 @@
       html += '<div class="preview-body">';
 
       // 实况照片横幅（MD3 token 配色，不再内联 hex）
+      // 2026-12-16：轮播里既有实况图也有普通图，全部展示；实况数单独标出，
+      // 不再把整组说成「N 张实况」（此前后端只传实况对、前端又见图就打实况标）。
+      var liveCount = liveImages.filter(function(img) { return img && img.video_url; }).length;
       html += '<div class="live-banner">' +
         '<span class="live-banner-chip"><i data-lucide="sparkles"></i>实况照片</span>' +
-        '<span class="live-banner-count">' + liveImages.length + ' 张</span>' +
+        '<span class="live-banner-count">' + liveImages.length + ' 张' +
+          (liveCount ? '（' + liveCount + ' 张实况）' : '') + '</span>' +
       '</div>';
 
-      // 图片网格（同普通图文）
+      // 图片网格（同普通图文）；只有真正带 video_url 的才打「实况」角标
       if (liveImages.length > 0) {
         var liveDataKey = '_live_gallery_' + Date.now();
         window[liveDataKey] = liveImages;
@@ -423,10 +427,11 @@
         html += '<div class="' + gridClass + '">';
         liveImages.forEach(function(img, idx) {
           var imgUrl = img.url || img;
+          var isLive = !!(img && img.video_url);
           html += '<div class="preview-gallery-item" data-gallery="' + liveDataKey + '" data-index="' + idx + '">' +
-            '<img src="' + escAttr(imgUrl) + '" alt="实况照片 ' + (idx + 1) + '" loading="lazy">' +
+            '<img src="' + escAttr(imgUrl) + '" alt="' + (isLive ? '实况照片 ' : '图片 ') + (idx + 1) + '" loading="lazy">' +
             '<span class="gallery-index">' + (idx + 1) + '/' + liveImages.length + '</span>' +
-            '<span class="live-badge"><i data-lucide="sparkles" style="width:11px;height:11px"></i> 实况</span>' +
+            (isLive ? '<span class="live-badge"><i data-lucide="sparkles" style="width:11px;height:11px"></i> 实况</span>' : '') +
           '</div>';
         });
         html += '</div>';
