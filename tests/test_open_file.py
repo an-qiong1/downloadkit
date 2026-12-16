@@ -121,6 +121,45 @@ async def test_api_open_file_404_when_missing(dl_dir):
     assert ei.value.status_code == 404
 
 
+# ---------------- POST /api/open-dir（2026-12-16 修「找不到目录」）----------------
+
+
+@pytest.mark.asyncio
+async def test_api_open_dir_bare_filename_finds_subdir(dl_dir, monkeypatch):
+    """队列行只给裸文件名，必须打开它真正所在的 videos/ 分类子目录。
+
+    修复前 api_open_dir 直接拿 safe_download_path('x.mp4') 查下载根目录，
+    文件其实在子目录里 → 404「找不到目录」。
+    """
+    monkeypatch.setattr(files_mod, "_is_container", lambda: True)
+    monkeypatch.setenv("NAS_FILES_PATH", "/volume1/files")
+
+    info = await server.api_open_dir(server.OpenDirRequest(path=VIDEO_NAME))
+
+    assert info["status"] == "headless"
+    assert Path(info["path"]).resolve() == (dl_dir / "videos").resolve()
+    assert info["rel_path"].replace("\\", "/") == "videos"
+
+
+@pytest.mark.asyncio
+async def test_api_open_dir_empty_opens_download_root(dl_dir, monkeypatch):
+    """空路径仍是打开下载根目录（老行为不能丢）"""
+    monkeypatch.setattr(files_mod, "_is_container", lambda: True)
+
+    info = await server.api_open_dir(server.OpenDirRequest(path=""))
+
+    assert info["status"] == "headless"
+    assert Path(info["path"]).resolve() == dl_dir.resolve()
+    assert info["rel_path"] == ""
+
+
+@pytest.mark.asyncio
+async def test_api_open_dir_rejects_traversal(dl_dir):
+    """递归查找不能变成越界后门"""
+    with pytest.raises((PathTraversalError, FileOutsideBaseError, HTTPException)):
+        await server.api_open_dir(server.OpenDirRequest(path="../secret.mp4"))
+
+
 # ---------------- POST /api/queue/{task_id}/dismiss ----------------
 
 
