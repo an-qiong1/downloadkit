@@ -8,8 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261217b">
-<link rel="stylesheet" href="css/subscriptions.css?v=20261209b">
+<link rel="stylesheet" href="css/main.css?v=20261217e">
 </head>
 <body>
 
@@ -153,7 +152,7 @@
           <div class="card sub-add-card"><span class="sub-add-icon" aria-hidden="true"><i data-lucide="plus"></i></span>
             <input class="search-input" id="sub-url" type="text" aria-label="创作者主页链接" placeholder="粘贴抖音创作者主页链接…">
             <button class="btn btn-primary" id="sub-add-btn"><i data-lucide="plus"></i>添加订阅</button>
-            <button class="btn btn-secondary" id="sub-preview-btn" title="先看看能抓到什么，不入库"><i data-lucide="eye"></i>预览</button><div id="sub-msg" style="display:none"></div>
+            <button class="btn btn-secondary" id="sub-preview-btn" title="先看看能抓到什么，不入库"><i data-lucide="eye"></i>预览</button><div id="sub-msg" class="status-msg" style="display:none"></div>
           </div>
           <section class="card sub-poller-card" aria-label="自动检查">
             <div class="sub-poller-top"><div class="sub-poller-copy"><span class="sub-poller-icon" aria-hidden="true"><i data-lucide="refresh-cw"></i></span>
@@ -165,7 +164,7 @@
                 <label id="sub-poller-interval-label">检查间隔 <select class="search-input compact" id="sub-poller-interval"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="120">2 小时</option><option value="360">6 小时</option><option value="720">12 小时</option><option value="1440">24 小时</option></select></label>
                 <label id="sub-poller-daily-label" style="display:none">每天时刻 <input type="time" id="sub-poller-daily" value="09:00" step="60" class="search-input compact"></label>
                 <label>单轮最多下载 <select class="search-input compact" id="sub-poller-maxnew"><option value="1">1 个</option><option value="3">3 个</option><option value="5">5 个</option><option value="0">不限</option></select></label>
-              </div><div id="sub-poller-status" style="display:none"></div></div>
+              </div><div id="sub-poller-status" class="status-msg" style="display:none"></div></div>
             </details>
           </section>
           <details class="strategy-card" id="sub-check-strategy"><summary class="adv-sub-summary strategy-summary"><span>本次检查设置</span><span class="strategy-hint">只影响本次手动检查，不改订阅设置</span></summary>

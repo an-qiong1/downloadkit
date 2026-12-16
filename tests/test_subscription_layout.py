@@ -4,7 +4,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "downloadkit" / "static"
 HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 JS = (STATIC / "js" / "subscriptions.js").read_text(encoding="utf-8")
-CSS = (STATIC / "css" / "subscriptions.css").read_text(encoding="utf-8")
+CSS = (STATIC / "css" / "main.css").read_text(encoding="utf-8")
 
 
 def test_advanced_subscription_settings_start_collapsed():
