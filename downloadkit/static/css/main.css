@@ -3230,6 +3230,19 @@ details[open] #dir-advanced-arrow {
   flex-shrink: 0;
 }
 
+/* 类别图标可点：打开该文件所在位置（2026-12-16） */
+.file-icon-open {
+  cursor: pointer;
+  border-radius: var(--md-shape-xs);
+  padding: var(--md-space-1);
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.file-icon-open:hover {
+  color: var(--md-primary);
+  background: color-mix(in srgb, var(--md-primary) 12%, transparent);
+}
+
 .file-info {
   flex: 1;
   min-width: 0;
@@ -3267,6 +3280,16 @@ details[open] #dir-advanced-arrow {
   font-size: var(--md-fs-11);
   color: var(--text-secondary);
   margin-top: 2px;
+}
+
+/* 文件类别标签（配合类别图标，2026-12-16） */
+.file-category-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--md-shape-xs);
+  background: color-mix(in srgb, var(--md-primary) 12%, transparent);
+  color: var(--md-primary);
+  font-size: var(--md-fs-11);
 }
 
 .file-actions {

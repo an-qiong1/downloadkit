@@ -1,13 +1,6 @@
 // ========== 文件管理 ==========
-  // 文件分类图标映射
-  var categoryIcons = {
-    'music': 'music',
-    'videos': 'film',
-    'images': 'image',
-    'animated': 'sparkles',
-    'others': 'file'
-  };
-  
+  // 2026-12-16：不再按类型分组，图标在渲染时按 category/扩展名现算。
+
   // 选中的文件
   var selectedFiles = {};
   // 键盘焦点行索引（方向键导航用，与多选勾选区分）
@@ -74,73 +67,47 @@
       emptyEl.style.display = 'none';
       st.style.display = 'none';
       
-      // 按分类分组
-      var groups = {};
-      var categoryOrder = ['music', 'videos', 'images', 'animated', 'others'];
-      
-      state.files.forEach(function(f) {
-        var category = f.category || 'others';
-        if (!groups[category]) {
-          groups[category] = {
-            label: f.category_label || '其他',
-            files: []
-          };
-        }
-        groups[category].files.push(f);
+      // 2026-12-16 改造：不再按类型分组（用户反馈「按类型清晰但没意义，
+      // 不方便找刚下载的文件」），改为按下载/修改时间倒序平铺 —— 新下的
+      // 永远在最上面。类别只用图标+角标区分，点类别图标直接打开该文件
+      // 所在位置（用户要的「点单独图标打开对应位置」）。
+      var sorted = state.files.slice().sort(function(a, b) {
+        return (b.time || 0) - (a.time || 0);
       });
-      
-      // 渲染分组
       var html = '';
-      
-      categoryOrder.forEach(function(category) {
-        if (!groups[category]) return;
-        
-        var group = groups[category];
-        var icon = categoryIcons[category] || 'file';
-        
-        html += '<div class="file-group">';
-        html += '<div class="file-group-header">';
-        html += '<i data-lucide="' + icon + '"></i>';
-        html += '<span>' + group.label + '</span>';
-        html += '<span class="file-group-count">' + group.files.length + '</span>';
+      sorted.forEach(function(f) {
+        // 类别图标：优先按 category，再按扩展名兜底
+        var icon;
+        if (f.category === 'animated') {
+          icon = 'sparkles';
+        } else if (f.name.endsWith('.mp4') || f.name.endsWith('.webm') || f.name.endsWith('.mov')) {
+          icon = 'film';
+        } else if (f.name.endsWith('.jpg') || f.name.endsWith('.jpeg') || f.name.endsWith('.png') || f.name.endsWith('.webp') || f.name.endsWith('.gif')) {
+          icon = 'image';
+        } else {
+          icon = 'music';
+        }
+        var meta = fmtSize(f.size);
+        var label = f.category_label || '其他';
+        meta += ' · <span class="file-category-tag">' + escHtml(label) + '</span>';
+        var date = new Date(f.time * 1000);
+        meta += ' · ' + date.toLocaleString();
+        if (f.category === 'animated') {
+          meta += ' · <span style="color:#5856D6;font-weight:500">实况照片</span>';
+        }
+
+        html += '<div class="file-row" data-path="' + escAttr(f.path) + '">';
+        html += '<div class="file-checkbox"><input type="checkbox" class="file-select" data-path="' + escAttr(f.path) + '"></div>';
+        // 类别图标本身可点击：打开该文件所在目录
+        html += '<div class="file-icon file-icon-open" data-path="' + escAttr(f.path) + '" title="打开所在位置"><i data-lucide="' + icon + '"></i></div>';
+        html += '<div class="file-info">';
+        html += '<div class="file-name" title="' + escAttr(f.name) + '">' + escHtml(f.name) + '</div>';
+        html += '<div class="file-meta">' + meta + '</div>';
         html += '</div>';
-        html += '<div class="file-group-list">';
-        
-        group.files.forEach(function(f) {
-          // 优先按category检测图标，再按扩展名
-          var icon;
-          if (f.category === 'animated') {
-            icon = 'sparkles';
-          } else if (f.name.endsWith('.mp4') || f.name.endsWith('.webm') || f.name.endsWith('.mov')) {
-            icon = 'film';
-          } else if (f.name.endsWith('.jpg') || f.name.endsWith('.jpeg') || f.name.endsWith('.png') || f.name.endsWith('.webp') || f.name.endsWith('.gif')) {
-            icon = 'image';
-          } else {
-            icon = 'music';
-          }
-          var meta = fmtSize(f.size);
-          var date = new Date(f.time * 1000);
-          meta += ' · ' + date.toLocaleDateString();
-          // 实况照片额外标记
-          if (f.category === 'animated') {
-            meta += ' · <span style="color:#5856D6;font-weight:500">实况照片</span>';
-          }
-          
-          html += '<div class="file-row" data-path="' + escAttr(f.path) + '">';
-          html += '<div class="file-checkbox"><input type="checkbox" class="file-select" data-path="' + escAttr(f.path) + '"></div>';
-          html += '<div class="file-icon"><i data-lucide="' + icon + '"></i></div>';
-          html += '<div class="file-info">';
-          html += '<div class="file-name" title="' + escAttr(f.name) + '">' + escHtml(f.name) + '</div>';
-          html += '<div class="file-meta">' + meta + '</div>';
-          html += '</div>';
-          html += '<button class="icon-btn file-open-btn" data-path="' + escAttr(f.path) + '" title="打开文件所在位置"><i data-lucide="folder-open"></i></button>';
-          html += '<button class="icon-btn file-delete-btn" data-path="' + escAttr(f.path) + '" title="删除"><i data-lucide="trash-2"></i></button>';
-          html += '</div>';
-        });
-        
-        html += '</div></div>';
+        html += '<button class="icon-btn file-delete-btn" data-path="' + escAttr(f.path) + '" title="删除"><i data-lucide="trash-2"></i></button>';
+        html += '</div>';
       });
-      
+
       listEl.innerHTML = html;
       
       // 初始化新添加的Lucide图标（收窄到列表容器：全文档会重建 2000+ 图标）
@@ -150,7 +117,7 @@
       // 单行内按钮（打开位置/删除）不触发选中逻辑。
       $$('.file-row', listEl).forEach(function(row) {
         row.addEventListener('click', function(e) {
-          if (e.target.closest('button') || e.target.closest('.file-checkbox')) return;
+          if (e.target.closest('button') || e.target.closest('.file-checkbox') || e.target.closest('.file-icon-open')) return;
           var path = row.dataset.path;
           // 单击：切换该行选中态（与复选框联动），不打开文件
           var cb = row.querySelector('.file-select');
@@ -160,7 +127,7 @@
           syncRowSelected(row);
         });
         row.addEventListener('dblclick', function(e) {
-          if (e.target.closest('button') || e.target.closest('.file-checkbox')) return;
+          if (e.target.closest('button') || e.target.closest('.file-checkbox') || e.target.closest('.file-icon-open')) return;
           openFilePath(row.dataset.path);
         });
         // 右键菜单（Windows 式）：打开文件 / 所在位置 / 复制路径 / 删除
@@ -185,11 +152,11 @@
           ]);
         });
       });
-      // 行内「打开文件所在位置」按钮
-      $$('.file-open-btn', listEl).forEach(function(btn) {
-        btn.addEventListener('click', function(e) {
+      // 类别图标点击 = 打开该文件所在位置（2026-12-16 用户要的「点图标打开」）
+      $$('.file-icon-open', listEl).forEach(function(icon) {
+        icon.addEventListener('click', function(e) {
           e.stopPropagation();
-          openFileDir(btn.dataset.path);
+          openFileDir(icon.dataset.path);
         });
       });
       // 应用勾选态对应的行高亮（重绘后恢复选中视觉）

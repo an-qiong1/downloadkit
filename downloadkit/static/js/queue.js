@@ -328,7 +328,11 @@
         if (!activeIds[id]) delete _taskSpeeds[id];
       });
 
-      var shown = tasks;
+      // 2026-12-16：进行中视图只显示活跃任务（下载中/等待/暂停/失败），
+      // 已完成任务移出，去「已完成」tab 按时间查找。此前 completed 一直留在
+      // 进行中列表，用户反馈「下载完还赖在进行中不走」。
+      var _activeStatus = { downloading: 1, pending: 1, paused: 1, failed: 1 };
+      var shown = tasks.filter(function(t) { return _activeStatus[t.status]; });
       var listEl = $('#queue-list');
       var emptyEl = $('#queue-empty');
 
