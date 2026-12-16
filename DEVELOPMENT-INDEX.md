@@ -33,7 +33,7 @@
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加平台、调试、发版（发版流程以 exe 打包为准） |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源，Unreleased 按日期记） |
 | [docs/使用说明.md](docs/使用说明.md) | 新手图文教程。截图已于 2026-12-12 真机重截（4 张，与现行 8765 界面逐一对应） |
-| [docs/拆分server路由-交接文档-2026-12-09.md](docs/拆分server路由-交接文档-2026-12-09.md) | **进行中**：server.py 按域拆分（3967→1824 行，已拆 14 域 / 剩视频·歌单批处理·settings/update），含拆分模式、fastapi 0.141 坑位与剩余策略 |
+| [docs/拆分server路由-交接文档-2026-12-09.md](docs/拆分server路由-交接文档-2026-12-09.md) | **已完成**：server.py 按域拆分（3967→515 行，15 个域全部拆完，零 `@app` 路由，仅剩中间件/挂载/钩子/静态兜底）；含拆分模式、fastapi 0.141 坑位与踩坑复盘 |
 | [docs/交接文档-Windows交互与一致性优化-2026-12-08.md](docs/交接文档-Windows交互与一致性优化-2026-12-08.md) | 自用一致性优化 6 项清单 + Windows 交互改动全记录（拆 server.py 项已推进，见上行） |
 | [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 音乐源链、死源冷却等历史结论（当时为八级，现为六级回退；含未结 TODO） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 实为 CLI 退出码约定（0/1/2），非贡献流程 |
