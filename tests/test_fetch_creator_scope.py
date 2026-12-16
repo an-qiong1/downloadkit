@@ -141,6 +141,11 @@ def test_selector_excludes_footer_by_construction():
     """选择器本身必须锚定 user-post-list / scroll-list"""
     assert "user-post-list" in POST_LINK_SELECTOR
     assert "scroll-list" in POST_LINK_SELECTOR
-    # 不能是裸选择器
+    # 作品区选择器不能是裸选择器（否则混入页脚推荐）
     assert POST_LINK_SELECTOR.strip() != 'a[href*="/video/"]'
-    assert ANY_VIDEO_LINK_SELECTOR == 'a[href*="/video/"]'
+    # 诊断选择器是裸的整页链接选择器，且随 2026-12-16 修复覆盖
+    # video/note/slides 三类作品（图文/实况主页链接不是 /video/）
+    assert "user-post-list" not in ANY_VIDEO_LINK_SELECTOR
+    assert "scroll-list" not in ANY_VIDEO_LINK_SELECTOR
+    for kw in ("/video/", "/note/", "/slides/"):
+        assert kw in ANY_VIDEO_LINK_SELECTOR
