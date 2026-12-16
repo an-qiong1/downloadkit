@@ -98,7 +98,17 @@
     
     api('/api/video/parse', { method: 'POST', body: { url: url }, timeout: 120 }).then(function(data) {
       st.style.display = 'none';
-      showResourcePreview(data, platform, url, tgt);
+      // 渲染预览是纯前端展示逻辑：它抛错（例如某个未定义变量）属于 UI bug，
+      // 绝不能落进下面的 catch 被当成「解析失败」而自动开浏览器深度嗅探 ——
+      // 解析其实已成功，用户要的是预览/下载，不是被拉起一个浏览器窗口。
+      try {
+        showResourcePreview(data, platform, url, tgt);
+      } catch (renderErr) {
+        if (window.console && console.error) console.error('[resource] 预览渲染失败', renderErr);
+        st.style.display = 'block';
+        st.className = 'status-msg error';
+        st.innerHTML = '<span class="sniff-l1-err">解析成功但预览失败：' + escHtml(String(renderErr && renderErr.message || renderErr)) + '</span>';
+      }
     }).catch(function(err) {
       // L1 失败往往正是该站有 WAF 拦截（468/403）——自动转 L2 深度嗅探，
       // 不用等用户点；按钮保留为手动重试入口（runDeepSniff 完成后回显「重新嗅探」）
@@ -312,6 +322,17 @@
       'xiaohongshu': '小红书', 'generic': '网页'
     };
     var plabel = platformLabels[platform] || platformLabels.douyin;
+    // footer 的 platform-tag 用到 p.bg/p.color/p.label（批量函数同名局部量），
+    // 单条预览这里必须同样定义，否则渲染抛 ReferenceError → 被 parseVideo 的
+    // catch 当成「解析失败」→ 误触发深度嗅探开浏览器。2026-12-16 真机 bug。
+    var platformColors = {
+      'douyin': { bg: '#FF6B6B20', color: '#FF6B6B', label: '抖音' },
+      'bilibili': { bg: '#00A1D620', color: '#00A1D6', label: 'B站' },
+      'youtube': { bg: '#FF000020', color: '#FF0000', label: 'YouTube' },
+      'xiaohongshu': { bg: '#FF244220', color: '#FF2442', label: '小红书' },
+      'generic': { bg: '#BF5AF220', color: '#BF5AF2', label: '网页' }
+    };
+    var p = platformColors[platform] || { bg: '#86868B20', color: '#86868B', label: plabel };
 
     var html = '' +
       '<div class="preview-header">' +
