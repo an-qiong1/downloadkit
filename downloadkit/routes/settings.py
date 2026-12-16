@@ -12,7 +12,7 @@ from pydantic import BaseModel
 import logging
 
 from downloadkit.utils import (load_config, save_config, get_download_dir,
-                              validate_download_dir)
+                              validate_download_dir, CREATE_NO_WINDOW)
 from downloadkit.history import download_history
 from downloadkit.download_queue import download_queue
 
@@ -60,6 +60,7 @@ async def api_version():
                 commit = subprocess.run(
                     ["git", "rev-parse", "HEAD"], cwd=str(root),
                     capture_output=True, text=True, timeout=5,
+                    creationflags=CREATE_NO_WINDOW,
                 ).stdout.strip() or commit
             except Exception:
                 pass
