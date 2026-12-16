@@ -18,6 +18,9 @@ from downloadkit.douyin_browser import (  # noqa: E402
     parse_creator_url,
     parse_video_url,
     resolve_short_url,
+    VIDEO_ID_RE,
+    POST_LINK_SELECTOR,
+    ANY_VIDEO_LINK_SELECTOR,
 )
 
 SEC_UID = "MS4wLjABAAAA9jVXMI9P5Gye45GdF88OIr1Frk2Gf1q7PS416m3PxGo"
@@ -222,6 +225,30 @@ async def test_parse_urls_invalid():
     assert await parse_video_url("") is None
     assert await parse_creator_url("纯文本没有链接") is None
     assert await parse_video_url("纯文本没有链接") is None
+
+
+# ----------------------------------------------------------------------
+# 订阅主页抓取：图文/实况(/note/ /slides/)作品也必须识别（2026-12-16 bug）
+# ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("link,expect", [
+    ("https://www.douyin.com/video/7719533745909158758", "7719533745909158758"),
+    ("https://www.douyin.com/note/7719533745909158758", "7719533745909158758"),
+    ("https://www.douyin.com/slides/7719533745909158758", "7719533745909158758"),
+    ("/note/7719533745909158758?previous_page=app_code_link", "7719533745909158758"),
+])
+def test_video_id_regex_accepts_note_and_slides(link, expect):
+    """图文/实况作品主页链接是 /note/ 或 /slides/，旧正则只认 /video/ 会漏。"""
+    m = VIDEO_ID_RE.search(link)
+    assert m is not None, f"没识别出作品ID: {link}"
+    assert m.group(1) == expect
+
+
+def test_post_link_selector_covers_all_work_types():
+    """作品区选择器必须同时覆盖 video/note/slides 三类链接。"""
+    for kw in ("/video/", "/note/", "/slides/"):
+        assert kw in POST_LINK_SELECTOR, f"POST_LINK_SELECTOR 漏了 {kw}"
+        assert kw in ANY_VIDEO_LINK_SELECTOR, f"ANY_VIDEO_LINK_SELECTOR 漏了 {kw}"
 
 
 # ----------------------------------------------------------------------
