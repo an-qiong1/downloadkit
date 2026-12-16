@@ -88,3 +88,6 @@ native-host/com.downloadkit.bridge.json
 
 # ── 打包旧产物备份（重打包前的 dist 快照，巨vh exe/zip 不入库） ──────
 dist_previous_*/
+
+# ── DSH harness 作业目录（任务锁/日志，非项目产物） ──────────────────
+.dsh-ops/
