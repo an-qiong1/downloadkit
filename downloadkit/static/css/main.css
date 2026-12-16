@@ -1172,10 +1172,12 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  padding: 2px var(--md-space-2);
+  border-radius: var(--md-shape-full);
   font: var(--md-font-label-sm);
 }
-.dir-ok { color: var(--md-success); }
-.dir-bad { color: var(--md-error); }
+.dir-ok { color: var(--md-on-success-container); background: var(--md-success-container); }
+.dir-bad { color: var(--md-on-error-container); background: var(--md-error-container); }
 .dir-ok [data-lucide], .dir-bad [data-lucide] { width: 13px; height: 13px; }
 
 /* 引擎不可用常驻提示（MD3 warning banner，替代原内联黄条 + ⚠ emoji） */
@@ -1219,13 +1221,21 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   color: var(--md-text-tertiary);
 }
 
-/* 登录行状态文本 */
+/* 登录行状态：四平台共用同一套状态胶囊，配色与 .status-msg 语义态一致 */
 .login-status {
   flex: 1;
   min-width: 120px;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px var(--md-space-2);
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container);
   font: var(--md-font-label-sm);
   color: var(--md-on-surface-variant);
 }
+.login-status.is-success { color: var(--md-on-success-container); background: var(--md-success-container); }
+.login-status.is-warning { color: var(--md-on-warning-container); background: var(--md-warning-container); }
+.login-status.is-error   { color: var(--md-on-error-container);   background: var(--md-error-container); }
 .login-box {
   margin: 0 0 var(--md-space-2);
   padding: var(--md-space-2) 10px;
@@ -2260,10 +2270,9 @@ details[open] #dir-advanced-arrow {
    原文件末尾的 .episode-* 样式块一并删除；视频下载统一走浏览器插件。 */
 
 /* ===== 状态消息 S1：MD3 banner（信息 / 成功 / 警告 / 错误） =====
-   纯 CSS 升级，零 JS / HTML 改动：
-   - 默认态（中性）= info；.error / .success / .warning 为语义态
-   - 兼容 JS 用 style.color=var(--success/--warning/--error) 设色的登录状态行
-   - 兼容 .status-msg 内嵌 spinner（加载态不加图标） */
+   全站唯一的行内反馈组件：默认态（中性）= info，.error/.success/.warning 为语义态。
+   订阅页 #sub-msg / #sub-poller-status 同样走这里，JS 只切类不写内联配色；
+   登录状态与目录状态是同色系的紧凑胶囊，见 .login-status / .dir-ok / .dir-bad。 */
 .status-msg {
   --status-ink: var(--md-on-surface-variant);
   --status-bg: var(--md-surface-container);
@@ -2321,26 +2330,6 @@ details[open] #dir-advanced-arrow {
   --status-bar: var(--md-error);
   --status-icon: "✕";
 }
-/* 登录状态行用 style.color 设色，按其 inline color 反推语义态 */
-.status-msg[style*="--success"] {
-  --status-ink: var(--md-on-success-container);
-  --status-bg: var(--md-success-container);
-  --status-bar: var(--md-success);
-  --status-icon: "✓";
-}
-.status-msg[style*="--warning"] {
-  --status-ink: var(--md-on-warning-container);
-  --status-bg: var(--md-warning-container);
-  --status-bar: var(--md-warning);
-  --status-icon: "!";
-}
-.status-msg[style*="--error"] {
-  --status-ink: var(--md-on-error-container);
-  --status-bg: var(--md-error-container);
-  --status-bar: var(--md-error);
-  --status-icon: "✕";
-}
-
 .spinner {
   display: inline-block;
   width: 16px;

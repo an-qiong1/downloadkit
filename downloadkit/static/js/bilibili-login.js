@@ -22,11 +22,15 @@
   function elBox() { return document.getElementById('bili-login-box'); }
   function elRefresh() { return document.getElementById('bili-login-refresh'); }
 
+  // 登录状态四平台共用 .login-status 语义类，不再写内联色（A6 反馈体系收尾）
   function setStatus(text, color) {
     var s = elStatus();
     if (!s) return;
+    var tone = color === 'var(--success)' ? ' is-success'
+      : color === 'var(--warning)' ? ' is-warning'
+      : color === 'var(--error)' ? ' is-error' : '';
+    s.className = 'login-status' + tone;
     s.textContent = text;
-    s.style.color = color || 'var(--text-secondary)';
   }
 
   function setBox(text, color) {

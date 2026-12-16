@@ -16,18 +16,18 @@
 
   function el(id) { return document.getElementById(id); }
 
+  // 反馈统一走 .status-msg：error→.error，ok→.success，busy→.warning，
+  // JS 只切语义类，不再往元素上写内联配色（A6 反馈体系收尾）。
   function showMsg(text, kind) {
     var m = el('sub-msg');
     if (!m) return;
+    var tone = kind === 'error' ? ' error'
+      : kind === 'ok' ? ' success'
+      : kind === 'busy' ? ' warning' : '';
+    m.className = 'status-msg' + tone;
     if (!text) { m.style.display = 'none'; m.textContent = ''; return; }
-    m.style.display = 'block';
+    m.style.display = '';
     m.textContent = text;
-    var bg = 'var(--bg-tertiary)', fg = 'var(--text-secondary)';
-    if (kind === 'error') { bg = 'var(--md-error-container)'; fg = 'var(--error)'; }
-    else if (kind === 'ok') { bg = 'var(--md-success-container)'; fg = 'var(--success)'; }
-    else if (kind === 'busy') { fg = 'var(--warning)'; }
-    m.style.background = bg;
-    m.style.color = fg;
   }
 
   function setBusy(on) {
@@ -256,6 +256,7 @@
     if (!box) return;
     if (!p.enabled) {
       box.style.display = 'none';
+      box.className = 'status-msg';
       box.innerHTML = '';
       return;
     }
@@ -263,8 +264,8 @@
     var bo = p.backoff_until ? new Date(p.backoff_until.replace(/-/g, '/')) : null;
     var inBackoff = !!(bo && bo.getTime() > Date.now());
 
-    var tone = 'var(--bg-tertiary)', fg = 'var(--text-secondary)';
-    if (inBackoff || p.needs_login) { tone = 'var(--md-error-container)'; fg = 'var(--error)'; }
+    // 与 .status-msg 语义态同源：异常=error，其余=中性 info
+    var tone = (inBackoff || p.needs_login) ? 'status-msg error' : 'status-msg';
 
     var lines = [];
     if (isDaily) {
@@ -307,9 +308,8 @@
       lines.push('当前没有启用中的订阅，检查了也不会有结果');
     }
 
-    box.style.display = 'block';
-    box.style.background = tone;
-    box.style.color = fg;
+    box.className = tone;
+    box.style.display = '';
     box.innerHTML = lines.join('<br>');
   }
 
