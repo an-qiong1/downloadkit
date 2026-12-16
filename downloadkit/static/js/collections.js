@@ -514,7 +514,7 @@
           pf.key + '">' + escHtml(pf.label) + '</span><span>账号里的歌单</span></div>';
         var failedMsg = document.createElement('div');
         failedMsg.className = 'status-msg';
-        failedMsg.textContent = '读取失败，请检查平台登录状态后点击刷新重试';
+        failedMsg.textContent = '读取失败，点右上角「刷新」重试；多次失败请检查网络或平台登录状态';
         failedBox.appendChild(failedMsg);
         grids.appendChild(failedBox);
         return;

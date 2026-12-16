@@ -373,7 +373,7 @@
         return (i + 1) + '. ' + (platLabels[s.platform] || s.platform) +
                (s.duration ? '（' + fmtDuration(s.duration) + '）' : '');
       }).join('\n') +
-      '\n\n默认用第一个源下载。想换源请到对应平台单独搜索。',
+      '\n\n默认下载第一个源；点选其它源立即用它下载。',
       { title: '可用来源', okText: '用默认源下载', cancelText: '取消' }
     ).then(function(ok) {
       if (!ok) return;
