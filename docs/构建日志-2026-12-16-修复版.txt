@@ -1,0 +1,182 @@
+  PyInstaller 6.22.3 / Python 3.12.10
+  ������ȫ: fastapi, uvicorn, playwright, webview, mutagen, DrissionPage, yt_dlp
+173 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.7
+173 INFO: Python: 3.12.10
+206 INFO: Platform: Windows-11-10.0.26300-SP0
+206 INFO: Python environment: C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\.venv
+3313 INFO: Module search paths (PYTHONPATH):
+['C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Scripts\\pyinstaller.exe',
+ 'C:\\Users\\AQ\\AppData\\Local\\Programs\\Python\\Python312\\python312.zip',
+ 'C:\\Users\\AQ\\AppData\\Local\\Programs\\Python\\Python312\\DLLs',
+ 'C:\\Users\\AQ\\AppData\\Local\\Programs\\Python\\Python312\\Lib',
+ 'C:\\Users\\AQ\\AppData\\Local\\Programs\\Python\\Python312',
+ 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv',
+ 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages',
+ '__editable__.downloadkit-0.3.0.finder.__path_hook__',
+ 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\win32',
+ 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\win32\\lib',
+ 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\pythonwin',
+ 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit']
+109 WARNING: discover_hook_directories: Failed to process hook entry point 'EntryPoint(name='hook-dirs', value='DrissionRecord.__pyinstaller:get_hook_dirs', group='pyinstaller40')': ModuleNotFoundError: No module named 'DrissionRecord.__pyinstaller'
+3974 INFO: Appending 'datas' from .spec
+4014 INFO: checking Analysis
+4014 INFO: Building Analysis because Analysis-00.toc is non existent
+4014 INFO: Looking for Python shared library...
+4014 INFO: Using Python shared library: C:\Users\AQ\AppData\Local\Programs\Python\Python312\python312.dll
+4014 INFO: Running Analysis Analysis-00.toc
+4014 INFO: Target bytecode optimization level: 2
+4014 INFO: Initializing module dependency graph...
+4014 INFO: Initializing module graph hook caches...
+4045 INFO: Analyzing modules for base_library.zip ...
+5021 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+5554 INFO: Processing standard module hook 'hook-math.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+6242 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7391 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7771 INFO: Caching module dependency graph...
+7809 INFO: Analyzing C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\run.py
+7850 INFO: Processing standard module hook 'hook-_ctypes.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8488 INFO: Processing standard module hook 'hook-webbrowser.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8499 INFO: Processing standard module hook 'hook-uvicorn.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+8967 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+9029 INFO: Processing standard module hook 'hook-xml.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+9600 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+9603 INFO: SetuptoolsInfo: initializing cached setuptools info...
+10296 INFO: Processing standard module hook 'hook-platform.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+10525 INFO: Processing standard module hook 'hook-difflib.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+10899 INFO: Processing standard module hook 'hook-PIL.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+10990 INFO: Processing standard module hook 'hook-PIL.Image.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+11326 INFO: Processing standard module hook 'hook-xml.etree.cElementTree.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+11390 INFO: Processing standard module hook 'hook-xml.dom.domreg.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+11711 INFO: Processing standard module hook 'hook-sysconfig.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+11900 INFO: Processing standard module hook 'hook-PIL.ImageFilter.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+12138 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+12165 INFO: Processing standard module hook 'hook-pystray.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+12463 INFO: Processing pre-safe-import-module hook 'hook-six.moves.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+12541 INFO: Processing pre-safe-import-module hook 'hook-gi.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+12784 INFO: Processing standard module hook 'hook-anyio.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+13491 INFO: Processing standard module hook 'hook-pydantic.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+14190 INFO: Processing standard module hook 'hook-rich.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+14794 INFO: Processing standard module hook 'hook-pygments.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+16565 INFO: Processing standard module hook 'hook-zoneinfo.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+17927 INFO: Processing standard module hook 'hook-certifi.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+18387 INFO: Processing standard module hook 'hook-Crypto.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+18900 INFO: Processing standard module hook 'hook-pycparser.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+19023 INFO: Processing standard module hook 'hook-setuptools.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+19036 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19063 INFO: Processing pre-safe-import-module hook 'hook-jaraco.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19064 INFO: Setuptools: 'jaraco' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.jaraco'!
+19071 INFO: Processing pre-safe-import-module hook 'hook-more_itertools.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19072 INFO: Setuptools: 'more_itertools' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.more_itertools'!
+19187 INFO: Processing standard module hook 'hook-_osx_support.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+19402 INFO: Processing standard module hook 'hook-setuptools._vendor.jaraco.text.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+19405 INFO: Processing pre-safe-import-module hook 'hook-importlib_resources.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19413 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19415 INFO: Setuptools: 'backports' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.backports'!
+19989 INFO: Processing pre-safe-import-module hook 'hook-tomli.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19989 INFO: Setuptools: 'tomli' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.tomli'!
+20451 INFO: Processing pre-safe-import-module hook 'hook-wheel.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+20452 INFO: Setuptools: 'wheel' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.wheel'!
+21648 INFO: Processing standard module hook 'hook-yt_dlp.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\yt_dlp\\__pyinstaller'
+109 WARNING: Failed to collect submodules for 'urllib3.contrib.emscripten' because importing 'urllib3.contrib.emscripten' raised: ModuleNotFoundError: No module named 'js'
+22310 WARNING: collect_data_files - skipping data collection for module 'curl_cffi' as it is not a package.
+22312 WARNING: collect_data_files - skipping data collection for module 'yt_dlp_ejs' as it is not a package.
+22693 INFO: Processing standard module hook 'hook-sqlite3.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+22949 INFO: Processing standard module hook 'hook-urllib3.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+23300 INFO: Processing standard module hook 'hook-charset_normalizer.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+23440 INFO: Processing standard module hook 'hook-Cryptodome.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+31439 INFO: Processing standard module hook 'hook-openpyxl.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+31563 INFO: Processing standard module hook 'hook-lxml.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+31867 INFO: Processing standard module hook 'hook-lxml.etree.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+33173 INFO: Processing standard module hook 'hook-psutil.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\.venv\Lib\site-packages\wmi.py:32: SyntaxWarning: invalid escape sequence '\_'
+  `GetObjectText\_` method being called, which usually produces
+C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\.venv\Lib\site-packages\wmi.py:917: SyntaxWarning: invalid escape sequence '\_'
+  """This is the equivalent to the raw-WMI SpawnInstance\_
+33518 INFO: Processing pre-safe-import-module hook 'hook-win32com.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\pre_safe_import_module'
+33617 INFO: Processing standard module hook 'hook-win32com.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+33619 INFO: Processing standard module hook 'hook-pythoncom.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+33704 INFO: Processing standard module hook 'hook-pywintypes.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+33965 INFO: Processing standard module hook 'hook-lz4.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+34030 INFO: Processing standard module hook 'hook-playwright.async_api.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\playwright\\_impl\\__pyinstaller'
+35189 INFO: Processing standard module hook 'hook-imageio.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+36030 INFO: Processing standard module hook 'hook-imageio_ffmpeg.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+36512 INFO: Processing standard module hook 'hook-webview.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\webview\\__pyinstaller'
+37181 INFO: Processing standard module hook 'hook-clr.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\pythonnet\\_pyinstaller'
+37248 INFO: Processing standard module hook 'hook-clr_loader.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+37406 INFO: Analyzing hidden import 'uvicorn.loops.auto'
+37412 INFO: Analyzing hidden import 'uvicorn.protocols.http.auto'
+37415 INFO: Analyzing hidden import 'uvicorn.protocols.websockets.auto'
+37416 INFO: Analyzing hidden import 'playwright.__main__'
+37419 INFO: Analyzing hidden import 'playwright._impl.__pyinstaller'
+37421 INFO: Analyzing hidden import 'playwright._impl._path_utils'
+37423 INFO: Analyzing hidden import 'playwright._impl._sync_base'
+37430 INFO: Analyzing hidden import 'playwright.sync_api'
+37435 INFO: Processing standard module hook 'hook-playwright.sync_api.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\playwright\\_impl\\__pyinstaller'
+37911 INFO: Analyzing hidden import 'DrissionPage.common'
+37915 INFO: Analyzing hidden import 'DrissionPage.items'
+37917 INFO: Analyzing hidden import 'DrissionPage.test'
+37919 INFO: Analyzing hidden import 'yt_dlp.__main__'
+37922 INFO: Analyzing hidden import 'yt_dlp.__pyinstaller'
+37923 INFO: Analyzing hidden import 'yt_dlp.__pyinstaller.hook-yt_dlp'
+37944 INFO: Processing pre-safe-import-module hook 'hook-importlib_metadata.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+37945 INFO: Setuptools: 'importlib_metadata' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.importlib_metadata'!
+37968 INFO: Processing standard module hook 'hook-setuptools._vendor.importlib_metadata.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+37994 INFO: Processing pre-safe-import-module hook 'hook-zipp.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+37995 INFO: Setuptools: 'zipp' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.zipp'!
+38040 INFO: Processing standard module hook 'hook-win32ctypes.core.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+39275 INFO: Analyzing hidden import 'yt_dlp.compat._deprecated'
+39277 INFO: Analyzing hidden import 'yt_dlp.compat._legacy'
+39285 INFO: Analyzing hidden import 'yt_dlp.utils._deprecated'
+39288 INFO: Analyzing hidden import 'yt_dlp.utils._legacy'
+39297 INFO: Processing module hooks (post-graph stage)...
+39851 INFO: Processing pre-find-module-path hook 'hook-tkinter.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_find_module_path'
+39855 INFO: TclTkInfo: initializing cached Tcl/Tk info...
+40741 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+41393 INFO: Processing standard module hook 'hook-lxml.isoschematron.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+41423 WARNING: Hidden import "pycparser.lextab" not found!
+41423 WARNING: Hidden import "pycparser.yacctab" not found!
+41782 WARNING: Hidden import "tzdata" not found!
+42120 INFO: Processing standard module hook 'hook-PIL.SpiderImagePlugin.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+44693 INFO: Processing standard module hook 'hook-_tkinter.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+44695 INFO: Processing standard module hook 'hook-lxml.objectify.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+44742 INFO: Performing binary vs. data reclassification (2523 entries)
+45255 INFO: Looking for ctypes DLLs
+45597 INFO: Analyzing run-time hooks ...
+45612 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+45616 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+45619 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+45621 INFO: Including run-time hook 'pyi_rth_setuptools.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+45624 INFO: Including run-time hook 'pyi_rth_pywintypes.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\rthooks'
+45625 INFO: Including run-time hook 'pyi_rth_pythoncom.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\rthooks'
+45628 INFO: Including run-time hook 'pyi_rth__tkinter.py' from 'C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+45733 INFO: Creating base_library.zip...
+45926 INFO: Looking for dynamic libraries
+51437 INFO: Extra DLL search directories (AddDllDirectory): ['C:\\�ҵĲֿ�\\�����ռ�\\��Ŀ\\downloadkit\\.venv\\Lib\\site-packages\\numpy.libs']
+51437 INFO: Extra DLL search directories (PATH): []
+52876 INFO: Warnings written to C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\build\downloadkit\warn-downloadkit.txt
+53189 INFO: Graph cross-reference written to C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\build\downloadkit\xref-downloadkit.html
+53447 INFO: checking PYZ
+53447 INFO: Building PYZ because PYZ-00.toc is non existent
+53447 INFO: Building PYZ (ZlibArchive) C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\build\downloadkit\PYZ-00.pyz
+C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\.venv\Lib\site-packages\wmi.py:32: SyntaxWarning: invalid escape sequence '\_'
+  `GetObjectText\_` method being called, which usually produces
+C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\.venv\Lib\site-packages\wmi.py:917: SyntaxWarning: invalid escape sequence '\_'
+  """This is the equivalent to the raw-WMI SpawnInstance\_
+63443 INFO: Building PYZ (ZlibArchive) C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\build\downloadkit\PYZ-00.pyz completed successfully.
+63553 INFO: checking PKG
+63553 INFO: Building PKG because PKG-00.toc is non existent
+63553 INFO: Building PKG (CArchive) downloadkit.pkg
+91095 INFO: Building PKG (CArchive) downloadkit.pkg completed successfully.
+91142 INFO: Bootloader C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\.venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+91143 INFO: checking EXE
+91143 INFO: Building EXE because EXE-00.toc is non existent
+91143 INFO: Building EXE from EXE-00.toc
+91143 INFO: Copying bootloader EXE to C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\dist\downloadkit.exe
+91150 INFO: Copying icon to EXE
+91153 INFO: Copying 0 resources to EXE
+91153 INFO: Embedding manifest in EXE
+91158 INFO: Appending PKG archive to EXE
+91350 INFO: Fixing EXE headers
+91919 INFO: Building EXE from EXE-00.toc completed successfully.
+91986 INFO: Build complete! The results are available in: C:\�ҵĲֿ�\�����ռ�\��Ŀ\downloadkit\dist
+Adding imports: ['yt_dlp.compat._legacy', 'yt_dlp.compat._deprecated', 'yt_dlp.utils._legacy', 'yt_dlp.utils._deprecated', 'Cryptodome', 'requests', 'requests.__version__', 'requests._internal_utils', 'requests._types', 'requests.adapters', 'requests.api', 'requests.auth', 'requests.certs', 'requests.compat', 'requests.cookies', 'requests.exceptions', 'requests.help', 'requests.hooks', 'requests.models', 'requests.packages', 'requests.sessions', 'requests.status_codes', 'requests.structures', 'requests.utils', 'urllib3', 'urllib3._base_connection', 'urllib3._collections', 'urllib3._request_methods', 'urllib3._version', 'urllib3.connection', 'urllib3.connectionpool', 'urllib3.contrib', 'urllib3.contrib.pyopenssl', 'urllib3.contrib.socks', 'urllib3.exceptions', 'urllib3.fields', 'urllib3.filepost', 'urllib3.http2', 'urllib3.http2.connection', 'urllib3.http2.probe', 'urllib3.poolmanager', 'urllib3.response', 'urllib3.util', 'urllib3.util.connection', 'urllib3.util.proxy', 'urllib3.util.request', 'urllib3.util.response', 'urllib3.util.retry', 'urllib3.util.ssl_', 'urllib3.util.ssl_match_hostname', 'urllib3.util.ssltransport', 'urllib3.util.timeout', 'urllib3.util.url', 'urllib3.util.util', 'urllib3.util.wait', 'mutagen', 'brotli', 'certifi', 'secretstorage', 'curl_cffi']
