@@ -195,13 +195,13 @@ async def api_open_dir(req: OpenDirRequest):
     import platform
     
     download_dir = get_download_dir()
-    
+
     if req.path:
-        # 安全验证文件路径
-        try:
-            filepath = safe_download_path(req.path, download_dir, check_exists=True)
-        except (PathTraversalError, FileOutsideBaseError) as e:
-            raise e
+        # 2026-12-16 修复：队列任务只记裸文件名（如 xxx.mp4），真实文件在
+        # videos/images/animated/music 分类子目录里。直接用 safe_download_path
+        # 查 download_dir/xxx.mp4 会 404 →「找不到目录」。改用与 open-file
+        # 相同的 _resolve_open_file：先标准安全解析，404 再递归按文件名找。
+        filepath = _resolve_open_file(req.path)
         dir_path = filepath.parent
     else:
         # 打开下载根目录
