@@ -1324,6 +1324,11 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 .about-logo { width: 40px; height: 40px; color: var(--md-primary); }
 .about-name { font: var(--md-font-title-sm); color: var(--md-on-surface); }
 .about-name span { color: var(--md-text-tertiary); font: var(--md-font-body-sm); margin-left: 6px; }
+/* 关于页构建信息：小号、淡化（原 HTML 内联 font-size/opacity） */
+.about-desc.build-info {
+  font-size: var(--md-fs-11);
+  opacity: 0.7;
+}
 .about-desc { font: var(--md-font-body-sm); color: var(--md-on-surface-variant); margin-top: 2px; }
 
 @media (max-width: 900px) {
@@ -1536,6 +1541,14 @@ input[type="checkbox"].switch:focus-visible {
 }
 
 /* ========== 解答页（P1-5）========== */
+/* 解答页（P1-5）：页头搜索框吃满右侧剩余空间（原 HTML 内联 margin-left/flex/max-width/min-width） */
+.help-head .search-input {
+  margin-left: auto;
+  flex: 1;
+  max-width: 300px;
+  min-width: 0;
+}
+
 .help-head {
   display: flex;
   align-items: center;
@@ -2177,6 +2190,9 @@ details[open] #dir-advanced-arrow {
   flex-wrap: wrap;
 }
 
+/* P4-4 目录输入行：输入框吃满剩余宽度（原 HTML 内联 style="flex:1"） */
+.row > .search-input { flex: 1; min-width: 0; }
+
 .card {
   background: var(--md-surface-container-lowest);
   border: 1px solid var(--md-outline-variant);
@@ -2216,6 +2232,11 @@ details[open] #dir-advanced-arrow {
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
 }
+
+/* 订阅页轮询设置行内紧凑控件间距（原 HTML 内联 margin-left:6px） */
+.poller-row .search-input.compact { margin-left: var(--md-space-1); }
+/* 订阅页「每天时刻」输入框（随模式显隐，display 由 JS 管理） */
+#sub-poller-daily { margin-left: var(--md-space-1); }
 
 /* 订阅页「添加订阅」的状态条（JS 用 style.display 切显隐，display 留在 HTML）。
    #sub-poller-status 与 #sub-stats 的外观已由 subscriptions.css 统一管理，
@@ -2728,6 +2749,7 @@ details[open] #dir-advanced-arrow {
 }
 .pl-batch-bar-fill {
   height: 100%;
+  width: 0%; /* 初始 0%，JS 每次写内联 width 覆盖；防未运行前整条变主色 */
   background: var(--md-primary);
   border-radius: 3px;
   transition: width var(--md-motion-standard) var(--md-ease-standard);
@@ -2922,6 +2944,13 @@ details[open] #dir-advanced-arrow {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   margin-bottom: var(--md-space-4);
+}
+
+/* P4-4 队列头部右侧按钮组（原 HTML 内联 flex/gap/align） */
+.queue-actions {
+  display: flex;
+  gap: var(--md-space-2);
+  align-items: center;
 }
 
 /* N3 队列统计：带色点数据块 */

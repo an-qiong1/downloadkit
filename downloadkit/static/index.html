@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261217a">
+<link rel="stylesheet" href="css/main.css?v=20261217b">
 <link rel="stylesheet" href="css/subscriptions.css?v=20261209b">
 </head>
 <body>
@@ -98,7 +98,7 @@
           </div>
           <div class="pl-batch-progress" id="pl-batch-progress">
             <div class="pl-batch-progress-inner">
-              <div class="pl-batch-bar"><div class="pl-batch-bar-fill" id="pl-batch-bar-fill" style="width:0%"></div></div>
+              <div class="pl-batch-bar"><div class="pl-batch-bar-fill" id="pl-batch-bar-fill"></div></div>
               <div class="pl-batch-label" id="pl-batch-label">等待中…</div>
             </div>
             <button class="btn btn-danger btn-sm" id="pl-batch-cancel" title="停止本批：未起跑的直接取消，在跑的在下个数据块边界收尾">停止下载</button>
@@ -159,10 +159,10 @@
             </div><label class="inline-switch-label" for="sub-poller-toggle"><input type="checkbox" class="switch" id="sub-poller-toggle">启用</label></div>
             <details class="sub-poller-settings"><summary class="adv-sub-summary">检查与下载设置</summary>
               <div id="sub-poller-options" class="sub-poller-options"><div class="poller-row">
-                <label>检查方式 <select class="search-input compact" id="sub-poller-mode" style="margin-left:6px"><option value="interval">按间隔</option><option value="daily_at">每天定时</option></select></label>
-                <label id="sub-poller-interval-label">检查间隔 <select class="search-input compact" id="sub-poller-interval" style="margin-left:6px"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="120">2 小时</option><option value="360">6 小时</option><option value="720">12 小时</option><option value="1440">24 小时</option></select></label>
-                <label id="sub-poller-daily-label" style="display:none">每天时刻 <input type="time" id="sub-poller-daily" value="09:00" step="60" class="search-input compact" style="margin-left:6px"></label>
-                <label>单轮最多下载 <select class="search-input compact" id="sub-poller-maxnew" style="margin-left:6px"><option value="1">1 个</option><option value="3">3 个</option><option value="5">5 个</option><option value="0">不限</option></select></label>
+                <label>检查方式 <select class="search-input compact" id="sub-poller-mode"><option value="interval">按间隔</option><option value="daily_at">每天定时</option></select></label>
+                <label id="sub-poller-interval-label">检查间隔 <select class="search-input compact" id="sub-poller-interval"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="120">2 小时</option><option value="360">6 小时</option><option value="720">12 小时</option><option value="1440">24 小时</option></select></label>
+                <label id="sub-poller-daily-label" style="display:none">每天时刻 <input type="time" id="sub-poller-daily" value="09:00" step="60" class="search-input compact"></label>
+                <label>单轮最多下载 <select class="search-input compact" id="sub-poller-maxnew"><option value="1">1 个</option><option value="3">3 个</option><option value="5">5 个</option><option value="0">不限</option></select></label>
               </div><div id="sub-poller-status" style="display:none"></div></div>
             </details>
           </section>
@@ -224,7 +224,7 @@
             <span class="queue-stat queue-stat-done"><i class="stat-dot"></i><span id="queue-completed">0</span> 已完成</span>
             <span class="queue-stat queue-stat-fail" id="queue-failed-stat" style="display:none"><i class="stat-dot"></i><span id="queue-failed">0</span> 失败</span>
           </div>
-          <div style="display:flex;gap:8px;align-items:center">
+          <div class="queue-actions">
             <button class="btn btn-secondary" id="queue-cancel-active" style="display:none" title="取消所有下载中/等待中的任务">
               <i data-lucide="x-circle"></i>全部取消
             </button>
@@ -290,7 +290,7 @@
                 <div class="f">
                   <label class="f-label">下载目录 <span class="eff eff-live">立即生效</span></label>
                   <div class="row">
-                    <input class="search-input" id="setting-download-dir" type="text" placeholder="~/Downloads/DownloadKit 或 D:\Downloads\DownloadKit" style="flex:1">
+                    <input class="search-input" id="setting-download-dir" type="text" placeholder="~/Downloads/DownloadKit 或 D:\Downloads\DownloadKit">
                     <button class="btn btn-secondary" id="setting-browse-dir">选择目录</button>
                   </div>
                   <div class="dir-status-row">
@@ -330,28 +330,28 @@
                     <div class="f">
                       <label class="f-label">音乐下载目录</label>
                       <div class="row">
-                        <input class="search-input" id="setting-download-dir-music" type="text" placeholder="跟随总目录" style="flex:1">
+                        <input class="search-input" id="setting-download-dir-music" type="text" placeholder="跟随总目录">
                         <button class="btn btn-secondary" id="setting-browse-dir-music">选择目录</button>
                       </div>
                     </div>
                     <div class="f">
                       <label class="f-label">视频下载目录</label>
                       <div class="row">
-                        <input class="search-input" id="setting-download-dir-video" type="text" placeholder="跟随总目录" style="flex:1">
+                        <input class="search-input" id="setting-download-dir-video" type="text" placeholder="跟随总目录">
                         <button class="btn btn-secondary" id="setting-browse-dir-video">选择目录</button>
                       </div>
                     </div>
                     <div class="f">
                       <label class="f-label">实况照片目录</label>
                       <div class="row">
-                        <input class="search-input" id="setting-download-dir-animated" type="text" placeholder="跟随总目录" style="flex:1">
+                        <input class="search-input" id="setting-download-dir-animated" type="text" placeholder="跟随总目录">
                         <button class="btn btn-secondary" id="setting-browse-dir-animated">选择目录</button>
                       </div>
                     </div>
                     <div class="f">
                       <label class="f-label">图片下载目录</label>
                       <div class="row">
-                        <input class="search-input" id="setting-download-dir-images" type="text" placeholder="跟随总目录" style="flex:1">
+                        <input class="search-input" id="setting-download-dir-images" type="text" placeholder="跟随总目录">
                         <button class="btn btn-secondary" id="setting-browse-dir-images">选择目录</button>
                       </div>
                     </div>
@@ -498,7 +498,7 @@
                   <div>
                     <div class="about-name">DownloadKit <span id="setting-version">v0.9.0</span></div>
                     <div class="about-desc">程序在本机运行，下载内容只保存在你设置的目录里。</div>
-                    <div class="about-desc" id="about-build-info" style="font-size:11px;opacity:.7">构建信息加载中…</div>
+                    <div class="about-desc build-info" id="about-build-info">构建信息加载中…</div>
                   </div>
                 </div>
                 <button class="btn btn-secondary" id="open-help"><i data-lucide="circle-help"></i>常见问题与解答</button>
@@ -527,8 +527,7 @@
               <div class="hint-text">配置说明 · 常见问题 · 报错对照</div>
             </div>
             <input id="help-search" class="search-input" type="search" aria-label="搜索解答"
-                   placeholder="搜索解答…（标题 / 报错 / 关键词）"
-                   style="margin-left:auto;flex:1;max-width:300px;min-width:0">
+                   placeholder="搜索解答…（标题 / 报错 / 关键词）">
           </div>
 
           <div class="help-body">
