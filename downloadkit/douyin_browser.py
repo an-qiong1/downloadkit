@@ -73,7 +73,11 @@ def check_browser_available() -> tuple[bool, str]:
 
 
 # 作品链接中的 aweme_id
-VIDEO_ID_RE = re.compile(r"/video/(\d+)")
+# 2026-12-16 修复：抖音图文/实况类作品主页链接是 /note/{id} 或 /slides/{id}，
+# 不是 /video/{id}。旧正则只认 /video/，导致订阅主页抓取时图文/实况新作品
+# 整条漏掉 —— 用户实测订阅的博主发了实况作品却始终「检测不到新作品」。
+# 三类路径 ID 同为纯数字，统一用 group(1) 提取，调用处无需改。
+VIDEO_ID_RE = re.compile(r"/(?:video|note|slides)/(\d+)")
 
 # 只取「该创作者自己的作品网格」里的链接。
 #
@@ -92,13 +96,21 @@ VIDEO_ID_RE = re.compile(r"/video/(\d+)")
 #
 # 两个选择器取并集：querySelectorAll 本身去重，且滚动列表（scroll-list）
 # 位于帖子列表（user-post-list）内部，任一改名都还能工作。
+# 2026-12-16：图文/实况作品走 /note/ 与 /slides/，一并纳入选择，
+# 否则主页上的实况新作品在作品区就选不中（与 VIDEO_ID_RE 同步）。
 POST_LINK_SELECTOR = (
     '[data-e2e="user-post-list"] a[href*="/video/"], '
-    '[data-e2e="scroll-list"] a[href*="/video/"]'
+    '[data-e2e="user-post-list"] a[href*="/note/"], '
+    '[data-e2e="user-post-list"] a[href*="/slides/"], '
+    '[data-e2e="scroll-list"] a[href*="/video/"], '
+    '[data-e2e="scroll-list"] a[href*="/note/"], '
+    '[data-e2e="scroll-list"] a[href*="/slides/"]'
 )
 
-# 整页 /video/ 链接，仅用于诊断「有多少被过滤掉了」
-ANY_VIDEO_LINK_SELECTOR = 'a[href*="/video/"]'
+# 整页作品链接（含图文/实况），仅用于诊断「有多少被过滤掉了」
+ANY_VIDEO_LINK_SELECTOR = (
+    'a[href*="/video/"], a[href*="/note/"], a[href*="/slides/"]'
+)
 
 
 class RateLimited(Exception):
