@@ -137,11 +137,8 @@
     
     api('/api/search?keyword=' + encodeURIComponent(keyword) + '&count=30').then(function(data) {
       state.songs = data.songs || [];
-      if (state.songs.length === 0) {
-        st.innerHTML = '未找到相关结果';
-      } else {
-        st.style.display = 'none';
-      }
+      // 空结果由 renderResults 渲染空状态卡片；这里把行内状态收掉
+      st.style.display = 'none';
       renderResults();
     }).catch(function(err) {
       st.innerHTML = '搜索失败：' + escHtml(err.message);
@@ -244,7 +241,13 @@
     _dlBtnCache = null;   // 容器马上要整段重写，索引作废，首次查时再重建
     
     if (state.songs.length === 0) {
-      container.innerHTML = '<div class="status-msg">未找到相关结果</div>';
+      container.innerHTML =
+        '<div class="empty-state">' +
+          '<div class="empty-icon"><i data-lucide="music"></i></div>' +
+          '<div class="empty-title">未找到相关结果</div>' +
+          '<div class="empty-text">换个关键词试试，或检查网络后重新搜索</div>' +
+        '</div>';
+      lucide.createIcons({ root: container });
       return;
     }
     

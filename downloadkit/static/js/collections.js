@@ -24,7 +24,12 @@
           '<button class="btn btn-primary" id="coll-add-btn"><i data-lucide="plus"></i>添加收藏</button>' +
         '</div>' +
         '<div id="coll-loading" class="status-msg" style="display:none"><span class="spinner"></span> 加载中…</div>' +
-        '<div id="coll-empty" class="status-msg" style="display:none">还没有收藏的歌单，点击右上角添加</div>' +
+        '<div id="coll-empty" class="empty-state" style="display:none">' +
+          '<div class="empty-icon"><i data-lucide="heart"></i></div>' +
+          '<div class="empty-title">还没有收藏的歌单</div>' +
+          '<div class="empty-text">搜索音乐时把喜欢的歌单收藏到这里，可随时查看曲目、一键下载</div>' +
+          '<button type="button" class="btn btn-primary" id="coll-empty-add-btn">添加收藏</button>' +
+        '</div>' +
         '<div id="coll-list"></div>' +
         // 添加弹窗
         '<div class="modal-overlay" id="coll-add-modal" style="display:none">' +
@@ -85,11 +90,14 @@
   }
 
   function bindEvents() {
-    $('#coll-add-btn').addEventListener('click', function() {
+    $('#coll-add-btn').addEventListener('click', openAddModal);
+    var collEmptyAdd = $('#coll-empty-add-btn');
+    if (collEmptyAdd) collEmptyAdd.addEventListener('click', openAddModal);
+    function openAddModal() {
       $('#coll-add-url').value = '';
       $('#coll-add-modal').style.display = 'flex';
       $('#coll-add-url').focus();
-    });
+    }
     $('#coll-add-cancel').addEventListener('click', function() {
       $('#coll-add-modal').style.display = 'none';
     });
@@ -149,7 +157,8 @@
     api('/api/collections').then(function(data) {
       loading.style.display = 'none';
       if (!data || data.length === 0) {
-        empty.style.display = 'block';
+        // 置空字符串回落到样式表：.empty-state 是 flex 居中,写 block 会错位
+        empty.style.display = '';
         return;
       }
       renderList(data);
