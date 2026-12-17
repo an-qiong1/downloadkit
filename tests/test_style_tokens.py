@@ -107,7 +107,7 @@ def test_no_bootstrap_hex_left_in_collections():
 # ---------------- 3. 解析输入框两行高 ----------------
 
 def test_parse_textarea_has_two_line_min_height():
-    """资源解析的 textarea 空态至少两行（placeholder 是两行引导）"""
+    """资源解析的 textarea 空态至少两行（placeholder 已收成一行，输入多行链接时仍要装得下两行）"""
     block = CSS.split(".search-box .search-textarea {")[1].split("}")[0]
     # 注释里会提到旧值（"原来 21px 会裁掉第二行"），断言前先把注释剥掉
     block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)

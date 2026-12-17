@@ -1317,8 +1317,12 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 .proxy-fields { display: flex; flex-direction: column; gap: var(--md-space-3); }
 .proxy-platforms {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  /* 固定两列：4 个平台排成 2×2，不再出现 3+1 的孤行（小红书被拉满整行） */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--md-space-2) var(--md-space-4);
+}
+@media (max-width: 720px) {
+  .proxy-platforms { grid-template-columns: 1fr; }
 }
 
 /* 分类目录折叠面板：纵向排列，别再用裸 div 堆间距 */
@@ -2699,6 +2703,13 @@ details[open] #dir-advanced-arrow {
   gap: var(--md-space-2);
   padding: var(--md-space-4);
   border-top: 1px solid var(--border);
+}
+/* 两个下载按钮的区别写在按钮下方一行，不再只藏在各自的 title 里 */
+.pl-actions-hint {
+  padding: 0 var(--md-space-4) var(--md-space-3);
+  color: var(--md-on-surface-variant);
+  font-size: var(--md-fs-12);
+  line-height: 1.5;
 }
 
 /* 批量下载进度条 */

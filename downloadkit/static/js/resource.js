@@ -591,7 +591,7 @@
     btn.innerHTML = iconHtml + '嗅探中…';
     box.style.display = 'block';
     box.innerHTML = '<div class="sniff-loading"><span class="spinner"></span>' +
-      '<span>正在嗅探…（过 WAF 挑战 + 定位播放器，预计 30~60 秒，请稍候）</span></div>';
+      '<span>正在用浏览器抓取播放地址，约需 30~60 秒，请稍候</span></div>';
     lucide.createIcons();
 
     api('/api/sniff', { method: 'POST', body: { url: pageUrl, timeout: 40 }, timeout: 120 }).then(function(res) {
@@ -608,7 +608,7 @@
       // 红字「解析失败」一直挂着会被误读为整个流程失败
       var errSpan = host.querySelector('.sniff-l1-err');
       if (errSpan) {
-        errSpan.textContent = 'L1 直连被 WAF 拦截，深度嗅探已命中 ↓';
+        errSpan.textContent = '直连被拦截，已改用浏览器抓取播放地址，成功命中 ↓';
       }
       host.classList.remove('error');
       var methodLabels = { main: '主页面监听', player: '播放器提升', js: 'JS Hook' };

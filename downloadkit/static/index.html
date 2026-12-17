@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261217f">
+<link rel="stylesheet" href="css/main.css?v=20261217g">
 </head>
 <body>
 
@@ -81,7 +81,7 @@
         <div class="search-section">
           <div class="search-box">
             <i data-lucide="search" class="search-icon"></i>
-            <input class="search-input" id="music-input" type="text" placeholder="输入歌名搜索，或粘贴音乐/歌单链接解析；视频/口令请到「资源解析」…" autocomplete="off">
+            <input class="search-input" id="music-input" type="text" placeholder="搜索歌名，或粘贴音乐/歌单链接" autocomplete="off">
             <button class="search-clear" id="music-clear" title="清空"><i data-lucide="x"></i></button>
             <button class="search-btn" id="music-btn" title="搜索"><i data-lucide="arrow-right"></i></button>
           </div>
@@ -101,7 +101,7 @@
               <div class="pl-batch-bar"><div class="pl-batch-bar-fill" id="pl-batch-bar-fill"></div></div>
               <div class="pl-batch-label" id="pl-batch-label">等待中…</div>
             </div>
-            <button class="btn btn-danger btn-sm" id="pl-batch-cancel" title="停止本批：未起跑的直接取消，在跑的在下个数据块边界收尾">停止下载</button>
+            <button class="btn btn-danger btn-sm" id="pl-batch-cancel" title="停止本批下载">停止下载</button>
           </div>
           <!-- 补下失败项：批任务结束且 failed>0 时才显示 -->
           <div class="pl-batch-retry" id="pl-batch-retry" style="display:none">
@@ -110,10 +110,11 @@
           </div>
           <div class="pl-songs" id="pl-songs"></div>
           <div class="pl-actions">
-            <button class="btn btn-primary" id="pl-download-all" title="逐个入队串行下载，适合小歌单">全部下载</button>
-            <button class="btn btn-tonal" id="pl-download-batch" title="批量后台并发下载，适合大歌单">后台下载</button>
+            <button class="btn btn-primary" id="pl-download-all" title="逐首排队下载，适合小歌单">全部下载</button>
+            <button class="btn btn-tonal" id="pl-download-batch" title="并发抓取下载，适合大歌单">后台下载</button>
             <button class="btn btn-secondary" id="pl-clear">关闭预览</button>
           </div>
+          <div class="pl-actions-hint">全部下载：逐首排队，适合小歌单；后台下载：并发抓取，适合大歌单</div>
         </div>
         
         <div class="bulk-bar" id="bulk-bar">
@@ -133,7 +134,7 @@
             <div class="search-box search-box-multi">
               <i data-lucide="link" class="search-icon"></i>
               <textarea class="search-input search-textarea" id="resource-input" rows="2"
-                        placeholder="粘贴链接或抖音口令，支持抖音、B站、YouTube、小红书...&#10;多个链接每行一个，自动批量解析"></textarea>
+                        placeholder="粘贴链接或抖音口令，支持抖音、B站、YouTube、小红书等"></textarea>
               <button class="search-clear" id="resource-clear" title="清空"><i data-lucide="x"></i></button>
               <button class="search-btn" id="resource-btn" title="解析"><i data-lucide="arrow-right"></i></button>
             </div>
@@ -158,7 +159,7 @@
             <div class="sub-poller-top"><div class="sub-poller-copy"><span class="sub-poller-icon" aria-hidden="true"><i data-lucide="refresh-cw"></i></span>
               <div><div class="sub-poller-title">自动检查新作品 <span class="sub-freq-badge" id="sub-freq-badge">每 60 分钟</span></div><div class="hint-text">按设定频率检查启用中的创作者</div></div>
             </div><label class="inline-switch-label" for="sub-poller-toggle"><input type="checkbox" class="switch" id="sub-poller-toggle">启用</label></div>
-            <details class="sub-poller-settings"><summary class="adv-sub-summary">检查与下载设置</summary>
+            <details class="sub-poller-settings"><summary class="adv-sub-summary">检查与下载设置<span class="strategy-hint">检查间隔、单轮上限等全局默认</span></summary>
               <div id="sub-poller-options" class="sub-poller-options"><div class="poller-row">
                 <label>检查方式 <select class="search-input compact" id="sub-poller-mode"><option value="interval">按间隔</option><option value="daily_at">每天定时</option></select></label>
                 <label id="sub-poller-interval-label">检查间隔 <select class="search-input compact" id="sub-poller-interval"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="120">2 小时</option><option value="360">6 小时</option><option value="720">12 小时</option><option value="1440">24 小时</option></select></label>
@@ -256,6 +257,7 @@
 
       <!-- 收藏歌单面板 -->
       <div class="tab-panel" id="panel-collections">
+        <header class="page-head"><div class="page-head-copy"><h1>我的歌单</h1><p>收藏的歌单与各平台账号歌单都在这里，可查看曲目、一键下载</p></div></header>
         <div id="collections-app"></div>
       </div>
 
@@ -667,7 +669,7 @@
 <script src="js/utils.js?v=20261209a"></script>
 <script src="js/unified.js?v=20261204a"></script>
 <script src="js/music.js?v=20261217d"></script>
-<script src="js/resource.js?v=20261216b"></script>
+<script src="js/resource.js?v=20261217g"></script>
 <script src="js/files.js?v=20261216a"></script>
 <script src="js/queue.js?v=20261216a"></script>
 <script src="js/settings.js?v=20261207a"></script>
