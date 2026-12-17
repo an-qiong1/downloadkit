@@ -39,6 +39,7 @@
   * 2861139d  三条流程文案：换源弹窗自相矛盾尾部、歌单「全部/后台下载」按钮 title 引导、账号歌单失败提示先给操作再给排查
   * ef0366b9  A5 收尾：subscriptions.css 全部规则并入 main.css 文末（保持原覆盖顺序），删除该文件，index.html 去掉引用、订阅页两条状态条挂上统一 .status-msg
   * bdf6fadd  A6 收尾：订阅页 #sub-msg/#sub-poller-status、四个平台登录状态改 class 驱动，目录状态 .dir-ok/.dir-bad 改走 container token，删掉 .status-msg[style*=...] 内联配色兼容规则
+  * 4be2c99d  A6 补漏：订阅反馈内容里的内联配色（正在检查中 / 风控 / 登录失效强调）改走 .status-em-warn 语义类，订阅页反馈内联配色清零
 - 第 2 步（三条核心流程走顺）：本轮只动文案（见 2861139d），流程行为未改，等你真机确认哪些真卡。
 - 第 3-5 步：未开始。
 
@@ -63,7 +64,7 @@
 约定（下一会话必须遵守）：
 - 清单 docs/UI盘点清单-2026-12-16.md 的 M 状态是用户勾选改动，未授权不提交；本轮从未动它。
 - 禁止 git add -A，逐文件暂存；打磨路线.txt 此次除外（用户 2026-12-17 明确让写交接记录进来）。
-- 改 JS 后必须同步 bump index.html 里对应 ?v= 缓存戳（当前序列 20261217d）。
+- 改 JS 后必须同步 bump index.html 里对应 ?v= 缓存戳（当前序列 20261217f；A5/A6 已统一 bump）。
 - 空状态显示用 style.display=''（.empty-state 是 flex，写 block 会错位）。
 - 付费/大量安装/删用户数据需先确认；本会话审批禁用，不设 sandbox_permissions。
 - 最终简报简体中文精简、无 emoji（用户偏好颜文字）。
