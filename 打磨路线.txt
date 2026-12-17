@@ -191,3 +191,38 @@
 - 第 1 步骨架/组件与带截图 UI 规范已补齐；账号页窄屏失败红胶囊仍待改（非阻塞）。
 - 第 2 步三条核心流程均已真机走查：音乐单曲/来源选择/进度/打开目录；B站公开视频解析/下载/进度/打开目录；歌单预览/后台批量/部分失败/补下/停止。还剩「抖音真视频」（本轮只验到抖音图文与 B站真视频）和更大歌单性能未验，作为后续日常使用/拓展项，不影响主流程结论。
 - 第 3-5 步仍未开始：动态内联样式、legacy 两套弹窗、功能一致性与视觉/主题收尾按原路线后续推进。
+
+
+========================================================
+第 4 步收尾 + 第 5 步日常循环交接（2026-12-17，AI 续写）
+========================================================
+本节覆盖前文「第 4-5 步未开始」的旧结论；前文保留为历史交接。
+
+一、代码提交 e177dc15（master，未推送，仅改 2 文件）
+- downloadkit/static/css/main.css（+101/-75，55 个 AI hunk）：
+  * 固定语义 token：--md-on-filled / --md-qr-surface / --md-scrim-strong；媒体层新增 14 个 --md-media-*（只在 :root 定义、明暗同值：黑底、三段遮罩、白/柔白/弱白字、四种控件底、两级描边），除预留未引用的 --md-media-on 外均已替换到预览播放器/灯箱/徽标/加载失败态等规则；规则区裸颜色值 0 处（旧 token 未用属历史遗留，未删）。
+  * 等值替换：白字→--md-on-filled，#000→--md-media-bg，50% 圆角→--md-shape-full，transition:all .15s ease→--md-motion-fast；动效/旋转/24px 字号走新建 --md-motion-fast/pulse/instant/spin-fast/spin 与 --md-fs-24（均为原值等值 token）。既有 prefers-reduced-motion 规则未动，功能指示动画仍保留。
+  * .login-status（账号页登录状态胶囊）由 flex:1;min-width:120px 改为 flex:0 1 auto;min-width:0;max-width:100%，按内容收缩、文字完整，不再横铺整行。
+- downloadkit/static/index.html：main.css 缓存戳 ?v=20261217o → ?v=20261217p，其他 JS 戳未动。
+- 用户原有改动继续留在工作区、未进提交：docs/UI盘点清单-2026-12-16.md（11/40 勾选）；main.css 里 .settings-actions 底部操作条窄屏规则（注释扩写 + @media(max-width:640px) 四按钮各占半行、隐藏 spacer）。提交按 hunk 只暂存 AI 部分；该规则沿用 b2631ec6 惯例不算 AI 修复、不写进 AI 提交。
+
+二、真实验收（真实后端 127.0.0.1:8765 + 浏览器切主题，非静态预览/非 mock）
+- 1280x900 亮/暗各走查音乐、资源解析、创作者订阅、下载、我的歌单、设置六页：activePanel 正确、overflowX=0；暗色由 localStorage dk_theme=dark 后 reload 实测。
+- 390x844 设置页亮/暗：菜单开合与遮罩关闭正常，通用/账号/底部操作条截图已看，overflowX=0。用户原有 .settings-actions 窄屏规则实测：保存/恢复默认/导出/导入四枚各 175x44，两行两列等宽、间距 8px、spacer 隐藏、无溢出（属用户规则成果，不算 AI 修复）。
+- 登录状态胶囊实测：暗色 #login-summary 209x16；抖音「正在检查登录状态…」、B站/网易云/酷狗「未登录/已登录」胶囊按文字收缩（约 22px 高），不再铺满整行；亮色网易云/酷狗浅绿底深绿字可读，按钮排布正常。
+- 帮助页按真实路径进入（设置→关于→#open-help）：页头「解答」、返回按钮、搜索框、目录卡+正文卡亮/暗均正常，activePanel=panel-help、overflowX=0；#help-back 返回未点验。
+- 截图固化 4 张进 docs/ui-guide/images/：settings-general-dark.png、settings-general-narrow-dark.png、settings-account-narrow.png、help-page-dark.png（原图仍在仓库外 _audit_shots）。UI规范-2026-12-17.md 同步第 2/4/5/7 节。
+
+三、测试
+- 全量 pytest（.venv，改动后未再改 CSS/JS）：1933 passed, 6 skipped；定向 test_style_tokens / test_step3_consistency / test_ui_cleanup / test_subscription_layout 33 passed。之后只 bump 缓存戳与写文档，不重跑。
+
+四、遗留 / 未做（下一步可单独立项）
+1. 暗色旧样式对比度（历史遗留：HEAD 里 .toast / .search-btn / .ui-modal-ok 就已是白字配亮色底，本轮只把等价裸值换 token，未修）：白字配亮色底 info / .search-btn / .ui-modal-ok #3b5bf6 5.23:1、success #2e7d4f 5.05:1、warning #8a5a00 5.93:1、error / danger #ba1a1a 6.46:1，亮色均达标；暗色白字 on #9db4ff 2.02:1、on #7fe0a6 1.60:1、on #ffc66a 1.55:1、on #ffb4ab 1.70:1、ok hover on #8aa2ff 2.42:1，不达标（12px 正文）。主按钮 .btn-primary 不走问题路径，亮色白字、暗色深字实测正常。
+   - 证据边界：toast 为规则/数值复核；.search-btn 为真实 DOM computed（#music-btn 可见、未点击搜索）；.ui-modal-ok / .danger 为临时 DOM 注入样式层，真实弹窗未打开、未点交互。后续方向：暗色改用配套深字 --md-on-primary / --md-on-error / --md-on-warning / --md-on-success，或深容器配浅字，另立任务、同步规范并配回归。
+   - 灯箱/媒体同样是临时注入样式层：.preview-lightbox 遮罩、close/nav 按钮、.preview-player 黑底、loading/slow/error/refresh、gallery 缩略、.live-badge、.plat-badge 消费的 token 值与定义一致；loading 的文字继承色不代表最终视觉，未逐状态取真实灯箱 computed、未真实点亮。
+2. 390 设置页二级横向导航最右「关于」被右缘截一半（既有横向滚动/裁切，未修）；订阅页创作者红字省略号是既有失败态，未处理。
+3. 真实弱网、长时任务、大歌单（几十首以上）压测未做；抖音真视频仍未验。
+4. 清单 docs/UI盘点清单-2026-12-16.md 仍为用户 11/40 手改，未提交，不覆盖。
+
+五、第 5 步（日常循环）进入方式
+- 后续无需等大版本：你真机用，碰到别扭的随时一句话；按批汇总 → 只改对应 CSS/JS 并 bump 缓存戳 → 定向+全量 pytest → 真实后端亮暗 / 1280 与 390 复验 → 逐文件提交、同步本路线与 UI 规范。不 push。
