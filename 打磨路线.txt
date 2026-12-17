@@ -248,8 +248,8 @@
 - 用户原有 docs/UI盘点清单-2026-12-16.md 与 main.css .settings-actions 窄屏规则（注释 + ≤640px 四按钮两行两列）仍保护、不进提交，清单不覆盖。
 
 三、测试真实数字（与交接旧基线的差异）
-- 定向重跑：.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests/test_style_tokens.py tests/test_subscription_layout.py → 19 passed in 2.43s；collect-only 同为 19，两文件 diff 为纯新增（+91/+23）。本轮源码零新增改动，按交接条件未重跑全量 pytest。
-- 注意：交接文档里写的「定向 52 passed」与当前磁盘收集数不符（系旧记录，不作为证据），当前定向以真实收集的 19 项为准；「全量 1938 passed / 6 skipped」是更早一次全量 pytest 日志，本轮源码未再改、未重跑全量。上文旧节里的 1933/1938 等数字属于各自当时的历史记录。
+- 定向重跑：.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider tests/test_style_tokens.py tests/test_subscription_layout.py → 19 passed in 2.43s；collect-only 同为 19，两文件 diff 为纯新增（+91/+23）。本轮源码零新增改动；随后补跑全量 pytest → 1938 passed, 6 skipped, 5 warnings in 200.49s。
+- 注意：交接文档里写的「定向 52 passed」与当前磁盘收集数不符（系旧记录，不作为证据），当前定向以真实收集的 19 项为准；全量 pytest 随后补跑实测 1938 passed, 6 skipped, 5 warnings in 200.49s（5 条均为 on_event / httpx 弃用告警）。上文旧节里的 1933/1938 等数字属于各自当时的历史记录。
 
 四、仍未验 / 边界
 - 慢速态、灯箱缩略图/直播与平台徽标未逐个真实取计算值；.search-btn:hover/.ui-modal-ok:hover 未浏览器悬停逐态实测（由单测按主题块核对配对）。.preview-video-info/.preview-video-placeholder 仍无 CSS 规则。
