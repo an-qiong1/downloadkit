@@ -36,7 +36,7 @@
   function showQr(show) {
     var b = elBox();
     if (!b) return;
-    b.style.display = show ? 'block' : 'none';
+    b.hidden = !show;
     if (!show) {
       var q = elQr(); if (q) q.removeAttribute('src');
     }
@@ -48,7 +48,7 @@
       b1.disabled = (phase !== 'idle');
       b1.textContent = (phase === 'busy') ? '取消登录' : '扫码登录';
     }
-    if (b2) b2.style.display = (phase === 'logged') ? 'inline-block' : 'none';
+    if (b2) b2.hidden = phase !== 'logged';   // 显隐走 hidden，.btn 自带 inline-flex 生效
   }
 
   function stopPolling() {

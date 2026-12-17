@@ -227,12 +227,12 @@
     var hint = $('#proxy-system-hint');
     if (!hint) return;
     if (currentProxyMode() === 'system') {
-      hint.style.display = '';
+      hint.hidden = false;
       hint.textContent = systemProxyValue
         ? '当前系统代理：' + systemProxyValue
         : '未检测到系统代理设置（当前等于直连）';
     } else {
-      hint.style.display = 'none';
+      hint.hidden = true;
     }
   }
 

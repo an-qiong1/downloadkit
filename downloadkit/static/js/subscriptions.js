@@ -25,8 +25,8 @@
       : kind === 'ok' ? ' success'
       : kind === 'busy' ? ' warning' : '';
     m.className = 'status-msg' + tone;
-    if (!text) { m.style.display = 'none'; m.textContent = ''; return; }
-    m.style.display = '';
+    if (!text) { m.hidden = true; m.textContent = ''; return; }
+    m.hidden = false;
     m.textContent = text;
   }
 
@@ -245,9 +245,9 @@
     var dv = el('sub-poller-daily');
     if (dv && document.activeElement !== dv) dv.value = p.daily_at || '09:00';
     var ivLabel = el('sub-poller-interval-label');
-    if (ivLabel) ivLabel.style.display = isDaily ? 'none' : '';
+    if (ivLabel) ivLabel.hidden = isDaily;
     var dlLabel = el('sub-poller-daily-label');
-    if (dlLabel) dlLabel.style.display = isDaily ? '' : 'none';
+    if (dlLabel) dlLabel.hidden = !isDaily;
 
     // 服务端回写后同步 MD3 控件：必须在上面原生 select 的 value 全部写完之后，
     // 否则 stepper 读到的是上一次的值（间隔会卡在 15 而不是服务端的 60）。
@@ -255,7 +255,7 @@
 
     if (!box) return;
     if (!p.enabled) {
-      box.style.display = 'none';
+      box.hidden = true;
       box.className = 'status-msg';
       box.innerHTML = '';
       return;
@@ -309,7 +309,7 @@
     }
 
     box.className = tone;
-    box.style.display = '';
+    box.hidden = false;
     box.innerHTML = lines.join('<br>');
   }
 
@@ -1012,7 +1012,7 @@
         }
         sc.dataset.prev = sc.value;
         var lab = el('strat-n-label');
-        if (lab) lab.style.display = sc.value === 'backfill_n' ? '' : 'none';
+        if (lab) lab.hidden = sc.value !== 'backfill_n';
         // host 的显隐由 label 控制，但 label 里的 stepper 值要与原生同步
         syncEnhance(el('strat-n'), ENHANCE['strat-n']);
       });

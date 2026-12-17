@@ -39,7 +39,7 @@
   function showQr(show) {
     var b = elBox();
     if (!b) return;
-    b.style.display = show ? 'block' : 'none';
+    b.hidden = !show;
     if (!show) {
       var q = elQr(); if (q) q.removeAttribute('src');
     }
@@ -53,7 +53,7 @@
       b1.textContent = (phase === 'busy') ? '登录中…' : '扫码登录';
       if (b1.disabled) b1.textContent = '取消登录';
     }
-    if (b2) b2.style.display = (phase === 'logged') ? 'inline-block' : 'none';
+    if (b2) b2.hidden = phase !== 'logged';   // 显隐走 hidden，.btn 自带 inline-flex 生效
   }
 
   // ---- 轮询 ----

@@ -1,6 +1,11 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* 语义化隐藏：HTML 上写 hidden 属性即真正不占位。
+   用 !important 是因为 .empty-state / .queue-overall / .pl-batch-retry / .btn
+   等自带 display，浏览器默认的 [hidden] { display: none } 优先级不够会被冲掉。 */
+[hidden] { display: none !important; }
+
 :root {
   /* ============================================================
      DownloadKit 设计令牌（Design Tokens）

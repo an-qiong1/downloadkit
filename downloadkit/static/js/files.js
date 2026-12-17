@@ -47,7 +47,7 @@
         // 置空字符串回落到样式表，不能写 'block'：.empty-state 是 flex 居中，
         // 写 block 会覆盖掉 flex，导致图标贴左、文字仍居中而错位。
         emptyEl.style.display = '';
-        st.style.display = 'none';
+        st.hidden = true;
         // 空列表也要复位全选框和工具栏计数，不能停在上一次的「删除选中 (N)」
         $('#select-all').checked = false;
         $('#select-all').indeterminate = false;
@@ -59,13 +59,13 @@
       var key = filesRenderKey(state.files);
       if (key === _filesRenderKey && listEl.childElementCount > 0) {
         emptyEl.style.display = 'none';
-        st.style.display = 'none';
+        st.hidden = true;
         return;
       }
       _filesRenderKey = key;
 
       emptyEl.style.display = 'none';
-      st.style.display = 'none';
+      st.hidden = true;
       
       // 2026-12-16 改造：不再按类型分组（用户反馈「按类型清晰但没意义，
       // 不方便找刚下载的文件」），改为按下载/修改时间倒序平铺 —— 新下的
@@ -195,7 +195,7 @@
         });
       });
     }).catch(function(err) {
-      st.style.display = 'block';
+      st.hidden = false;
       st.innerHTML = '加载文件列表失败';
       st.className = 'status-msg error';
     });
@@ -458,7 +458,7 @@
   // Ctrl+A 全选 / Delete·Backspace 删除选中 / Esc 清空选择
   document.addEventListener('keydown', function(e) {
     var view = $('#dl-view-files');
-    if (!view || view.style.display === 'none') return;
+    if (!view || view.hidden) return;   // 已完成视图不在前台时不抢快捷键
     // 有输入焦点的控件里不抢快捷键（搜索框、设置项等）
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;

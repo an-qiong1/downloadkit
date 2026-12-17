@@ -36,7 +36,7 @@ def test_export_import_buttons_in_footer():
     assert 'id="settings-import-file"' in HTML, "缺隐藏的文件选择器"
     m = re.search(r'<input type="file" id="settings-import-file"[^>]*>', HTML)
     assert m and ".json" in m.group(0), "文件选择器该限 .json"
-    assert "display:none" in m.group(0), "文件选择器该隐藏（由导入按钮代点）"
+    assert "hidden" in m.group(0), "文件选择器该隐藏（由导入按钮代点）"
 
 
 # ---------------- 导出 ----------------

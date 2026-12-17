@@ -60,7 +60,7 @@ def test_single_downloads_panel_with_two_views():
     assert 'id="panel-queue"' not in HTML, "旧 panel-queue 应已并入 panel-downloads"
 
     # 默认「进行中」可见、「已完成」隐藏
-    assert 'id="dl-view-files" style="display:none"' in HTML
+    assert 'id="dl-view-files" hidden' in HTML
     # 默认激活的是进行中
     assert 'data-view="queue" role="tab" aria-selected="true"' in HTML
 

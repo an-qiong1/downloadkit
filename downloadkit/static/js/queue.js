@@ -281,8 +281,8 @@
       $('#queue-completed').textContent = data.completed || 0;
       var failedCount = data.failed || 0;
       $('#queue-failed').textContent = failedCount;
-      $('#queue-failed-stat').style.display = failedCount > 0 ? '' : 'none';
-      $('#queue-retry-failed').style.display = failedCount > 0 ? '' : 'none';
+      $('#queue-failed-stat').hidden = !(failedCount > 0);
+      $('#queue-retry-failed').hidden = !(failedCount > 0);
 
       // N3 总进度条：有任务时常驻显示，按完成占比推进
       (function updateOverall() {
@@ -291,8 +291,8 @@
         var dl = data.downloading || 0, pend = data.pending || 0;
         var done = data.completed || 0, fail = failedCount;
         var total = dl + pend + done + fail;
-        if (!total) { bar.style.display = 'none'; return; }
-        bar.style.display = 'flex';
+        if (!total) { bar.hidden = true; return; }
+        bar.hidden = false;
         var pct = Math.round(done / total * 100);
         var fill = $('#queue-overall-fill');
         if (fill) fill.style.width = pct + '%';
@@ -301,7 +301,7 @@
       })();
 
       var activeCount = (data.downloading || 0) + (data.pending || 0) + (data.paused || 0);
-      $('#queue-cancel-active').style.display = activeCount > 0 ? '' : 'none';
+      $('#queue-cancel-active').hidden = !(activeCount > 0);
 
       var tasks = data.tasks || [];
 

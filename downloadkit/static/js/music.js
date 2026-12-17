@@ -128,7 +128,7 @@
     btn.disabled = true;
     
     var st = $('#music-status');
-    st.style.display = 'block';
+    st.hidden = false;
     st.innerHTML = '<span class="spinner"></span> 搜索中…';
     st.className = 'status-msg';
     $('#music-results').innerHTML = '';
@@ -138,7 +138,7 @@
     api('/api/search?keyword=' + encodeURIComponent(keyword) + '&count=30').then(function(data) {
       state.songs = data.songs || [];
       // 空结果由 renderResults 渲染空状态卡片；这里把行内状态收掉
-      st.style.display = 'none';
+      st.hidden = true;
       renderResults();
     }).catch(function(err) {
       st.innerHTML = '搜索失败：' + escHtml(err.message);
@@ -155,7 +155,7 @@
     btn.disabled = true;
     
     var st = $('#music-status');
-    st.style.display = 'block';
+    st.hidden = false;
     st.innerHTML = '<span class="spinner"></span> 正在解析歌单…';
     st.className = 'status-msg';
     $('#music-results').innerHTML = '';
@@ -164,7 +164,7 @@
     
     api('/api/playlist', { method: 'POST', body: { url: url } }).then(function(data) {
       state.playlistSongs = data.songs;
-      st.style.display = 'none';
+      st.hidden = true;
       showPlaylistPreview(data);
     }).catch(function(err) {
       st.innerHTML = '解析失败：' + escHtml(err.message);
@@ -180,7 +180,7 @@
     btn.disabled = true;
     
     var st = $('#music-status');
-    st.style.display = 'block';
+    st.hidden = false;
     st.innerHTML = '<span class="spinner"></span> 正在解析单曲…';
     st.className = 'status-msg';
     $('#music-results').innerHTML = '';
@@ -188,7 +188,7 @@
     hideBulkBar();
     
     api('/api/song-info', { method: 'POST', body: { url: url } }).then(function(data) {
-      st.style.display = 'none';
+      st.hidden = true;
       // 平台明确标记不支持（如 QQ 音乐单曲链接无详情接口）：
       // 别渲染成可下载结果，如实提示改用搜索框，避免假成功。
       if (data.song && data.song.unsupported) {
@@ -728,12 +728,12 @@
     if (!box) return;
     $('#pl-batch-retry-text').textContent =
       '有 ' + n + ' 首失败，可以只补下这几首（已完成的不重下）';
-    box.style.display = 'flex';
+    box.hidden = false;
   }
 
   function hideRetryFailed() {
     var box = $('#pl-batch-retry');
-    if (box) box.style.display = 'none';
+    if (box) box.hidden = true;
   }
 
   function retryFailed() {

@@ -47,8 +47,8 @@
       clear.classList.remove('show');
       autoResizeInput(input);
       input.focus();
-      $(tgt.preview).style.display = 'none';
-      $(tgt.status).style.display = 'none';
+      $(tgt.preview).hidden = true;
+      $(tgt.status).hidden = true;
     });
   }
   bindParseInput(RESOURCE_TARGET);
@@ -91,13 +91,13 @@
     btn.disabled = true;
     
     var st = $(tgt.status);
-    st.style.display = 'block';
+    st.hidden = false;
     st.innerHTML = '<span class="spinner"></span> 正在解析…';
     st.className = 'status-msg';
-    $(tgt.preview).style.display = 'none';
+    $(tgt.preview).hidden = true;
     
     api('/api/video/parse', { method: 'POST', body: { url: url }, timeout: 120 }).then(function(data) {
-      st.style.display = 'none';
+      st.hidden = true;
       // 渲染预览是纯前端展示逻辑：它抛错（例如某个未定义变量）属于 UI bug，
       // 绝不能落进下面的 catch 被当成「解析失败」而自动开浏览器深度嗅探 ——
       // 解析其实已成功，用户要的是预览/下载，不是被拉起一个浏览器窗口。
@@ -105,7 +105,7 @@
         showResourcePreview(data, platform, url, tgt);
       } catch (renderErr) {
         if (window.console && console.error) console.error('[resource] 预览渲染失败', renderErr);
-        st.style.display = 'block';
+        st.hidden = false;
         st.className = 'status-msg error';
         st.innerHTML = '<span class="sniff-l1-err">解析成功但预览失败：' + escHtml(String(renderErr && renderErr.message || renderErr)) + '</span>';
       }
@@ -147,10 +147,10 @@
     btn.disabled = true;
 
     var st = $(tgt.status);
-    st.style.display = 'block';
+    st.hidden = false;
     st.innerHTML = '<span class="spinner"></span> 正在解析 ' + urls.length + ' 个链接…';
     st.className = 'status-msg';
-    $(tgt.preview).style.display = 'none';
+    $(tgt.preview).hidden = true;
 
     // 批量总时长随条数增长：下限 120s，每条再放宽 30s
     api('/api/video/batch-parse', {
@@ -158,7 +158,7 @@
       body: { urls: urls },
       timeout: Math.max(120, urls.length * 30)
     }).then(function(data) {
-      st.style.display = 'none';
+      st.hidden = true;
       showInlineBatchResults(data.results || [], tgt.preview);
     }).catch(function(err) {
       st.innerHTML = '解析失败：' + escHtml(err.message);
@@ -171,7 +171,7 @@
   // 显示批量解析结果（写入预览区容器）
   function showInlineBatchResults(results, targetSel) {
     var preview = $(targetSel || '#resource-preview');
-    preview.style.display = 'block';
+    preview.hidden = false;
     preview.className = 'resource-preview-container';
 
     var platformColors = {
@@ -311,7 +311,7 @@
   function showResourcePreview(data, platform, url, tgt) {
     tgt = tgt || RESOURCE_TARGET;
     var preview = $(tgt.preview);
-    preview.style.display = 'block';
+    preview.hidden = false;
     preview.className = 'resource-preview-container';
 
     var contentType = data.content_type || 'video';

@@ -75,8 +75,8 @@
     
     var queueView = $('#dl-view-queue');
     var filesView = $('#dl-view-files');
-    if (queueView) queueView.style.display = view === 'queue' ? '' : 'none';
-    if (filesView) filesView.style.display = view === 'files' ? '' : 'none';
+    if (queueView) queueView.hidden = view !== 'queue';
+    if (filesView) filesView.hidden = view !== 'files';
     
     refreshDownloadView();
   }

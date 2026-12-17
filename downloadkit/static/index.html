@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261217h">
+<link rel="stylesheet" href="css/main.css?v=20261217i">
 </head>
 <body>
 
@@ -87,7 +87,7 @@
           </div>
         </div>
 
-        <div id="music-status" class="status-msg" style="display:none"></div>
+        <div id="music-status" class="status-msg" hidden></div>
         <div class="results-grid" id="music-results"></div>
         
         <!-- 歌单预览 -->
@@ -104,7 +104,7 @@
             <button class="btn btn-danger btn-sm" id="pl-batch-cancel" title="停止本批下载">停止下载</button>
           </div>
           <!-- 补下失败项：批任务结束且 failed>0 时才显示 -->
-          <div class="pl-batch-retry" id="pl-batch-retry" style="display:none">
+          <div class="pl-batch-retry" id="pl-batch-retry" hidden>
             <span class="pl-batch-retry-text" id="pl-batch-retry-text"></span>
             <button class="btn btn-tonal btn-sm" id="pl-batch-retry-btn">补下失败项</button>
           </div>
@@ -140,8 +140,8 @@
             <div class="resource-hint">单行回车解析一条；多行每行一个链接，自动批量解析</div>
           </div>
 
-          <div id="resource-status" class="status-msg" style="display:none"></div>
-          <div id="resource-preview" style="display:none"></div>
+          <div id="resource-status" class="status-msg" hidden></div>
+          <div id="resource-preview" hidden></div>
         </div>
       </div>
 
@@ -152,7 +152,7 @@
           <div class="card sub-add-card"><span class="sub-add-icon" aria-hidden="true"><i data-lucide="plus"></i></span>
             <input class="search-input" id="sub-url" type="text" aria-label="创作者主页链接" placeholder="粘贴抖音创作者主页链接…">
             <button class="btn btn-primary" id="sub-add-btn"><i data-lucide="plus"></i>添加订阅</button>
-            <button class="btn btn-secondary" id="sub-preview-btn" title="先看看能抓到什么，不入库"><i data-lucide="eye"></i>预览</button><div id="sub-msg" class="status-msg" style="display:none"></div>
+            <button class="btn btn-secondary" id="sub-preview-btn" title="先看看能抓到什么，不入库"><i data-lucide="eye"></i>预览</button><div id="sub-msg" class="status-msg" hidden></div>
           </div>
           <section class="card sub-poller-card" aria-label="自动检查">
             <div class="sub-poller-top"><div class="sub-poller-copy"><span class="sub-poller-icon" aria-hidden="true"><i data-lucide="refresh-cw"></i></span>
@@ -162,16 +162,16 @@
               <div id="sub-poller-options" class="sub-poller-options"><div class="poller-row">
                 <label>检查方式 <select class="search-input compact" id="sub-poller-mode"><option value="interval">按间隔</option><option value="daily_at">每天定时</option></select></label>
                 <label id="sub-poller-interval-label">检查间隔 <select class="search-input compact" id="sub-poller-interval"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="120">2 小时</option><option value="360">6 小时</option><option value="720">12 小时</option><option value="1440">24 小时</option></select></label>
-                <label id="sub-poller-daily-label" style="display:none">每天时刻 <input type="time" id="sub-poller-daily" value="09:00" step="60" class="search-input compact"></label>
+                <label id="sub-poller-daily-label" hidden>每天时刻 <input type="time" id="sub-poller-daily" value="09:00" step="60" class="search-input compact"></label>
                 <label>单轮最多下载 <select class="search-input compact" id="sub-poller-maxnew"><option value="1">1 个</option><option value="3">3 个</option><option value="5">5 个</option><option value="0">不限</option></select></label>
-              </div><div id="sub-poller-status" class="status-msg" style="display:none"></div></div>
+              </div><div id="sub-poller-status" class="status-msg" hidden></div></div>
             </details>
           </section>
           <details class="strategy-card" id="sub-check-strategy"><summary class="adv-sub-summary strategy-summary"><span>本次检查设置</span><span class="strategy-hint">只影响本次手动检查，不改订阅设置</span></summary>
             <div class="adv-sub-panel"><label class="adv-sub-check"><input type="checkbox" class="switch" id="strat-download" checked>发现新作品就下载</label>
               <label>单轮最多 <select class="search-input compact" id="strat-maxnew"><option value="1">1 个</option><option value="3">3 个</option><option value="5">5 个</option><option value="0">不限</option></select></label>
               <label>下载范围 <select class="search-input compact" id="strat-scope"><option value="">跟随各创作者设置</option><option value="only_new">仅新作品</option><option value="backfill_n">往回补 N 个</option><option value="all">全部补下</option></select></label>
-              <label id="strat-n-label" style="display:none">N <input type="number" id="strat-n" min="1" max="9999" step="1" value="3" class="search-input compact adv-sub-n"></label>
+              <label id="strat-n-label" hidden>N <input type="number" id="strat-n" min="1" max="9999" step="1" value="3" class="search-input compact adv-sub-n"></label>
             </div>
           </details>
           <div id="sub-list-toolbar" class="sub-list-toolbar" hidden><div class="sub-list-heading"><h2>我的创作者</h2><span id="sub-list-count" class="sub-list-count">0</span></div>
@@ -190,7 +190,7 @@
         </div>
 
         <!-- 已完成：原「已下载」 -->
-        <div class="dl-view" id="dl-view-files" style="display:none">
+        <div class="dl-view" id="dl-view-files" hidden>
         <div class="files-toolbar">
           <div class="files-select-all">
             <input type="checkbox" id="select-all">
@@ -206,7 +206,7 @@
           </div>
         </div>
         
-        <div id="files-status" class="status-msg" style="display:none"></div>
+        <div id="files-status" class="status-msg" hidden></div>
         <div class="files-list" id="files-list"></div>
         <div class="empty-state" id="files-empty">
           <div class="empty-icon"><i data-lucide="folder-open"></i></div>
@@ -223,13 +223,13 @@
             <span class="queue-stat queue-stat-dl"><i class="stat-dot"></i><span id="queue-downloading">0</span> 下载中</span>
             <span class="queue-stat queue-stat-wait"><i class="stat-dot"></i><span id="queue-pending">0</span> 等待中</span>
             <span class="queue-stat queue-stat-done"><i class="stat-dot"></i><span id="queue-completed">0</span> 已完成</span>
-            <span class="queue-stat queue-stat-fail" id="queue-failed-stat" style="display:none"><i class="stat-dot"></i><span id="queue-failed">0</span> 失败</span>
+            <span class="queue-stat queue-stat-fail" id="queue-failed-stat" hidden><i class="stat-dot"></i><span id="queue-failed">0</span> 失败</span>
           </div>
           <div class="queue-actions">
-            <button class="btn btn-secondary" id="queue-cancel-active" style="display:none" title="取消所有下载中/等待中的任务">
+            <button class="btn btn-secondary" id="queue-cancel-active" hidden title="取消所有下载中/等待中的任务">
               <i data-lucide="x-circle"></i>全部取消
             </button>
-            <button class="btn btn-secondary" id="queue-retry-failed" style="display:none">
+            <button class="btn btn-secondary" id="queue-retry-failed" hidden>
               <i data-lucide="refresh-cw"></i>重试全部失败
             </button>
             <button class="btn btn-secondary" id="queue-refresh">
@@ -238,12 +238,12 @@
           </div>
         </div>
 
-        <div class="queue-overall" id="queue-overall" style="display:none">
+        <div class="queue-overall" id="queue-overall" hidden>
           <div class="queue-overall-bar"><div class="queue-overall-fill" id="queue-overall-fill"></div></div>
           <span class="queue-overall-text" id="queue-overall-text"></span>
         </div>
 
-        <div id="queue-status" class="status-msg" style="display:none"></div>
+        <div id="queue-status" class="status-msg" hidden></div>
         <div class="queue-list" id="queue-list"></div>
         <div class="empty-state" id="queue-empty">
           <div class="empty-icon"><i data-lucide="download"></i></div>
@@ -411,29 +411,29 @@
                 <div class="login-row">
                   <span class="login-row-label">抖音 <span class="tip" tabindex="0" data-tip="解析需登录的作品、订阅自动更新"></span></span>
                   <button class="btn btn-tonal btn-sm" id="dy-login-btn">扫码登录</button>
-                  <button class="btn btn-secondary btn-sm" id="dy-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-sm" id="dy-logout-btn" hidden>退出登录</button>
                   <button class="btn btn-secondary btn-xs" id="dy-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
                   <span id="dy-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
-                <div id="dy-login-box" class="login-box" style="display:none"></div>
+                <div id="dy-login-box" class="login-box" hidden></div>
 
                 <div class="login-row">
                   <span class="login-row-label">B站 <span class="tip" tabindex="0" data-tip="登录后可下载 1080P 高清"></span></span>
                   <button class="btn btn-tonal btn-sm" id="bili-login-btn">扫码登录</button>
-                  <button class="btn btn-secondary btn-sm" id="bili-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-sm" id="bili-logout-btn" hidden>退出登录</button>
                   <button class="btn btn-secondary btn-xs" id="bili-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
                   <span id="bili-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
-                <div id="bili-login-box" class="login-box" style="display:none"></div>
+                <div id="bili-login-box" class="login-box" hidden></div>
 
                 <div class="login-row">
                   <span class="login-row-label">网易云</span>
                   <button class="btn btn-tonal btn-sm" id="ne-login-btn">扫码登录</button>
-                  <button class="btn btn-secondary btn-sm" id="ne-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-sm" id="ne-logout-btn" hidden>退出登录</button>
                   <button class="btn btn-secondary btn-xs" id="ne-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
                   <span id="ne-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
-                <div id="ne-login-box" class="login-box login-box-qr" style="display:none">
+                <div id="ne-login-box" class="login-box login-box-qr" hidden>
                   <img id="ne-qr-img" alt="网易云登录二维码">
                   <div id="ne-qr-hint">请用网易云音乐 App 扫码</div>
                 </div>
@@ -441,11 +441,11 @@
                 <div class="login-row">
                   <span class="login-row-label">酷狗 <span class="tip" tabindex="0" data-tip="登录后可查看、同步你的酷狗歌单"></span></span>
                   <button class="btn btn-tonal btn-sm" id="kg-login-btn">扫码登录</button>
-                  <button class="btn btn-secondary btn-sm" id="kg-logout-btn" style="display:none">退出登录</button>
+                  <button class="btn btn-secondary btn-sm" id="kg-logout-btn" hidden>退出登录</button>
                   <button class="btn btn-secondary btn-xs" id="kg-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
                   <span id="kg-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
-                <div id="kg-login-box" class="login-box login-box-qr" style="display:none">
+                <div id="kg-login-box" class="login-box login-box-qr" hidden>
                   <img id="kg-qr-img" alt="酷狗登录二维码">
                   <div id="kg-qr-hint">请用酷狗音乐 App 扫码</div>
                 </div>
@@ -468,7 +468,7 @@
                   <button type="button" class="btn btn-secondary btn-xs" id="proxy-test-btn">测试连接</button>
                   <span id="proxy-test-result" class="proxy-test-result"></span>
                 </div>
-                <div id="proxy-system-hint" class="proxy-system-hint" style="display:none"></div>
+                <div id="proxy-system-hint" class="proxy-system-hint" hidden></div>
 
                 <div id="proxy-fields" class="proxy-fields">
                   <div class="f">
@@ -509,7 +509,7 @@
               <div class="settings-actions-spacer"></div>
               <button class="btn btn-secondary" id="settings-export"><i data-lucide="download"></i>导出</button>
               <button class="btn btn-secondary" id="settings-import"><i data-lucide="upload"></i>导入</button>
-              <input type="file" id="settings-import-file" accept=".json,application/json" style="display:none">
+              <input type="file" id="settings-import-file" accept=".json,application/json" hidden>
             </div>
           </div>
         </div>
@@ -638,7 +638,7 @@
               </section>
 
               <!-- 搜索无结果时的空状态（help.js filterHelp 控制） -->
-              <div id="help-empty" class="empty-state" style="display:none">
+              <div id="help-empty" class="empty-state" hidden>
                 <div class="empty-icon"><i data-lucide="search-x"></i></div>
                 <div class="empty-title">没有找到相关解答</div>
                 <div class="empty-text">换个关键词试试，比如「登录」「代理」「下载目录」，或直接粘贴报错文字</div>
@@ -662,20 +662,20 @@
      新增全局函数加 ui/dk 前缀；被依赖的工具必须在 utils.js 先定义。改 JS 后同步 bump ?v= 缓存戳。 -->
 <script src="js/utils.js?v=20261209a"></script>
 <script src="js/unified.js?v=20261204a"></script>
-<script src="js/music.js?v=20261217d"></script>
-<script src="js/resource.js?v=20261217g"></script>
-<script src="js/files.js?v=20261216a"></script>
-<script src="js/queue.js?v=20261216a"></script>
-<script src="js/settings.js?v=20261207a"></script>
-<script src="js/douyin-login.js?v=20261217f"></script>
-<script src="js/bilibili-login.js?v=20261217f"></script>
-<script src="js/netease-login.js?v=20261217f"></script>
-<script src="js/kugou-login.js?v=20261217f"></script>
+<script src="js/music.js?v=20261217h"></script>
+<script src="js/resource.js?v=20261217h"></script>
+<script src="js/files.js?v=20261217h"></script>
+<script src="js/queue.js?v=20261217h"></script>
+<script src="js/settings.js?v=20261217h"></script>
+<script src="js/douyin-login.js?v=20261217h"></script>
+<script src="js/bilibili-login.js?v=20261217h"></script>
+<script src="js/netease-login.js?v=20261217h"></script>
+<script src="js/kugou-login.js?v=20261217h"></script>
 <script src="js/audio-player.js?v=20261208a"></script>
-<script src="js/subscriptions.js?v=20261217f"></script>
+<script src="js/subscriptions.js?v=20261217h"></script>
 <script src="js/collections.js?v=20261217h"></script>
-<script src="js/help.js?v=20260927g"></script>
+<script src="js/help.js?v=20261217h"></script>
 <script src="js/login-summary-cache.js?v=20261209a"></script>
-<script src="js/app.js?v=20261210b"></script>
+<script src="js/app.js?v=20261217h"></script>
 </body>
 </html>

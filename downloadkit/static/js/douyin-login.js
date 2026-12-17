@@ -37,8 +37,8 @@
   function setBox(text, color) {
     var b = elBox();
     if (!b) return;
-    if (!text) { b.style.display = 'none'; b.textContent = ''; return; }
-    b.style.display = 'block';
+    if (!text) { b.hidden = true; b.textContent = ''; return; }
+    b.hidden = false;
     b.textContent = text;
     b.style.color = color || 'var(--text-secondary)';
   }
@@ -50,7 +50,7 @@
       b1.disabled = (phase !== 'idle');
       b1.textContent = (phase === 'busy') ? '登录中…' : '扫码登录抖音';
     }
-    if (b2) b2.style.display = (phase === 'logged') ? 'inline-block' : 'none';
+    if (b2) b2.hidden = phase !== 'logged';   // 显隐走 hidden，.btn 自带 inline-flex 生效
   }
 
   // ---- 轮询 ----

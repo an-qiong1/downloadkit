@@ -76,9 +76,9 @@
 
   // 复原整块：块本身 + 所有被行级过滤藏过的元素
   function showBlock(block) {
-    block.style.display = '';
+    block.hidden = false;
     $$('li, p, tr, dt, dd', block).forEach(function(el) {
-      el.style.display = '';
+      el.hidden = false;
     });
   }
 
@@ -109,7 +109,7 @@
       var rowHit = false;
       function applyRow(el) {
         var hit = textOf(el).indexOf(q) >= 0;
-        el.style.display = hit ? '' : 'none';
+        el.hidden = !hit;
         if (hit) rowHit = true;
       }
 
@@ -119,8 +119,8 @@
         var sib = dt.nextElementSibling;
         var dd = (sib && sib.tagName === 'DD') ? sib : null;
         var hit = textOf(dt).indexOf(q) >= 0 || (dd && textOf(dd).indexOf(q) >= 0);
-        dt.style.display = hit ? '' : 'none';
-        if (dd) dd.style.display = hit ? '' : 'none';
+        dt.hidden = !hit;
+        if (dd) dd.hidden = !hit;
         if (hit) rowHit = true;
       });
 
@@ -137,21 +137,21 @@
         .forEach(applyRow);
 
       if (rowHit) {
-        block.style.display = '';
+        block.hidden = false;
         visibleBlocks++;
       } else {
-        block.style.display = 'none';
+        block.hidden = true;
       }
     });
 
     // 目录跟着内容走：块都藏了，入口留着点过去也是一片空白
     $$('.help-toc-link').forEach(function(link) {
       var target = document.getElementById(link.dataset.anchor);
-      link.style.display = (target && target.style.display !== 'none') ? '' : 'none';
+      link.hidden = !(target && !target.hidden && getComputedStyle(target).display !== 'none');
     });
 
     var empty = $('#help-empty');
-    if (empty) empty.style.display = (q && visibleBlocks === 0) ? '' : 'none';
+    if (empty) empty.hidden = !(q && visibleBlocks === 0);
   }
 
   // —— 绑定 ——
