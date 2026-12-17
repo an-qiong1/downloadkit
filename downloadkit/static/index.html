@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261217g">
+<link rel="stylesheet" href="css/main.css?v=20261217h">
 </head>
 <body>
 
@@ -75,7 +75,7 @@
     <div class="content">
       <!-- 音乐下载面板 -->
       <div class="tab-panel active" id="panel-music">
-        <header class="page-head"><div class="page-head-copy"><h1>音乐下载</h1><p>搜索歌名下载，或粘贴音乐/歌单链接自动解析（视频链接请到「资源解析」）</p></div></header>
+        <header class="page-head"><div class="page-head-copy"><h1>音乐下载</h1></div></header>
         <!-- 统一入口已并入下方搜索框：贴链接自动识别（音乐就地解析，
              视频跳资源页），输入歌名走搜索 —— 一个页面只留一个框 -->
         <div class="search-section">
@@ -114,7 +114,6 @@
             <button class="btn btn-tonal" id="pl-download-batch" title="并发抓取下载，适合大歌单">后台下载</button>
             <button class="btn btn-secondary" id="pl-clear">关闭预览</button>
           </div>
-          <div class="pl-actions-hint">全部下载：逐首排队，适合小歌单；后台下载：并发抓取，适合大歌单</div>
         </div>
         
         <div class="bulk-bar" id="bulk-bar">
@@ -128,7 +127,7 @@
 
       <!-- 资源解析面板（社交媒体：单/批合一输入框） -->
       <div class="tab-panel" id="panel-resource">
-        <header class="page-head"><div class="page-head-copy"><h1>资源解析</h1><p>粘贴链接批量解析下载，支持抖音、B站、YouTube、小红书等平台</p></div></header>
+        <header class="page-head"><div class="page-head-copy"><h1>资源解析</h1></div></header>
         <div class="single-mode" id="single-mode">
           <div class="search-section">
             <div class="search-box search-box-multi">
@@ -149,7 +148,7 @@
       <!-- 创作者订阅面板 -->
       <div class="tab-panel" id="panel-subscriptions">
         <div class="panel-fill subscription-page">
-          <header class="sub-page-head"><div class="sub-page-copy"><h1>创作者订阅</h1><p>关注创作者的新作品，自动发现并下载</p></div><div id="sub-stats" aria-live="polite"></div></header>
+          <header class="sub-page-head"><div class="sub-page-copy"><h1>创作者订阅</h1></div><div id="sub-stats" aria-live="polite"></div></header>
           <div class="card sub-add-card"><span class="sub-add-icon" aria-hidden="true"><i data-lucide="plus"></i></span>
             <input class="search-input" id="sub-url" type="text" aria-label="创作者主页链接" placeholder="粘贴抖音创作者主页链接…">
             <button class="btn btn-primary" id="sub-add-btn"><i data-lucide="plus"></i>添加订阅</button>
@@ -157,9 +156,9 @@
           </div>
           <section class="card sub-poller-card" aria-label="自动检查">
             <div class="sub-poller-top"><div class="sub-poller-copy"><span class="sub-poller-icon" aria-hidden="true"><i data-lucide="refresh-cw"></i></span>
-              <div><div class="sub-poller-title">自动检查新作品 <span class="sub-freq-badge" id="sub-freq-badge">每 60 分钟</span></div><div class="hint-text">按设定频率检查启用中的创作者</div></div>
+              <div class="sub-poller-title">自动检查新作品 <span class="sub-freq-badge" id="sub-freq-badge">每 60 分钟</span></div>
             </div><label class="inline-switch-label" for="sub-poller-toggle"><input type="checkbox" class="switch" id="sub-poller-toggle">启用</label></div>
-            <details class="sub-poller-settings"><summary class="adv-sub-summary">检查与下载设置<span class="strategy-hint">检查间隔、单轮上限等全局默认</span></summary>
+            <details class="sub-poller-settings"><summary class="adv-sub-summary">检查与下载设置</summary>
               <div id="sub-poller-options" class="sub-poller-options"><div class="poller-row">
                 <label>检查方式 <select class="search-input compact" id="sub-poller-mode"><option value="interval">按间隔</option><option value="daily_at">每天定时</option></select></label>
                 <label id="sub-poller-interval-label">检查间隔 <select class="search-input compact" id="sub-poller-interval"><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option><option value="120">2 小时</option><option value="360">6 小时</option><option value="720">12 小时</option><option value="1440">24 小时</option></select></label>
@@ -257,7 +256,7 @@
 
       <!-- 收藏歌单面板 -->
       <div class="tab-panel" id="panel-collections">
-        <header class="page-head"><div class="page-head-copy"><h1>我的歌单</h1><p>收藏的歌单与各平台账号歌单都在这里，可查看曲目、一键下载</p></div></header>
+        <header class="page-head"><div class="page-head-copy"><h1>我的歌单</h1></div></header>
         <div id="collections-app"></div>
       </div>
 
@@ -284,7 +283,6 @@
             <section class="settings-view is-active" data-settings-view="general">
               <div class="settings-view-head">
                 <h2>通用</h2>
-                <p>下载目录、行为与启动方式</p>
               </div>
 
               <div class="setting-group">
@@ -402,7 +400,6 @@
             <section class="settings-view" data-settings-view="account">
               <div class="settings-view-head">
                 <h2>账号登录</h2>
-                <p>扫码登录各平台，解锁高清与受限内容</p>
               </div>
               <div class="setting-group">
                 <div class="setting-subtitle-row">
@@ -459,7 +456,6 @@
             <section class="settings-view" data-settings-view="proxy">
               <div class="settings-view-head">
                 <h2>网络代理</h2>
-                <p>控制下载请求走哪条网络出口</p>
               </div>
               <div class="setting-group">
                 <div class="proxy-mode-row">
@@ -493,7 +489,6 @@
             <section class="settings-view" data-settings-view="about">
               <div class="settings-view-head">
                 <h2>关于</h2>
-                <p>版本信息与帮助入口</p>
               </div>
               <div class="setting-group">
                 <div class="about-row">
@@ -527,7 +522,6 @@
             <button class="btn btn-secondary" id="help-back"><i data-lucide="arrow-left"></i>返回</button>
             <div>
               <h3 class="help-title">解答</h3>
-              <div class="hint-text">配置说明 · 常见问题 · 报错对照</div>
             </div>
             <input id="help-search" class="search-input" type="search" aria-label="搜索解答"
                    placeholder="搜索解答…（标题 / 报错 / 关键词）">
@@ -679,7 +673,7 @@
 <script src="js/kugou-login.js?v=20261217f"></script>
 <script src="js/audio-player.js?v=20261208a"></script>
 <script src="js/subscriptions.js?v=20261217f"></script>
-<script src="js/collections.js?v=20261217d"></script>
+<script src="js/collections.js?v=20261217h"></script>
 <script src="js/help.js?v=20260927g"></script>
 <script src="js/login-summary-cache.js?v=20261209a"></script>
 <script src="js/app.js?v=20261210b"></script>

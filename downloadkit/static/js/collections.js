@@ -35,7 +35,6 @@
         '<div class="modal-overlay" id="coll-add-modal" style="display:none">' +
           '<div class="modal-box">' +
             '<h3 class="modal-title">添加收藏歌单</h3>' +
-            '<p class="modal-hint">粘贴歌单链接，系统将自动解析并获取名称</p>' +
             '<input id="coll-add-url" class="search-input modal-input" type="text" placeholder="例如: https://music.163.com/playlist?id=...">' +
             '<div class="modal-footer">' +
               '<button class="btn btn-secondary" id="coll-add-cancel">取消</button>' +
