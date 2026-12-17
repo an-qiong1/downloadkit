@@ -870,7 +870,16 @@ a.sub-card-title:hover { color: var(--md-primary); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sub-meta-status.is-error { color: var(--md-error); }
+/* 失败态是用户要读的原因，不能和普通进度一样单行省略：允许整段换行。 */
+.sub-meta-status.is-error {
+  color: var(--md-error);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  line-height: 1.45;
+}
 
 .sub-paused-chip {
   padding: 1px var(--md-space-2);
@@ -1441,15 +1450,26 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 
 @media (max-width: 900px) {
   .settings-layout { grid-template-columns: 1fr; gap: var(--md-space-3); }
+  /* 2026-12-17：原横向滚动把最右「关于」截在屏外一半，可发现性差。
+     改为等分网格：900 以下四项一排，520 以下两列两行，全部完整露出且不横滚。 */
   .settings-nav {
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     position: static;
-    overflow-x: auto;
     gap: var(--md-space-1);
     padding-bottom: var(--md-space-2);
     border-bottom: 1px solid var(--md-outline-variant);
   }
-  .settings-nav-item { flex: none; width: auto; white-space: nowrap; }
+  .settings-nav-item {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--md-touch-target);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 520px) {
+  .settings-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ========== 设置页：三种控件模式（P1-6 统一）==========
@@ -2140,7 +2160,8 @@ details[open] #dir-advanced-arrow {
   border-radius: var(--md-shape-full);
   border: none;
   background: var(--primary);
-  color: var(--md-on-filled);
+  /* 跟随主题的 on 语义：亮色白字、暗色深字；不要借用媒体层固定白字 --md-on-filled */
+  color: var(--md-on-primary);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -3545,7 +3566,7 @@ details[open] #dir-advanced-arrow {
   border-radius: var(--md-shape-md);
   font: var(--md-font-label);
   font-weight: 500;
-  color: var(--md-on-filled);
+  color: var(--md-on-primary);
   animation: toastSlideIn var(--md-motion-standard) var(--md-ease-standard) both;
   box-shadow: var(--md-elevation-3);
   pointer-events: auto;
@@ -3560,10 +3581,12 @@ details[open] #dir-advanced-arrow {
   pointer-events: none;
 }
 
-.toast.success { background: var(--success); }
-.toast.error { background: var(--error); }
-.toast.info { background: var(--primary); }
-.toast.warning { background: var(--warning); }
+/* 底色与字色成对取主题语义：暗色下 --success/--warning/--primary 变浅，
+   固定白字只剩 1.5~2.0 对比度，改用对应的 --md-on-* 深字。 */
+.toast.success { background: var(--success); color: var(--md-on-success); }
+.toast.error { background: var(--error); color: var(--md-on-error); }
+.toast.info { background: var(--primary); color: var(--md-on-primary); }
+.toast.warning { background: var(--warning); color: var(--md-on-warning); }
 
 /* ========== 无障碍：跟随系统「减弱动效」 ==========
    原则一：只关装饰性位移/缩放（列表入场、浮层滑入、弹层弹出）。
@@ -4761,7 +4784,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 
 .ui-modal-ok {
   background: var(--primary);
-  color: var(--md-on-filled);
+  color: var(--md-on-primary);
 }
 
 .ui-modal-ok:hover {
@@ -4770,6 +4793,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 
 .ui-modal-ok.danger {
   background: var(--error);
+  color: var(--md-on-error);
 }
 
 /* 音乐来源选择：每个平台一条可点选项，点哪个就用哪个平台的 song_id 下载 */

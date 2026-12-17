@@ -108,7 +108,7 @@
     var t = c.last_result || '';
     if (!t) return '';
     var failed = t.indexOf('失败') === 0;
-    return '<span class="sub-meta-status' + (failed ? ' is-error' : '') + '">' +
+    return '<span class="sub-meta-status' + (failed ? ' is-error' : '') + '" title="' + escAttr(t) + '">' +
       escHtml(t) + '</span>';
   }
 

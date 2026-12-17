@@ -36,3 +36,26 @@ def test_subscription_layout_uses_md3_tokens_and_mobile_breakpoints():
         assert f"var({token})" in CSS
     assert "@media(max-width:720px)" in CSS
     assert "@media(max-width:420px)" in CSS
+
+
+def test_narrow_settings_nav_is_fully_visible_grid():
+    """2026-12-17 真机：390 宽横向滚动把最右「关于」截一半。改等分网格，
+    900 以下四项一排、520 以下两列两行，不横滚、每项达到触控高度。"""
+    m = __import__("re").search(r"@media \(max-width: 900px\) \{(.*?)\n\}", CSS, __import__("re").S)
+    assert m, "缺 900px 设置布局媒体查询"
+    block = m.group(1)
+    assert "grid-template-columns: repeat(4, minmax(0, 1fr))" in block
+    assert "overflow-x: auto" not in block.replace(" ", "")
+    assert "min-height: var(--md-touch-target)" in block
+    assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in CSS
+
+
+def test_subscription_failure_status_wraps_instead_of_truncating():
+    """失败原因是用户要读的内容：整段可换行且有 title，普通加载态仍单行省略。"""
+    failed = CSS.split(".sub-meta-status.is-error {", 1)[1].split("}", 1)[0]
+    assert "white-space: normal" in failed
+    assert "overflow: visible" in failed
+    assert "overflow-wrap: anywhere" in failed
+    base = CSS.split("\n.sub-meta-status {", 1)[1].split("}", 1)[0]
+    assert "text-overflow: ellipsis" in base
+    assert "title=\"' + escAttr(t) + '\"" in JS

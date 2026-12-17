@@ -216,3 +216,94 @@ def test_equal_value_motion_uses_tokens():
                 if tok.strip() in _EQUAL_TIME_TOKENS:
                     bad.append(tok.strip())
     assert not bad, f"动效还有等值裸值 {sorted(set(bad))}"
+
+
+# ---------------- 5. 实色底上的字色必须取主题 on 语义 ----------------
+
+def _rule_body(selector):
+    """取顶层（行首、未缩进）的选择器规则体，忽略 @media 内缩进的同名规则。"""
+    code = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    rx = re.compile(r"(?m)^" + re.escape(selector) + r"\s*\{([^{}]*)\}")
+    bodies = rx.findall(code)
+    assert len(bodies) == 1, f"{selector} 顶层规则应唯一，实际 {len(bodies)} 条"
+    return bodies[0]
+
+
+def _theme_block(header_re):
+    code = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
+    m = re.search(header_re + r"\s*\{(.*?)\}", code, re.S)
+    assert m, f"缺主题块 {header_re}"
+    return m.group(1)
+
+
+def test_solid_semantic_controls_use_theme_on_colors():
+    """2026-12-17 真机遗留：旧实色组件借用了固定白字 --md-on-filled，
+    手动/自动暗色下浅底白字只有 1.5~2.0:1。必须改用成对的 --md-on-*。"""
+    want = {
+        ".search-btn": ("var(--primary)", "var(--md-on-primary)"),
+        ".toast": ("", "var(--md-on-primary)"),
+        ".toast.success": ("var(--success)", "var(--md-on-success)"),
+        ".toast.error": ("var(--error)", "var(--md-on-error)"),
+        ".toast.info": ("var(--primary)", "var(--md-on-primary)"),
+        ".toast.warning": ("var(--warning)", "var(--md-on-warning)"),
+        ".ui-modal-ok": ("var(--primary)", "var(--md-on-primary)"),
+        ".ui-modal-ok.danger": ("var(--error)", "var(--md-on-error)"),
+    }
+    for sel, (bg, fg) in want.items():
+        body = _rule_body(sel)
+        if bg:
+            assert bg in body, f"{sel} 底色应取 {bg}：{body.strip()}"
+            assert "var(--md-on-" in body, f"{sel} 字色应取 --md-on-*：{body.strip()}"
+            assert "var(--md-on-filled)" not in body, f"{sel} 又借用固定白字：{body.strip()}"
+        else:
+            assert "var(--md-on-primary)" in body and "var(--md-on-filled)" not in body, body.strip()
+        assert fg in body, f"{sel} 应配 {fg}：{body.strip()}"
+
+
+def test_hover_and_focus_keep_theme_on_semantics():
+    """.search-btn:hover / .ui-modal-ok:hover 只换底色，字色仍是主题 on-primary；
+    .ui-modal-btn 的公共字色与 danger 规则不得把字色改回固定白。"""
+    for sel in (".search-btn:hover", ".ui-modal-ok:hover"):
+        body = _rule_body(sel)
+        assert "--primary-hover" in body, f"{sel} 底色应走 --primary-hover"
+        assert "color" not in re.sub(r"background[^;]*;", "", body), f"{sel} 不应另行改字色"
+    assert "color: var(--md-on-error)" in _rule_body(".ui-modal-ok.danger")
+
+
+def _contrast(fg_hex, bg_hex):
+    def lum(h):
+        h = h.lstrip("#")
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        f = lambda c: c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    a, b = sorted((lum(fg_hex), lum(bg_hex)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def test_theme_on_pairs_meet_wcag_aa_in_both_dark_schemes():
+    """亮色 + 手动暗色 + 自动暗色，三套 primary/error/success/warning 的 on 配对
+    （含暗色 hover 的 #8aa2ff）全部 ≥ 4.5:1（12px 正常字号）。"""
+    light = _theme_block(r":root")
+    manual = _theme_block(r'\[data-theme="dark"\]')
+    auto = _theme_block(r":root:not\(\[data-theme\]\)")
+    blocks = [light, manual, auto]
+    for token in ("primary", "error", "success", "warning"):
+        bg = None
+        for blk in blocks:
+            m_bg = re.search(rf"--md-{token}:\s*(#[0-9a-fA-F]{{6}})", blk)
+            m_on = re.search(rf"--md-on-{token}:\s*(#[0-9a-fA-F]{{6}})", blk)
+            assert m_bg and m_on, f"{token} 在某主题块缺值"
+            bg, fg = m_bg.group(1), m_on.group(1)
+            ratio = _contrast(fg, bg)
+            assert ratio >= 4.5, f"{token} on {fg} / {bg} 只有 {ratio:.2f}:1"
+        # 暗色两种 hover 都是 #8aa2ff，配暗色 on 仍须达标
+        hover = re.search(r"--primary-hover:\s*(#[0-9a-fA-F]{6})", manual).group(1)
+        on_p = re.search(r"--md-on-primary:\s*(#[0-9a-fA-F]{6})", manual).group(1)
+        assert _contrast(on_p, hover) >= 4.5, f"暗色 primary hover 对比度不足 {on_p}/{hover}"
+    # 媒体层固定白字保持不动（灯箱/二维码仍要白）
+    for blk in (manual, auto):
+        assert "--md-on-filled" not in blk and "--md-media-on" not in blk
+    assert "--md-on-filled: #ffffff" in light
+    # 样式表版本戳：改 main.css 必须同步 bump，避免 WebView 还吃旧缓存
+    m = re.search(r'css/main\.css\?v=(\d+)', HTML)
+    assert m and int(m.group(1)) >= 20261217
