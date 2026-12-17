@@ -721,6 +721,10 @@
     var total = songs.length;
     state.batchTask = { task_id: null, total: total, completed: 0, failed: 0, cancelling: false };
 
+    // 上一批留下的「有 N 首失败」横幅属于旧任务：新批次一开始就收起，
+    // 否则下载/停止过程中还挂着旧失败数和补下按钮，看起来像这一批也失败了。
+    hideRetryFailed();
+
     // 所有行重置为待下载
     resetPlaylistStates();
 

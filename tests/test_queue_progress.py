@@ -230,3 +230,16 @@ def test_playlist_preview_uses_human_platform_label():
     assert "data.song_count + ' 首 · ' + data.platform;" not in js
     assert "(plLabels[data.platform] || data.platform)" in js
     assert "netease: '网易云'" in js
+
+
+def test_new_playlist_batch_clears_previous_failed_banner():
+    """真机：上一批 1 首失败留下红色「可以只补下这几首」横幅；
+    再点后台下载并立刻停止，旧失败数/补下按钮仍挂在新批次进度条下面。
+    新批次开始必须先把旧横幅收掉；本批失败时仍由终态逻辑重新显示。"""
+    js = (ROOT / "downloadkit" / "static" / "js" / "music.js").read_text(encoding="utf-8")
+    batch = js.split("function downloadPlaylistBatch(songs, platform)")[1].split("// ========== 歌单每首状态")[0]
+    assert "hideRetryFailed();" in batch, "新批次开始时没有收掉上一批失败横幅"
+    assert batch.index("hideRetryFailed();") < batch.index("resetPlaylistStates();")
+    # 真失败时仍要重新显示横幅
+    poll = js.split("function pollBatchProgress(task_id, total)")[1].split("function updateBatchProgress")[0]
+    assert "if (failed > 0) {\n            showRetryFailed(failed);" in poll
