@@ -277,7 +277,7 @@
     }
 
     if (p.running) {
-      lines.push('<span style="color:var(--warning)">正在检查中…</span>');
+      lines.push('<span class="status-em-warn">正在检查中…</span>');
     } else if (p.next_run_at) {
       lines.push('下次检查：<b>' + escHtml(p.next_run_at) + '</b>（' +
                  escHtml(fmtWhen(p.next_run_at)) + '）');
@@ -536,8 +536,8 @@
         return line;
       });
       var head = '检查完成';
-      if (r.rate_limited) head = '<b style="color:var(--error)">触发抖音风控，已自动退避</b>';
-      else if (r.needs_login) head = '<b style="color:var(--error)">登录已失效，请重新扫码</b>';
+      if (r.rate_limited) head = '触发抖音风控，已自动退避';
+      else if (r.needs_login) head = '登录已失效，请重新扫码';
       showMsg(head + '<br>' + (lines.join('<br>') || '没有可检查的订阅'),
                (r.rate_limited || r.needs_login) ? 'error' : 'ok');
       toast('检查完成：发现 ' + r.new_found + ' 个，入队 ' + r.queued + ' 个',

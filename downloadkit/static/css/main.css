@@ -2330,6 +2330,8 @@ details[open] #dir-advanced-arrow {
   --status-bar: var(--md-error);
   --status-icon: "✕";
 }
+/* 状态条内部强调：正在检查中 / 已失效等（同色系，不写内联色） */
+.status-em-warn { color: var(--md-warning); font-weight: 600; }
 .spinner {
   display: inline-block;
   width: 16px;
