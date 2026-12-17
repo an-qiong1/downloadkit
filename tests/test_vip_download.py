@@ -19,6 +19,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from downloadkit import downloader
+from downloadkit.download_queue import DownloadQueue, DownloadTask, TaskStatus
+from downloadkit.exceptions import CancelException
 from downloadkit.platforms.base import SongInfo
 
 # conftest 的 autouse 护栏把这两个函数 patch 成了「恒 False」（防止测试真起
@@ -311,3 +313,43 @@ async def test_vip_progress_watcher_reports_growing_partial_file(tmp_path, monke
             await task
         except asyncio.CancelledError:
             pass
+
+
+async def test_cancel_while_vip_running_does_not_write_or_fall_back(song, tmp_path, monkeypatch):
+    """真机：批量点停止后接口已返回 cancelled，但正在下的曲目仍跑完整条第三方链，
+    后台继续耗时并在目录留下半截文件。取消后 VIP 线程结果只能丢弃，不得落盘或回退。"""
+    q = DownloadQueue(max_concurrent=1)
+    q.active_tasks["t"] = DownloadTask(task_id="t", url="s", platform="netease",
+                                       title="x", status=TaskStatus.DOWNLOADING)
+    monkeypatch.setattr(downloader, "download_queue", q)
+    # check_download_status 内部从 downloadkit.download_queue 模块取单例；
+    # 测试替身两处都要指到隔离队列，否则取消标记写不到它实际查询的对象。
+    import downloadkit.download_queue as dq_mod
+    monkeypatch.setattr(dq_mod, "download_queue", q)
+    monkeypatch.setattr(downloader, "_ensure_vip_probe", lambda: True)
+    monkeypatch.setattr(downloader, "vip_enabled", lambda: True)
+
+    def slow_vip(self, s, workdir, quality="mp3_320"):
+        time.sleep(0.15)
+        cand = Path(workdir) / "late.mp3"
+        cand.write_bytes(b"VIP-STILL-RUNNING")
+        return cand
+
+    async def cancel_soon():
+        await asyncio.sleep(0.04)
+        q.cancel_task("t")
+
+    fallback = AsyncMock(side_effect=AssertionError("取消后不得继续回退第三方源"))
+    final = tmp_path / "取消也不该落盘.mp3"
+    canceller = asyncio.create_task(cancel_soon())
+    try:
+        with patch("downloadkit.platforms.mda.MDAPlatform.vip_download", slow_vip), \
+             patch.multiple(downloader, _get_download_url=fallback):
+            with pytest.raises(CancelException):
+                await downloader._run_download_chain(song, final, "t")
+    finally:
+        await canceller
+
+    assert not final.exists(), "已取消的任务不得把 VIP 临时产物落进曲库"
+    fallback.assert_not_awaited()
+    assert q.is_cancelled("t") and q.active_tasks["t"].status == TaskStatus.CANCELLED

@@ -411,6 +411,7 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
       6. yt-dlp   兜底（视频向/特殊源）
     """
     result: Path | None = None
+    check_download_status(task_id)
 
     async def _try(label: str, coro_factory, expect_duration: int = 0,
                    source_timeout: int = 0) -> None:
@@ -429,6 +430,8 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
         nonlocal result
         if result:
             return
+        # 用户已点停止：不能再启动下一级源（尤其 VIP 线程返回后往往已过取消点）
+        check_download_status(task_id)
         logger.info(f"[{label}] Searching...")
         try:
             if source_timeout:
@@ -437,6 +440,7 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
                 u = await coro_factory()
             if not u:
                 return
+            check_download_status(task_id)
             # 试听判据用的时长基准：源自报优先，其次用 song.duration
             baseline = expect_duration or song.duration
             if u and await _stream_download(u, filepath, task_id, baseline):
@@ -495,6 +499,10 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
                         await watch_task
                     except asyncio.CancelledError:
                         pass
+
+            # VIP 子进程线程无法硬杀，但结果回来时若任务已停止/暂停，
+            # 不得把产物落盘，也不得继续回退后面的第三方源。
+            check_download_status(task_id)
 
             if isinstance(got, (str, Path)) and Path(got).is_file():
                 cand = Path(got)
@@ -594,6 +602,7 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
 async def _stream_download(url: str, filepath: Path, task_id: str = None,
                            duration_sec: int = 0) -> bool:
     try:
+        check_download_status(task_id)
         headers = {}
         if "music.163.com" in url or "163.com" in url:
             headers["Referer"] = "https://music.163.com/"
