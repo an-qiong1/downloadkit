@@ -760,6 +760,13 @@ body {
   object-fit: cover;
 }
 
+/* 头像回退配色：JS 按 sec_uid 稳定选 tone-N，明暗主题由容器 token 自动切换 */
+.sub-avatar.tone-0 { --av-bg: var(--md-primary-container); --av-fg: var(--md-on-primary-container); }
+.sub-avatar.tone-1 { --av-bg: var(--md-secondary-container); --av-fg: var(--md-on-secondary-container); }
+.sub-avatar.tone-2 { --av-bg: var(--md-tertiary-container); --av-fg: var(--md-on-tertiary-container); }
+.sub-avatar.tone-3 { --av-bg: var(--md-success-container); --av-fg: var(--md-on-success-container); }
+.sub-avatar.tone-4 { --av-bg: var(--md-warning-container); --av-fg: var(--md-on-warning-container); }
+
 /* 有图盖住首字；加载失败时 .is-failed 隐藏 img 露出首字 */
 .sub-avatar:not(.is-failed) .sub-avatar-fallback { display: none; }
 .sub-avatar.is-failed .sub-avatar-img { display: none; }
@@ -2357,6 +2364,8 @@ details[open] #dir-advanced-arrow {
   width: 4px;
   background: var(--status-bar);
 }
+/* 订阅反馈用纯文本多行（showMsg 走 textContent，换行由 white-space 呈现） */
+#sub-msg { white-space: pre-line; }
 .status-msg:not(:has(.spinner))::after {
   content: var(--status-icon);
   position: absolute;
@@ -2913,6 +2922,13 @@ details[open] #dir-advanced-arrow {
   font-size: var(--md-fs-20);
   background: var(--background);
 }
+/* 批量结果封面沿用平台语义色 token（与 .platform-tag.plat-* 同一组） */
+.batch-item-cover.plat-douyin { background: var(--plat-soda-container); color: var(--plat-soda); }
+.batch-item-cover.plat-bilibili { background: var(--plat-kugou-container); color: var(--plat-kugou); }
+.batch-item-cover.plat-youtube { background: var(--plat-netease-container); color: var(--plat-netease); }
+.batch-item-cover.plat-xiaohongshu { background: var(--plat-kuwo-container); color: var(--plat-kuwo); }
+.batch-item-cover.plat-generic { background: var(--plat-migu-container); color: var(--plat-migu); }
+.batch-results-list.batch-results-inline { margin-top: var(--md-space-0); }
 
 .batch-item-info {
   flex: 1;
@@ -2936,6 +2952,8 @@ details[open] #dir-advanced-arrow {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.batch-item-meta .platform-tag { margin-top: 0; }
+.batch-item-meta .batch-item-save { color: var(--text-tertiary); }
 
 .batch-item-status {
   flex-shrink: 0;
@@ -3156,6 +3174,10 @@ details[open] #dir-advanced-arrow {
   /* 轮询 500ms 一刷，过渡必须短于节奏且线性，否则条子永远在追
      上一个值，看着发黏（原来 --md-motion-long 400ms + 标准缓动）。 */
   transition: width var(--md-motion-short) linear;
+}
+.queue-item-progress-bar.pulseBar {
+  width: 100%;
+  animation: pulseBar 1.4s ease-in-out infinite;
 }
 
 .queue-item-progress-bar.completed {
@@ -3385,6 +3407,18 @@ details[open] #dir-advanced-arrow {
   background: color-mix(in srgb, var(--md-primary) 12%, transparent);
   color: var(--md-primary);
   font-size: var(--md-fs-11);
+}
+.file-category-tag.file-category-live {
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  font-weight: 500;
+}
+
+/* 复制到剪贴板的离屏代理 textarea（JS 动态创建，不进布局/不显形） */
+.clipboard-proxy {
+  position: fixed;
+  left: -9999px;
+  top: 0;
 }
 
 .file-actions {
@@ -3948,6 +3982,7 @@ details[open] #dir-advanced-arrow {
   pointer-events: none;
   line-height: 1.4;
 }
+.live-badge [data-lucide] { width: 11px; height: 11px; }
 
 /* 视频加载状态 */
 .preview-video-loading {
@@ -4025,6 +4060,12 @@ details[open] #dir-advanced-arrow {
 .inline-dl-btn {
   flex-shrink: 0;
 }
+.inline-dl-btn [data-lucide],
+.inline-batch-dl-all [data-lucide] {
+  width: 12px;
+  height: 12px;
+  margin-right: var(--md-space-1);
+}
 
 /* 内联批量汇总栏 */
 .inline-batch-summary {
@@ -4039,6 +4080,8 @@ details[open] #dir-advanced-arrow {
 
 .text-success { color: var(--success); }
 .text-error { color: var(--error); }
+.text-warning { color: var(--md-warning); }
+.text-muted { color: var(--text-secondary); }
 
 /* 内联批量序号 */
 .batch-item-idx {
@@ -4059,6 +4102,10 @@ details[open] #dir-advanced-arrow {
   border: 1px solid var(--border);
   border-top: none;
   border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.preview-footer-type {
+  font-size: var(--md-fs-12);
+  color: var(--text-tertiary);
 }
 
 /* 空/不可预览提示 */
@@ -4135,6 +4182,7 @@ details[open] #dir-advanced-arrow {
   font: var(--md-font-body-sm);
   color: var(--md-on-surface-variant);
 }
+.acct-intro { margin: calc(-1 * var(--md-space-2)) 0 var(--md-space-3); }
 .modal-input { width: 100%; margin-bottom: var(--md-space-3); }
 .modal-tracks { margin-bottom: var(--md-space-4); }
 .coll-tracks-empty { padding: var(--md-space-5) 0; text-align: center; color: var(--md-text-tertiary); }
@@ -4484,6 +4532,12 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 .dir-browser-parent-item {
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
+}
+.preview-unavailable-cover {
+  max-width: 360px;
+  margin-top: var(--md-space-2);
+  border-radius: var(--radius-sm);
+  opacity: 0.7;
 }
 
 .dir-browser-footer {

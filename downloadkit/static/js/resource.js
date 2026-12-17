@@ -30,6 +30,7 @@
     var input = $(tgt.input);
     var clear = $(tgt.clear);
     input.addEventListener('keydown', function(e) {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key !== 'Enter' || e.shiftKey) return;
       var lines = input.value.split('\n').filter(function(l) { return l.trim(); });
       if (lines.length <= 1) {
@@ -116,7 +117,7 @@
       st.innerHTML = '<span class="sniff-l1-err">解析失败：' + escHtml(err.message) + '</span>' +
         ' <button class="btn btn-secondary status-sniff-btn">' +
         '<i data-lucide="search"></i>深度嗅探</button>' +
-        '<div class="sniff-result" style="display:none"></div>';
+        '<div class="sniff-result" hidden></div>';
       lucide.createIcons();
       var sb = st.querySelector('.status-sniff-btn');
       if (sb) {
@@ -174,12 +175,9 @@
     preview.hidden = false;
     preview.className = 'resource-preview-container';
 
-    var platformColors = {
-      'douyin': { bg: '#FF6B6B20', color: '#FF6B6B', label: '抖音' },
-      'bilibili': { bg: '#00A1D620', color: '#00A1D6', label: 'B站' },
-      'youtube': { bg: '#FF000020', color: '#FF0000', label: 'YouTube' },
-      'xiaohongshu': { bg: '#FF244220', color: '#FF2442', label: '小红书' },
-      'generic': { bg: '#BF5AF220', color: '#BF5AF2', label: '网页' }
+    var platformLabels = {
+      'douyin': '抖音', 'bilibili': 'B站', 'youtube': 'YouTube',
+      'xiaohongshu': '小红书', 'generic': '网页'
     };
 
     var successCount = results.filter(function(r) { return r.status === 'success'; }).length;
@@ -191,28 +189,29 @@
     html += '<div class="inline-batch-summary">' +
       '<span>解析完成：<strong class="text-success">' + successCount + ' 成功</strong>' +
       (failCount > 0 ? '，<strong class="text-error">' + failCount + ' 失败</strong>' : '') + '</span>';
-    if (successCount > 0) {
-      html += '<button class="btn btn-primary inline-batch-dl-all" style="padding:6px 14px;font-size:12px"><i data-lucide="download" style="width:12px;height:12px;margin-right:4px"></i>下载全部</button>';
+   if (successCount > 0) {
+      html += '<button class="btn btn-primary btn-sm inline-batch-dl-all"><i data-lucide="download"></i>下载全部</button>';
     }
     html += '</div>';
 
     // 结果列表
-    html += '<div class="batch-results-list" style="margin-top:0">';
+    html += '<div class="batch-results-list batch-results-inline">';
     results.forEach(function(item, index) {
-      var p = platformColors[item.platform] || { bg: '#86868B20', color: '#86868B', label: '未知' };
+      var platClass = platformLabels[item.platform] ? escAttr(item.platform) : 'generic';
+      var platLabel = platformLabels[item.platform] || '未知';
       var itemIcon = getContentTypeIcon(item.content_type);
 
       html += '<div class="batch-item" data-index="' + index + '">';
       html += '<span class="batch-item-idx">' + (index + 1) + '</span>';
-      html += '<div class="batch-item-cover" style="background:linear-gradient(135deg,' + p.bg + ',' + p.bg.replace('20', '10') + ')"><i data-lucide="' + itemIcon + '"></i></div>';
+      html += '<div class="batch-item-cover plat-' + platClass + '"><i data-lucide="' + itemIcon + '"></i></div>';
       html += '<div class="batch-item-info">';
       html += '<div class="batch-item-title" title="' + escAttr(item.title || '未知标题') + '">' + escHtml(item.title || '未知标题') + '</div>';
-      html += '<div class="batch-item-meta">' + escHtml(item.author || '未知作者') + ' · <span class="platform-tag" style="background:' + p.bg + ';color:' + p.color + ';margin-top:0">' + p.label + '</span>' +
-        (item.suggested_name ? ' · <span style="color:var(--text-tertiary)">保存为 ' + escHtml(item.suggested_name) + '.mp4</span>' : '') + '</div>';
+      html += '<div class="batch-item-meta">' + escHtml(item.author || '未知作者') + ' · <span class="platform-tag plat-' + platClass + '">' + platLabel + '</span>' +
+        (item.suggested_name ? ' · <span class="batch-item-save">保存为 ' + escHtml(item.suggested_name) + '.mp4</span>' : '') + '</div>';
       html += '</div>';
 
       if (item.status === 'success') {
-        html += '<button class="btn btn-tonal inline-dl-btn" data-url="' + escAttr(item.url) + '" data-platform="' + escAttr(item.platform) + '"><i data-lucide="download" style="width:12px;height:12px;margin-right:4px"></i>下载</button>';
+        html += '<button class="btn btn-tonal btn-sm inline-dl-btn" data-url="' + escAttr(item.url) + '" data-platform="' + escAttr(item.platform) + '"><i data-lucide="download"></i>下载</button>';
       } else {
         html += '<span class="batch-item-status failed" title="' + escAttr(item.error || '') + '">' + escHtml(item.error || '失败') + '</span>';
       }
@@ -252,11 +251,20 @@
 
   // 图片灯箱
   var lightboxState = { images: [], currentIndex: 0 };
+  var _lightboxReturnFocus = null;
 
   function openLightbox(images, index) {
+    if (!$('#preview-lightbox-el')) _lightboxReturnFocus = document.activeElement;
     lightboxState.images = images;
     lightboxState.currentIndex = index;
     renderLightbox();
+  }
+  function closeLightbox() {
+    var box = $('#preview-lightbox-el');
+    if (box) box.remove();
+    if (_lightboxReturnFocus && document.contains(_lightboxReturnFocus) &&
+        typeof _lightboxReturnFocus.focus === 'function') _lightboxReturnFocus.focus();
+    _lightboxReturnFocus = null;
   }
 
   function renderLightbox() {
@@ -266,6 +274,10 @@
     var overlay = document.createElement('div');
     overlay.className = 'preview-lightbox';
     overlay.id = 'preview-lightbox-el';
+    overlay.tabIndex = -1;
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', '图片预览');
 
     var img = document.createElement('img');
     img.src = lightboxState.images[lightboxState.currentIndex].url || lightboxState.images[lightboxState.currentIndex];
@@ -274,6 +286,8 @@
     if (lightboxState.images.length > 1) {
       var prevBtn = document.createElement('button');
       prevBtn.className = 'preview-lightbox-nav prev';
+      prevBtn.title = '上一张（←）';
+      prevBtn.setAttribute('aria-label', '上一张');
       prevBtn.innerHTML = '<i data-lucide="chevron-left"></i>';
       prevBtn.onclick = function(e) {
         e.stopPropagation();
@@ -284,6 +298,8 @@
 
       var nextBtn = document.createElement('button');
       nextBtn.className = 'preview-lightbox-nav next';
+      nextBtn.title = '下一张（→）';
+      nextBtn.setAttribute('aria-label', '下一张');
       nextBtn.innerHTML = '<i data-lucide="chevron-right"></i>';
       nextBtn.onclick = function(e) {
         e.stopPropagation();
@@ -295,16 +311,31 @@
 
     var closeBtn = document.createElement('button');
     closeBtn.className = 'preview-lightbox-close';
+    closeBtn.title = '关闭预览（Esc）';
+    closeBtn.setAttribute('aria-label', '关闭预览');
     closeBtn.innerHTML = '<i data-lucide="x"></i>';
-    closeBtn.onclick = function() { overlay.remove(); };
+    closeBtn.onclick = closeLightbox;
     overlay.appendChild(closeBtn);
 
     overlay.addEventListener('click', function(e) {
-      if (e.target === overlay) overlay.remove();
+      if (e.target === overlay) closeLightbox();
+    });
+    overlay.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLightbox(); }
+      else if (e.key === 'ArrowLeft' && lightboxState.images.length > 1) {
+        e.preventDefault();
+        lightboxState.currentIndex = (lightboxState.currentIndex - 1 + lightboxState.images.length) % lightboxState.images.length;
+        renderLightbox();
+      } else if (e.key === 'ArrowRight' && lightboxState.images.length > 1) {
+        e.preventDefault();
+        lightboxState.currentIndex = (lightboxState.currentIndex + 1) % lightboxState.images.length;
+        renderLightbox();
+      }
     });
 
     document.body.appendChild(overlay);
     lucide.createIcons();
+    overlay.focus();
   }
 
   // 显示资源预览（tgt 指定渲染到哪个 Tab 的容器）
@@ -325,15 +356,6 @@
     // footer 的 platform-tag 用到 p.bg/p.color/p.label（批量函数同名局部量），
     // 单条预览这里必须同样定义，否则渲染抛 ReferenceError → 被 parseVideo 的
     // catch 当成「解析失败」→ 误触发深度嗅探开浏览器。2026-12-16 真机 bug。
-    var platformColors = {
-      'douyin': { bg: '#FF6B6B20', color: '#FF6B6B', label: '抖音' },
-      'bilibili': { bg: '#00A1D620', color: '#00A1D6', label: 'B站' },
-      'youtube': { bg: '#FF000020', color: '#FF0000', label: 'YouTube' },
-      'xiaohongshu': { bg: '#FF244220', color: '#FF2442', label: '小红书' },
-      'generic': { bg: '#BF5AF220', color: '#BF5AF2', label: '网页' }
-    };
-    var p = platformColors[platform] || { bg: '#86868B20', color: '#86868B', label: plabel };
-
     var html = '' +
       '<div class="preview-header">' +
         '<div class="preview-header-icon ' + contentType + '"><i data-lucide="' + iconName + '"></i></div>' +
@@ -348,7 +370,7 @@
       '</div>' +
       // L2 嗅探结果容器（点击「深度嗅探」后填充流列表；class 化避免双 Tab id 冲突）
       (platform === 'generic'
-        ? '<div class="sniff-result" style="display:none"></div>'
+        ? '<div class="sniff-result" hidden></div>'
         : '');
 
     // 内容预览主体
@@ -381,7 +403,7 @@
       html += '<div class="preview-unavailable">' +
         '<i data-lucide="film"></i>' +
         '<span class="preview-unavailable-text">' + unavailableMsg + '</span>' +
-        (data.cover ? '<img src="' + escAttr(data.cover) + '" style="max-width:360px;border-radius:6px;margin-top:8px;opacity:0.7" alt="封面">' : '') +
+        (data.cover ? '<img class="preview-unavailable-cover" src="' + escAttr(data.cover) + '" alt="封面">' : '') +
       '</div>';
     } else if (contentType === 'image' && data.images && data.images.length > 0) {
       // 图片画廊 - 网格布局，多图自适应
@@ -434,7 +456,7 @@
           html += '<div class="preview-gallery-item" data-gallery="' + liveDataKey + '" data-index="' + idx + '">' +
             '<img src="' + escAttr(imgUrl) + '" alt="' + (isLive ? '实况照片 ' : '图片 ') + (idx + 1) + '" loading="lazy">' +
             '<span class="gallery-index">' + (idx + 1) + '/' + liveImages.length + '</span>' +
-            (isLive ? '<span class="live-badge"><i data-lucide="sparkles" style="width:11px;height:11px"></i> 实况</span>' : '') +
+            (isLive ? '<span class="live-badge"><i data-lucide="sparkles"></i> 实况</span>' : '') +
           '</div>';
         });
         html += '</div>';
@@ -458,8 +480,8 @@
 
     // 底部操作栏
     html += '<div class="preview-footer">' +
-      '<span class="platform-tag" style="background:' + p.bg + ';color:' + p.color + '">' + p.label + '</span>' +
-      '<span style="font-size:12px;color:var(--text-tertiary)">' +
+      '<span class="platform-tag plat-' + escAttr(platform) + '">' + plabel + '</span>' +
+      '<span class="preview-footer-type">' +
         (contentType === 'video' ? '视频' : contentType === 'image' ? '图文' : '实况照片') +
       '</span>' +
     '</div>';
@@ -479,7 +501,7 @@
       // 避免重复创建错误提示
       if (video.parentNode.querySelector('.preview-video-error')) return;
       
-      video.style.display = 'none';
+      video.hidden = true;
       var errEl = document.createElement('div');
       errEl.className = 'preview-video-error';
       errEl.innerHTML = '<i data-lucide="alert-circle"></i>' +
@@ -493,7 +515,7 @@
         // 移除错误浮层
         if (errEl.parentNode) errEl.parentNode.removeChild(errEl);
         // 显示视频，加上loading指示器
-        video.style.display = '';
+        video.hidden = false;
         var player = video.closest('.preview-player');
         if (player) {
           var spinner = document.createElement('div');
@@ -598,7 +620,7 @@
     var iconHtml = '<i data-lucide="search"></i>';
     btn.disabled = true;
     btn.innerHTML = iconHtml + '嗅探中…';
-    box.style.display = 'block';
+    box.hidden = false;
     box.innerHTML = '<div class="sniff-loading"><span class="spinner"></span>' +
       '<span>正在用浏览器抓取播放地址，约需 30~60 秒，请稍候</span></div>';
     lucide.createIcons();

@@ -29,7 +29,7 @@
     var listEl = $('#files-list');
     var emptyEl = $('#files-empty');
     
-    api('/api/files').then(function(data) {
+    return api('/api/files').then(function(data) {
       state.files = data.files || [];
       
       // 裁剪选中：刷新后已删除/不再存在的文件不许继续留在选中集里，
@@ -44,9 +44,8 @@
         _filesRenderKey = null;
         _filesFocusIdx = -1;
         listEl.innerHTML = '';
-        // 置空字符串回落到样式表，不能写 'block'：.empty-state 是 flex 居中，
-        // 写 block 会覆盖掉 flex，导致图标贴左、文字仍居中而错位。
-        emptyEl.style.display = '';
+        // 显隐统一走 hidden，.empty-state 的 flex 居中样式保持不变
+        emptyEl.hidden = false;
         st.hidden = true;
         // 空列表也要复位全选框和工具栏计数，不能停在上一次的「删除选中 (N)」
         $('#select-all').checked = false;
@@ -58,13 +57,13 @@
       // 内容没变就不重画：行入场动画只对真正变化的列表重放。
       var key = filesRenderKey(state.files);
       if (key === _filesRenderKey && listEl.childElementCount > 0) {
-        emptyEl.style.display = 'none';
+        emptyEl.hidden = true;
         st.hidden = true;
         return;
       }
       _filesRenderKey = key;
 
-      emptyEl.style.display = 'none';
+      emptyEl.hidden = true;
       st.hidden = true;
       
       // 2026-12-16 改造：不再按类型分组（用户反馈「按类型清晰但没意义，
@@ -93,7 +92,7 @@
         var date = new Date(f.time * 1000);
         meta += ' · ' + date.toLocaleString();
         if (f.category === 'animated') {
-          meta += ' · <span style="color:#5856D6;font-weight:500">实况照片</span>';
+          meta += ' · <span class="file-category-tag file-category-live">实况照片</span>';
         }
 
         html += '<div class="file-row" data-path="' + escAttr(f.path) + '">';
@@ -196,8 +195,8 @@
       });
     }).catch(function(err) {
       st.hidden = false;
-      st.innerHTML = '加载文件列表失败';
       st.className = 'status-msg error';
+      st.textContent = '加载文件列表失败：' + ((err && err.message) || err);
     });
   }
   
@@ -225,9 +224,13 @@
 
   // 删除单个文件（删除按钮 + 右键菜单共用）
   async function deleteOneFile(filepath, btn) {
-    if (btn && btn.disabled) return;
-    if (!(await uiConfirm('确定删除此文件？'))) return;
-    if (btn) btn.disabled = true;
+    // 右键传入的是整行（div），锁态和恢复要落在真正的删除按钮上
+    var trigger = btn && btn.tagName === 'BUTTON' ? btn : (btn && btn.querySelector ? btn.querySelector('.file-delete-btn') : null);
+    if (trigger && trigger.disabled) return;
+    if (!(await uiConfirm('确定删除此文件？删除后无法从本软件恢复。', {
+      title: '删除文件', okText: '删除', danger: true
+    }))) return;
+    if (trigger) trigger.disabled = true;
     api('/api/files/batch-delete', { method: 'POST', body: { files: [filepath] } })
       .then(function(result) {
         if (result.deleted && result.deleted.length > 0) {
@@ -236,12 +239,12 @@
           updateFilesToolbar();
           refreshFiles();
         } else {
-          if (btn) btn.disabled = false;
+          if (trigger && trigger.isConnected) trigger.disabled = false;
           toast('删除失败', 'error');
         }
       })
       .catch(function(err) {
-        if (btn) btn.disabled = false;
+        if (trigger && trigger.isConnected) trigger.disabled = false;
         toast('删除失败：' + err.message, 'error');
       });
   }
@@ -259,8 +262,7 @@
   function fallbackCopyText(text) {
     var ta = document.createElement('textarea');
     ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.left = '-9999px';
+    ta.className = 'clipboard-proxy';
     document.body.appendChild(ta);
     ta.select();
     try { document.execCommand('copy'); toast('已复制文件路径', 'success'); }
@@ -375,8 +377,7 @@
     function fallbackCopy(text) {
       var ta = document.createElement('textarea');
       ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.left = '-9999px';
+      ta.className = 'clipboard-proxy';
       document.body.appendChild(ta);
       ta.select();
       try {
@@ -428,7 +429,9 @@
     var files = Object.keys(selectedFiles);
     if (files.length === 0) return;
     
-    if (!(await uiConfirm('确定删除选中的 ' + files.length + ' 个文件？'))) return;
+    if (!(await uiConfirm('确定删除选中的 ' + files.length + ' 个文件？删除后无法从本软件恢复。', {
+      title: '删除所选文件', okText: '删除', danger: true
+    }))) return;
     
     // 请求期锁按钮：删几百个文件要等一会儿，不锁会连点重复提交，
     // 而且第二次的 selectedFiles 已被清空，删的是个寂寞。
@@ -453,6 +456,20 @@
   $('#files-open-dir').addEventListener('click', function() {
     openFileDir('');
   });
+  // 刷新已完成列表：手动刷新期间锁按钮并标忙碌，失败原因写进行内状态条
+  var filesRefreshBtn = $('#files-refresh');
+  if (filesRefreshBtn) {
+    filesRefreshBtn.addEventListener('click', function() {
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+      Promise.resolve(refreshFiles()).finally(function() {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+      });
+    });
+  }
 
   // ===== 键盘快捷键（仅「已完成」视图可见、且焦点不在输入框时生效）=====
   // Ctrl+A 全选 / Delete·Backspace 删除选中 / Esc 清空选择
@@ -462,8 +479,8 @@
     // 有输入焦点的控件里不抢快捷键（搜索框、设置项等）
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-    // 有确认弹窗/右键菜单开着时不抢
-    if (document.querySelector('.ui-modal-mask, .ui-context-menu')) return;
+    // 有确认弹窗/其他弹层/右键菜单开着时不抢（含旧版 overlay 与远程路径弹窗）
+    if (document.querySelector('.ui-modal-mask, .ui-context-menu, .remote-path-overlay, .preview-lightbox, .modal-overlay:not([hidden])')) return;
 
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
@@ -478,6 +495,7 @@
       e.preventDefault();
       focusFileRow(_filesFocusIdx + (e.key === 'ArrowDown' ? 1 : -1), e.ctrlKey || e.metaKey);
     } else if (e.key === 'Enter') {
+      if (t && t.closest && t.closest('button, a, [role="button"], input, textarea, select')) return;
       var rows = $$('.file-row');
       if (_filesFocusIdx >= 0 && _filesFocusIdx < rows.length) {
         e.preventDefault();

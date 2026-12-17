@@ -72,6 +72,7 @@
   
   // 统一输入处理
   $('#music-input').addEventListener('keydown', function(e) { 
+    if (e.isComposing || e.keyCode === 229) return;  // 输入法选词中的 Enter 不提交
     if (e.key === 'Enter') handleMusicInput(); 
   });
   $('#music-btn').addEventListener('click', handleMusicInput);
@@ -308,11 +309,21 @@
           e.preventDefault();
           var btn = card.querySelector('.dl-btn');
           if (btn) btn.click();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+          // 与文件列表一致：Ctrl+A 全选当前结果
+          e.preventDefault();
+          cards.forEach(function(c) {
+            state.selectedSongs[c.dataset.id] = true;
+            c.classList.add('selected');
+          });
+          updateBulkBar();
         } else if (e.key === ' ' || e.key === 'Spacebar') {
           e.preventDefault();
           card.click();
         } else if (e.key === 'Escape') {
           e.preventDefault();
+          if (Object.keys(state.selectedSongs).length) hideBulkBar();
+          cards.forEach(function(c) { c.classList.remove('selected'); });
           $('#music-input').focus();
         }
       });

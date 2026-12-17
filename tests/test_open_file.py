@@ -271,7 +271,7 @@ def test_files_js_prunes_selection_on_refresh():
     assert "delete selectedFiles[filepath]" in FILES_JS, "单删没有同步移出选中集"
     assert "allBox.indeterminate" in FILES_JS, "重绘后没有回位全选框状态"
     # 空列表分支必须回位工具栏（原来的 early return 把计数挂在半空）
-    empty_branch = FILES_JS.split("state.files.length === 0")[1].split("emptyEl.style.display = 'none'")[0]
+    empty_branch = FILES_JS.split("state.files.length === 0")[1].split("emptyEl.hidden = true")[0]
     assert "updateFilesToolbar()" in empty_branch, "空列表没有重置「删除选中 (N)」"
 
 

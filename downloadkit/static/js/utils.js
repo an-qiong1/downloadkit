@@ -171,6 +171,7 @@ var tabTitles = {
 function uiConfirm(message, options) {
   options = options || {};
   return new Promise(function (resolve) {
+    var previousFocus = document.activeElement;
     var mask = document.createElement('div');
     mask.className = 'ui-modal-mask';
 
@@ -213,11 +214,18 @@ function uiConfirm(message, options) {
       done = true;
       document.removeEventListener('keydown', onKey, true);
       if (mask.parentNode) mask.parentNode.removeChild(mask);
+      if (previousFocus && typeof previousFocus.focus === 'function' && document.contains(previousFocus)) {
+        previousFocus.focus();
+      }
       resolve(v);
     }
     function onKey(e) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); }
-      else if (e.key === 'Enter') { e.preventDefault(); close(true); }
+      else if (e.key === 'Enter') {
+        // 只触发当前聚焦的按钮：danger 默认聚焦取消，误按 Enter 必须仍然是取消
+        e.preventDefault();
+        close(document.activeElement === okBtn);
+      }
       else if (e.key === 'Tab') {
         // 焦点关在弹窗里：只有两个按钮，Tab 来回切
         e.preventDefault();
@@ -312,16 +320,16 @@ function closeUiContextMenu() {
   _uiContextMenuEl = null;
 }
 
-// Esc 关闭自定义弹窗（收藏两个 modal-overlay、资源页图片灯箱、远程路径弹窗）。
+// Esc 关闭临时浮层（资源页图片灯箱、远程路径弹窗）；收藏弹窗在 collections.js
+// 自己管理焦点与 Esc，不再由这里越权改 display。
 // uiConfirm 自带 capture 阶段 Esc + 焦点陷阱，会 stopPropagation，不会重复触发；
-// 灯箱/远程路径弹窗下次打开会整体重建或 remove 旧节点，这里只负责藏起来。
 document.addEventListener('keydown', function (e) {
   if (e.key !== 'Escape') return;
-  var nodes = document.querySelectorAll('.modal-overlay, .preview-lightbox, .remote-path-overlay');
+  var nodes = document.querySelectorAll('.preview-lightbox, .remote-path-overlay');
   for (var i = nodes.length - 1; i >= 0; i--) {
     var el = nodes[i];
     if (getComputedStyle(el).display === 'none') continue;
-    el.style.display = 'none';
+    el.remove();
     e.preventDefault();
     return;
   }

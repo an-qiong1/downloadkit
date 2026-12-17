@@ -39,7 +39,10 @@
     if (!text) { b.hidden = true; b.textContent = ''; return; }
     b.hidden = false;
     b.textContent = text;
-    b.style.color = color || 'var(--text-secondary)';
+    b.classList.remove('text-success', 'text-warning', 'text-error', 'text-muted');
+    b.classList.add(color === 'var(--success)' ? 'text-success'
+      : color === 'var(--warning)' ? 'text-warning'
+      : color === 'var(--error)' ? 'text-error' : 'text-muted');
   }
 
   function setButtons(phase) {
@@ -169,7 +172,9 @@
   }
 
   async function logout() {
-    if (!(await uiConfirm('确定要退出 B站登录吗？退出后 1080P 高清要重新登录。'))) return;
+    if (!(await uiConfirm('确定要退出 B站登录吗？退出后 1080P 高清要重新登录。', {
+      title: '退出 B站登录', okText: '退出登录', danger: true
+    }))) return;
     setButtons('busy');
     api(API + '/logout', { method: 'POST' }).then(function (d) {
       if (!d.ok) {

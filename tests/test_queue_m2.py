@@ -38,8 +38,11 @@ def test_incremental_render_caches_dom_nodes():
 
 
 def test_row_update_keeps_progress_animation():
-    """进度条宽度只在变化时改 cssText，不重建节点 → CSS transition 生效"""
-    assert "row.sig.barStyle" in QUEUE_JS, "进度条没有按签名去重更新"
+    """进度条宽度只在变化时改 style.width，未知大小用 .pulseBar，不重建节点"""
+    assert "row.sig.barWidth" in QUEUE_JS, "进度条没有按签名去重更新"
+    assert "row.sig.barClass" in QUEUE_JS, "进度条动画类没有按签名去重更新"
+    assert "row.bar.style.width = barWidth;" in QUEUE_JS
+    assert "row.bar.style.cssText" not in QUEUE_JS, "不应再用 cssText 拼动画"
     assert "pulseBar" in QUEUE_JS, "未知大小呼吸条丢了"
 
 

@@ -51,7 +51,7 @@
         '<div class="queue-item-meta"></div>' +
         '<div class="queue-item-progress"><div class="queue-item-progress-bar"></div></div>' +
         '<div class="queue-item-speed"><span class="task-speed"></span><span class="task-eta"></span></div>' +
-        '<div class="queue-item-error" style="display:none"></div>' +
+        '<div class="queue-item-error" hidden></div>' +
       '</div>' +
       '<div class="queue-item-actions"></div>';
     // 图标在行挂载后由 renderQueue 统一 createIcons 一次即可；
@@ -131,7 +131,9 @@
     } else if (action === 'resume') {
       api('/api/queue/' + taskId + '/resume', { method: 'POST' }).then(refreshQueue);
     } else if (action === 'cancel') {
-      if (await uiConfirm('确定取消此下载？')) {
+      if (await uiConfirm('确定取消此下载？已完成的部分仍保留在磁盘上。', {
+        title: '取消下载', okText: '取消下载', cancelText: '继续下载', danger: true
+      })) {
         api('/api/queue/' + taskId + '/cancel', { method: 'POST' }).then(refreshQueue);
       }
     } else if (action === 'retry') {
@@ -142,7 +144,9 @@
         toast('重试失败：' + err.message, 'error');
       });
     } else if (action === 'remove') {
-      if (!(await uiConfirm('删除这条失败记录？'))) return;
+      if (!(await uiConfirm('删除这条失败记录？只移除记录，不删除已下载的文件。', {
+        title: '删除失败记录', okText: '删除', danger: true
+      }))) return;
       api('/api/queue/' + taskId + '/dismiss', { method: 'POST' }).then(function() {
         refreshQueue();
         toast('已删除失败记录', 'success');
@@ -157,7 +161,7 @@
       api('/api/open-dir', { method: 'POST', body: { path: filepath } })
         .then(function(data) {
           if (data.status === 'headless') showRemotePathDialog(data);
-          else toast('已打开文件所在位置', 'info');
+          else toast('已打开目录', 'info');
         })
         .catch(function(err) {
           toast('打开位置失败：' + err.message, 'error');
@@ -231,16 +235,19 @@
     var showBar = task.status === 'downloading' || task.status === 'paused';
     if (row.sig.showBar !== showBar) {
       row.sig.showBar = showBar;
-      row.progressWrap.style.display = showBar ? '' : 'none';
+      row.progressWrap.hidden = !showBar;
     }
     if (showBar) {
-      row.bar.className = 'queue-item-progress-bar ' + task.status;
-      var barStyle = unknownSize
-        ? 'width:100%;animation:pulseBar 1.4s ease-in-out infinite'
-        : 'width:' + progress + '%';
-      if (row.sig.barStyle !== barStyle) {
-        row.sig.barStyle = barStyle;
-        row.bar.style.cssText = barStyle;
+      var barClass = 'queue-item-progress-bar ' + task.status + (unknownSize ? ' pulseBar' : '');
+      if (row.sig.barClass !== barClass) {
+        row.sig.barClass = barClass;
+        row.bar.className = barClass;
+      }
+      // 只有宽度是实时数值；未知大小的流动动画由 .pulseBar 类负责，不拼 cssText
+      var barWidth = unknownSize ? '' : progress + '%';
+      if (row.sig.barWidth !== barWidth) {
+        row.sig.barWidth = barWidth;
+        row.bar.style.width = barWidth;
       }
     }
 
@@ -248,7 +255,7 @@
     var showSpeed = task.status === 'downloading';
     if (row.sig.showSpeed !== showSpeed) {
       row.sig.showSpeed = showSpeed;
-      row.speedWrap.style.display = showSpeed ? '' : 'none';
+      row.speedWrap.hidden = !showSpeed;
     }
     if (showSpeed) {
       var prev = _taskSpeeds[task.task_id] || { speed: 0 };
@@ -267,7 +274,7 @@
     if (row.sig.err !== errText) {
       row.sig.err = errText;
       row.err.textContent = errText;
-      row.err.style.display = errText ? '' : 'none';
+      row.err.hidden = !errText;
     }
 
     syncRowActions(row, task);
@@ -275,6 +282,8 @@
 
   function refreshQueue() {
     return api('/api/queue/status').then(function(data) {
+      var st = $('#queue-status');
+      if (st) { st.hidden = true; st.textContent = ''; st.className = 'status-msg'; }
       // 更新统计
       $('#queue-downloading').textContent = data.downloading || 0;
       $('#queue-pending').textContent = data.pending || 0;
@@ -340,12 +349,10 @@
         listEl.innerHTML = '';
         _queueRows = {};
         _queueOrderKey = null;
-        // 置空字符串回落到样式表，不能写 'block'：.empty-state 是 flex 居中，
-        // 写 block 会覆盖掉 flex，导致图标贴左、文字仍居中而错位。
-        emptyEl.style.display = '';
+        emptyEl.hidden = false;
         return;
       }
-      emptyEl.style.display = 'none';
+      emptyEl.hidden = true;
 
       // 增量渲染：按任务顺序复用/创建/更新行。
       // 关键：纯进度/速度变化只改字段（updateQueueRow），不 detach/attach，
@@ -429,6 +436,12 @@
       return data;  // 供自适应轮询判断是否有活跃任务
     }).catch(function(err) {
       console.error('获取队列状态失败:', err);
+      var st = $('#queue-status');
+      if (st) {
+        st.hidden = false;
+        st.className = 'status-msg error';
+        st.textContent = '获取队列状态失败：' + ((err && err.message) || err) + '。稍后会自动重试。';
+      }
       return null;
     });
   }
@@ -459,11 +472,22 @@
   }
 
   // 刷新队列按钮
-  $('#queue-refresh').addEventListener('click', refreshQueue);
+  $('#queue-refresh').addEventListener('click', function() {
+    var btn = this;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    Promise.resolve(refreshQueue()).finally(function() {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+    });
+  });
 
   // 一键取消所有进行中任务（M2）
   $('#queue-cancel-active').addEventListener('click', async function() {
-    if (!(await uiConfirm('取消所有正在下载/等待中的任务？已完成的不受影响。'))) return;
+    if (!(await uiConfirm('取消所有正在下载/等待中的任务？已完成的不受影响。', {
+      title: '取消全部活性任务', okText: '全部取消', cancelText: '继续下载', danger: true
+    }))) return;
     api('/api/queue/cancel-active', { method: 'POST' }).then(function(r) {
       toast((r.cancelled || 0) > 0 ? ('已取消 ' + r.cancelled + ' 个任务') : '没有可取消的任务');
       refreshQueue();
@@ -476,7 +500,9 @@
   // orphaned = 失败太久已被清理出队列的任务（见 api_retry_failed 注释），
   // 它们统计得出来但重发不了，必须跟用户说明白，不然点了像没反应
   $('#queue-retry-failed').addEventListener('click', async function() {
-    if (!(await uiConfirm('重试所有失败任务？'))) return;
+    if (!(await uiConfirm('重试所有失败任务？', {
+      title: '重试失败任务', okText: '重试', cancelText: '取消'
+    }))) return;
     api('/api/queue/retry-failed', { method: 'POST' }).then(function(r) {
       var n = r.retried || 0;
       var msg = n > 0 ? ('已重新加入 ' + n + ' 个任务') : '没有可重试的任务';

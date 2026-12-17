@@ -1,6 +1,13 @@
 (function() {
   'use strict';
 
+  // 文本语义色只切 class，不写内联色（明暗主题由 token 自动适配）
+  function setTextTone(el, tone) {
+    if (!el) return;
+    el.classList.remove('text-success', 'text-warning', 'text-error', 'text-muted');
+    el.classList.add('text-' + (tone || 'muted'));
+  }
+
   // 系统代理探测值（settings/get 附带），「跟随系统」态回显与测试都用它
   var systemProxyValue = '';
 
@@ -247,14 +254,14 @@
       proxy = systemProxyValue;
       if (!proxy) {
         out.textContent = '未检测到系统代理设置';
-        out.style.color = 'var(--error)';
+        setTextTone(out, 'error');
         return;
       }
     } else if (mode === 'manual') {
       proxy = ($('#setting-proxy-global').value || '').trim();
       if (!proxy) {
         out.textContent = '请先填写全局代理地址';
-        out.style.color = 'var(--error)';
+        setTextTone(out, 'error');
         return;
       }
     }
@@ -264,14 +271,15 @@
     btn.disabled = true;
     btn.textContent = '测试中…';
     out.textContent = '';
+    setTextTone(out, 'muted');
     api('/api/proxy/test', { method: 'POST', body: { proxy: proxy } })
       .then(function(r) {
         out.textContent = r.message || (r.ok ? '连接成功' : '连接失败');
-        out.style.color = r.ok ? 'var(--success)' : 'var(--error)';
+        setTextTone(out, r.ok ? 'success' : 'error');
       })
       .catch(function(err) {
         out.textContent = '测试失败: ' + err.message;
-        out.style.color = 'var(--error)';
+        setTextTone(out, 'error');
       })
       .finally(function() {
         btn.disabled = false;
@@ -294,10 +302,10 @@
         // 不可用时把原因亮出来（例如「源码运行没有可自启的程序」），
         // 否则用户点不动只会觉得程序有 bug
         hint.textContent = st.available ? '' : (st.reason || '当前环境不支持');
-        hint.style.color = st.available ? 'var(--text-secondary)' : 'var(--warning)';
+        setTextTone(hint, st.available ? 'muted' : 'warning');
       }
     }).catch(function(err) {
-      if (hint) { hint.textContent = '查询失败: ' + err.message; hint.style.color = 'var(--error)'; }
+      if (hint) { hint.textContent = '查询失败: ' + err.message; setTextTone(hint, 'error'); }
     });
   }
 
@@ -305,18 +313,18 @@
     var box = $('#setting-autostart');
     var hint = $('#setting-autostart-hint');
     if (box) box.disabled = true;
-    if (hint) { hint.textContent = '处理中…'; hint.style.color = 'var(--text-secondary)'; }
+    if (hint) { hint.textContent = '处理中…'; setTextTone(hint, 'muted'); }
 
     api('/api/settings/autostart', { method: 'POST', body: { enabled: enabled } })
       .then(function(st) {
         if (box) { box.checked = !!st.enabled; box.disabled = !st.available; }
-        if (hint) { hint.textContent = st.message || ''; hint.style.color = 'var(--success)'; }
+        if (hint) { hint.textContent = st.message || ''; setTextTone(hint, 'success'); }
         toast(st.message || '已更新', 'success');
       })
       .catch(function(err) {
         // 失败要把勾还原，不能停在「看起来已开启」的假状态上
         if (box) { box.checked = !enabled; box.disabled = false; }
-        if (hint) { hint.textContent = err.message; hint.style.color = 'var(--error)'; }
+        if (hint) { hint.textContent = err.message; setTextTone(hint, 'error'); }
         toast('设置失败: ' + err.message, 'error');
       });
   }
@@ -377,7 +385,9 @@
 
   // ========== 恢复默认 ==========
   async function resetDefaults() {
-    if (!(await uiConfirm('确定恢复默认设置？'))) return;
+    if (!(await uiConfirm('确定恢复默认设置？当前未保存的设置修改会丢失，登录状态保留。', {
+      title: '恢复默认设置', okText: '恢复默认', danger: true
+    }))) return;
     
     var defaults = {
       general: { download_dir: 'downloads', download_dir_music: '', download_dir_video: '', download_dir_animated: '', download_dir_images: '', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false },
@@ -475,7 +485,9 @@
         toast('导入失败：没有可识别的设置段（general / proxy / cookie / subscription）', 'error');
         return;
       }
-      if (!(await uiConfirm('导入将覆盖当前的【' + keys.join('、') + '】设置，确定？'))) {
+      if (!(await uiConfirm('导入将覆盖当前的【' + keys.join('、') + '】设置，确定？', {
+        title: '导入并覆盖设置', okText: '覆盖导入', danger: true
+      }))) {
         return;
       }
       api('/api/settings/update', { method: 'POST', body: payload }).then(function() {
@@ -692,13 +704,10 @@
         api('/api/settings/download-dir-info?path=' + encodeURIComponent(rawPath || ''))
           .then(function(info) {
             if (info.absolute && info.exists) {
-              // 调用后端在系统文件管理器中打开目录
-              api('/api/open-dir', {
-                method: 'POST',
-                body: { path: info.absolute }
-              })
-                .then(function() { toast('已打开：' + info.absolute, 'success'); })
-                .catch(function(err) { toast('打开失败: ' + err.message, 'error'); });
+              // 复用文件模块统一入口：桌面提示「已打开目录」，容器/NAS 弹远程路径框
+              // 失败提示也和其他入口一致，不再各写一套 open-dir 处理。
+              if (typeof openFileDir === 'function') openFileDir(info.absolute);
+              else toast('打开目录功能尚未就绪', 'error');
             } else {
               toast('目录不存在：' + (info.message || info.absolute), 'error');
             }

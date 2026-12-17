@@ -32,8 +32,9 @@
 
   function setBusy(on) {
     var b1 = el('sub-add-btn'), b2 = el('sub-preview-btn');
-    if (b1) { b1.disabled = on; b1.style.opacity = on ? '0.6' : '1'; }
-    if (b2) { b2.disabled = on; b2.style.opacity = on ? '0.6' : '1'; }
+    // 禁用外观统一由 .btn-primary/-tonal:disabled 的 token 透明度负责
+    if (b1) { b1.disabled = on; }
+    if (b2) { b2.disabled = on; }
   }
 
   // ---------- 渲染 ----------
@@ -96,7 +97,7 @@
       opts + '</select>' +
       '<input class="sub-scope-n" type="number" min="1" max="9999" step="1" value="' +
       n + '" data-sec="' + escAttr(c.sec_uid) + '" title="往回补几个"' +
-      (scope === 'backfill_n' ? '' : ' style="display:none"') + '>';
+      (scope === 'backfill_n' ? '' : ' hidden') + '>';
   }
 
   // 卡片状态（P2-4）：上次检查的结果或失败原因。
@@ -114,17 +115,11 @@
   // 头像回退色：按 sec_uid 取一个稳定的 MD3 容器配色，保证同一创作者颜色不变。
   // 用调色板里的 token 角色，深色主题也会跟着走。
   function avatarTone(seed) {
-    var palette = [
-      ['var(--md-primary-container)', 'var(--md-on-primary-container)'],
-      ['var(--md-secondary-container)', 'var(--md-on-secondary-container)'],
-      ['var(--md-tertiary-container)', 'var(--md-on-tertiary-container)'],
-      ['var(--md-success-container)', 'var(--md-on-success-container)'],
-      ['var(--md-warning-container)', 'var(--md-on-warning-container)']
-    ];
+    var PALETTE_SIZE = 5;
     var h = 0;
     seed = seed || '';
     for (var i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-    return palette[h % palette.length];
+    return h % PALETTE_SIZE;
   }
 
   // 头像：有 URL 用 img，加载失败 / 没 URL 时回退到昵称首字圆形头像。
@@ -134,8 +129,7 @@
     var initial = (Array.from(nick)[0] || '?').toUpperCase();
     var tone = avatarTone(c.sec_uid || nick);
     var hasImg = !!c.avatar;
-    return '<span class="sub-avatar' + (hasImg ? '' : ' is-failed') + '" aria-hidden="true" ' +
-      'style="--av-bg:' + tone[0] + ';--av-fg:' + tone[1] + '">' +
+    return '<span class="sub-avatar tone-' + tone + (hasImg ? '' : ' is-failed') + '" aria-hidden="true">' +
       (hasImg
         ? '<img class="sub-avatar-img" src="' + escAttr(c.avatar) + '" alt="" ' +
           'referrerpolicy="no-referrer" loading="lazy">'
@@ -183,7 +177,7 @@
       if (!card.hidden) visible++;
     });
     var empty = box.querySelector('.sub-filter-empty');
-    if (empty) empty.style.display = cards.length && !visible ? '' : 'none';
+    if (empty) empty.hidden = !(cards.length && !visible);
   }
 
   function renderList(creators) {
@@ -199,7 +193,7 @@
     if (toolbar) toolbar.hidden = false;
     var count = el('sub-list-count');
     if (count) count.textContent = String(creators.length);
-    box.innerHTML = creators.map(creatorCard).join('') + '<div class="sub-filter-empty" role="status" style="display:none">没有符合条件的创作者</div>';
+    box.innerHTML = creators.map(creatorCard).join('') + '<div class="sub-filter-empty" role="status" hidden>没有符合条件的创作者</div>';
     box.querySelectorAll('select.sub-scope').forEach(function (s) { enhanceOne(s, 'menu'); });
     box.querySelectorAll('#sub-list .sub-scope-n').forEach(function (inp) { enhanceOne(inp, ENHANCE['sub-scope-n']); });
     box.querySelectorAll('.sub-avatar-img').forEach(function (img) { img.addEventListener('error', function () { img.parentNode.classList.add('is-failed'); }); });
@@ -219,14 +213,11 @@
 
   function renderPoller(p) {
     var tog = el('sub-poller-toggle');
-    var opts = el('sub-poller-options');
     var box = el('sub-poller-status');
     if (!tog || !p) return;
 
     // 回写前确认没聚焦：否则用户正点着下拉框时列表刷新会把选择弹掉
     if (document.activeElement !== tog) tog.checked = !!p.enabled;
-    if (opts) opts.style.display = 'block'; // details controls collapse; settings remain editable when polling is off
-
     // L2 常驻频率徽标（不看 enabled，展开与否都能一眼看到当前频率）
     var badge = el('sub-freq-badge');
     if (badge) badge.textContent = p.mode === 'daily_at'
@@ -433,17 +424,17 @@
       body: { download: true, max_new: MAX_NEW_PER_CHECK, max_scrolls: 3 }
     }).then(function (r) {
       if (r.baselined) {
-        showMsg('<b>' + escHtml(r.nickname || '') + '</b>：' + escHtml(r.message), 'ok');
+        showMsg((r.nickname || '') + '：' + (r.message || ''), 'ok');
         toast('已建立基线，不下载存量作品', 'success');
       } else if (r.queued > 0 || r.backfilled > 0) {
         // 2026-12-16：补下的历史作品也算「有结果」，不能被 new_count==0
         // 的「没有新作品」吞掉——用户设了补下范围就是想把历史作品下下来。
-        showMsg('<b>' + escHtml(r.nickname || '') + '</b>：' + escHtml(r.message), 'ok');
+        showMsg((r.nickname || '') + '：' + (r.message || ''), 'ok');
         toast('已加入下载队列 ' + (r.queued || r.backfilled) + ' 个', 'success');
       } else if (r.new_count === 0) {
-        showMsg('<b>' + escHtml(r.nickname || '') + '</b>：没有新作品', 'ok');
+        showMsg((r.nickname || '') + '：没有新作品', 'ok');
       } else {
-        showMsg('<b>' + escHtml(r.nickname || '') + '</b>：' + escHtml(r.message), 'ok');
+        showMsg((r.nickname || '') + '：' + (r.message || ''), 'ok');
         if (r.queued) toast('已加入下载队列 ' + r.queued + ' 个', 'success');
       }
       return refresh();
@@ -451,10 +442,10 @@
       var msg = err.message || String(err);
       // 后端对风控返回 429，错误文案里带「风控」，给出针对性提示
       if (msg.indexOf('风控') >= 0 || msg.indexOf('验证码') >= 0) {
-        showMsg('抖音触发了风控验证，本轮未完成：' + escHtml(msg) +
-                '<br>稍等几分钟再试，自动检查会自行退避。', 'error');
+        showMsg('抖音触发了风控验证，本轮未完成：' + msg +
+                '\n稍等几分钟再试，自动检查会自行退避。', 'error');
       } else {
-        showMsg('检查失败：' + escHtml(msg), 'error');
+        showMsg('检查失败：' + msg, 'error');
       }
     }).finally(function () {
       btn.innerHTML = old;
@@ -511,13 +502,13 @@
     }).then(function (r) {
       if (r.skipped) {
         // 没真正跑：退避中 / 登录窗口开着 / 另一轮还在跑
-        showMsg('本轮没执行<br>' + escHtml(r.message || r.reason || ''), 'busy');
+        showMsg('本轮没执行\n' + (r.message || r.reason || ''), 'busy');
         return refresh();
       }
       var lines = (r.results || []).map(function (x) {
-        if (x.error) return '· ' + escHtml(x.nickname || x.sec_uid) + '：' + escHtml(x.error);
+        if (x.error) return '· ' + (x.nickname || x.sec_uid) + '：' + x.error;
         if (x.baselined) {
-          var bl = '· ' + escHtml(x.nickname || x.sec_uid) + '：建立基线，' + x.marked_as_seen + ' 个存量作品不下载';
+          var bl = '· ' + (x.nickname || x.sec_uid) + '：建立基线，' + x.marked_as_seen + ' 个存量作品不下载';
           // 首查建基线时若策略选了补下，基线当轮就开始补（P2-1），说清楚
           if (x.backfilled) {
             bl += '，同时补下 ' + x.backfilled + ' 个历史作品';
@@ -525,8 +516,8 @@
           }
           return bl;
         }
-        if (x.skipped) return '· ' + escHtml(x.nickname || x.sec_uid) + '：已暂停';
-        var line = '· ' + escHtml(x.nickname || x.sec_uid) + '：新作品 ' + x.new_count + ' 个，入队 ' + x.queued + ' 个';
+        if (x.skipped) return '· ' + (x.nickname || x.sec_uid) + '：已暂停';
+        var line = '· ' + (x.nickname || x.sec_uid) + '：新作品 ' + x.new_count + ' 个，入队 ' + x.queued + ' 个';
         // 按策略补下的历史作品单独说清楚：queued 里混着增量和补下，
         // 只报一个数用户分不清「新发的」还是「翻旧账的」
         if (x.backfilled) {
@@ -538,13 +529,13 @@
       var head = '检查完成';
       if (r.rate_limited) head = '触发抖音风控，已自动退避';
       else if (r.needs_login) head = '登录已失效，请重新扫码';
-      showMsg(head + '<br>' + (lines.join('<br>') || '没有可检查的订阅'),
+      showMsg(head + '\n' + (lines.join('\n') || '没有可检查的订阅'),
                (r.rate_limited || r.needs_login) ? 'error' : 'ok');
       toast('检查完成：发现 ' + r.new_found + ' 个，入队 ' + r.queued + ' 个',
             (r.rate_limited || r.needs_login) ? 'error' : 'success');
       return refresh();
     }).catch(function (err) {
-      showMsg('检查失败：' + escHtml(err.message || err), 'error');
+      showMsg('检查失败：' + (err.message || err), 'error');
     }).finally(function () { refresh(); });
   }
 
@@ -573,7 +564,9 @@
     }
 
     if (act === 'remove') {
-      if (!(await uiConfirm('取消订阅？\n\n已下载的文件不会被删除。\n已发现的作品记录会保留，重新订阅时不会重复下载。'))) return;
+      if (!(await uiConfirm('取消订阅？\n\n已下载的文件不会被删除。\n已发现的作品记录会保留，重新订阅时不会重复下载。', {
+        title: '取消订阅', okText: '取消订阅', cancelText: '保留订阅', danger: true
+      }))) return;
       btn.disabled = true;
       api(API + '/' + encodeURIComponent(sec), { method: 'DELETE' })
         .then(function () { toast('已取消订阅', 'success'); return refresh(); })
@@ -612,9 +605,9 @@
             return;
           }
           var lines = works.map(function (w) {
-            return '· ' + escHtml(w.title || w.aweme_id);
+            return '· ' + (w.title || w.aweme_id);
           });
-          showMsg('<b>已发现 ' + works.length + ' 个作品</b><br>' + lines.join('<br>'), 'ok');
+          showMsg('已发现 ' + works.length + ' 个作品\n' + lines.join('\n'), 'ok');
         })
         .catch(function (err) {
           showMsg(err.message || String(err), 'error');
@@ -904,10 +897,12 @@
     var list = document.createElement('ul');
     list.className = 'menu-list';
     list.setAttribute('role', 'listbox');
+    var optionEls = [];
     [].slice.call(sel.options).forEach(function (o) {
       var li = document.createElement('li');
       li.className = 'menu-option';
       li.setAttribute('role', 'option');
+      li.tabIndex = -1;
       li.dataset.value = o.value;
       var ck = document.createElement('span');
       ck.className = 'menu-check';
@@ -919,16 +914,23 @@
       li.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
-        if (sel.disabled) return;
-        close();
-        if (sel.value !== o.value) setNativeLoud(sel, o.value);
-        syncEnhance(sel);
+        choose(li);
       });
       list.appendChild(li);
+      optionEls.push(li);
     });
     host.appendChild(list);
 
-    function open() {
+    function choose(li) {
+      if (!li || sel.disabled) return;
+      var value = li.dataset.value;
+      close();
+      if (sel.value !== value) setNativeLoud(sel, value);
+      syncEnhance(sel, 'menu');
+      trigger.focus();
+    }
+
+    function open(focusIndex) {
       if (sel.disabled) return;
       // 同时只开一个菜单（trigger 的 click 已 stopPropagation，全局 closeAll
       // 收不到这里，需自己先把别的收起）
@@ -945,6 +947,11 @@
       list.classList.toggle('is-up', r.bottom + need + 8 > (window.innerHeight || 800));
       host.classList.add('is-open');
       trigger.setAttribute('aria-expanded', 'true');
+      // 打开后焦点移到选项（默认当前值；↑ 打开最后一个），支持全程键盘操作
+      var target = null;
+      if (typeof focusIndex === 'number') target = optionEls[focusIndex];
+      else target = optionEls.filter(function (li) { return li.dataset.value === String(sel.value); })[0] || optionEls[0];
+      if (target) target.focus();
     }
     function close() {
       host.classList.remove('is-open');
@@ -956,7 +963,30 @@
       if (host.classList.contains('is-open')) close(); else open();
     });
     trigger.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); open(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); open(optionEls.length - 1); }
+      else if (e.key === 'Escape' && host.classList.contains('is-open')) { e.preventDefault(); close(); }
+    });
+    list.addEventListener('keydown', function (e) {
+      var at = optionEls.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        var next = e.key === 'ArrowDown' ? (at + 1) % optionEls.length : (at <= 0 ? optionEls.length - 1 : at - 1);
+        optionEls[next].focus();
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        optionEls[e.key === 'Home' ? 0 : optionEls.length - 1].focus();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        choose(optionEls[at]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        trigger.focus();
+      } else if (e.key === 'Tab') {
+        close();
+      }
     });
     // 收起交给全局单次绑定（点别处 / Esc / 滚动），不在此处 addEventListener
     // document —— renderList 每次重建卡片，这里绑一个就会累积泄漏。
@@ -968,9 +998,9 @@
   function enhanceOne(sel, cfg) {
     if (!sel || sel.parentNode && sel.parentNode.classList &&
         sel.parentNode.classList.contains('enhance-host')) return;   // 已增强，幂等
-    // 增强前先记下原始显隐：原控件内联 display:none 的（如非 backfill 的 N 框），
+    // 增强前先记下原始显隐：原控件 hidden 的（如非 backfill 的 N 框），
     // 增强后要把这个状态转移到外层 host，否则 host 会露出来。
-    var wasHidden = sel.style && sel.style.display === 'none';
+    var wasHidden = !!sel.hidden;
     sel.classList.add('enhanced-native');
     if (cfg === 'chips') buildChips(sel);
     else if (cfg === 'menu') buildMenu(sel);
@@ -983,7 +1013,7 @@
   function setEnhancedVisible(inp, show) {
     var host = inp && inp.parentNode;
     var t = (host && host.classList && host.classList.contains('enhance-host')) ? host : inp;
-    if (t) t.style.display = show ? '' : 'none';
+    if (t) t.hidden = !show;
   }
 
   function enhanceControls() {
@@ -1078,6 +1108,7 @@
     var input = el('sub-url');
     if (input) {
       input.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter') addSubscription();
       });
     }

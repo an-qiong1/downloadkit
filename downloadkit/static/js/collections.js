@@ -23,8 +23,8 @@
           '<h3 class="coll-head-title">收藏歌单</h3>' +
           '<button class="btn btn-primary" id="coll-add-btn"><i data-lucide="plus"></i>添加收藏</button>' +
         '</div>' +
-        '<div id="coll-loading" class="status-msg" style="display:none"><span class="spinner"></span> 加载中…</div>' +
-        '<div id="coll-empty" class="empty-state" style="display:none">' +
+        '<div id="coll-loading" class="status-msg" hidden><span class="spinner"></span> 加载中…</div>' +
+        '<div id="coll-empty" class="empty-state" hidden>' +
           '<div class="empty-icon"><i data-lucide="heart"></i></div>' +
           '<div class="empty-title">还没有收藏的歌单</div>' +
           '<div class="empty-text">搜索音乐时把喜欢的歌单收藏到这里，可随时查看曲目、一键下载</div>' +
@@ -32,9 +32,9 @@
         '</div>' +
         '<div id="coll-list"></div>' +
         // 添加弹窗
-        '<div class="modal-overlay" id="coll-add-modal" style="display:none">' +
-          '<div class="modal-box">' +
-            '<h3 class="modal-title">添加收藏歌单</h3>' +
+        '<div class="modal-overlay" id="coll-add-modal" hidden>' +
+          '<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="coll-add-title">' +
+            '<h3 class="modal-title" id="coll-add-title">添加收藏歌单</h3>' +
             '<input id="coll-add-url" class="search-input modal-input" type="text" placeholder="例如: https://music.163.com/playlist?id=...">' +
             '<div class="modal-footer">' +
               '<button class="btn btn-secondary" id="coll-add-cancel">取消</button>' +
@@ -43,8 +43,8 @@
           '</div>' +
         '</div>' +
         // 详情弹窗（手动收藏的歌单，仍用弹窗，够用）
-        '<div class="modal-overlay" id="coll-detail-modal" style="display:none">' +
-          '<div class="modal-box">' +
+        '<div class="modal-overlay" id="coll-detail-modal" hidden>' +
+          '<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="coll-detail-title">' +
             '<h3 class="modal-title" id="coll-detail-title"></h3>' +
             '<div id="coll-detail-info" class="modal-hint"></div>' +
             '<div id="coll-detail-tracks" class="modal-tracks"></div>' +
@@ -56,7 +56,7 @@
           '</div>' +
         '</div>' +
         // ===== 账号歌单区（网易云/酷狗登录后自动出现）=====
-        '<div id="acct-section" style="display:none">' +
+        '<div id="acct-section" hidden>' +
           '<div class="coll-head acct-head">' +
             '<h3 class="coll-head-title">账号歌单</h3>' +
             '<span class="acct-head-tools">' +
@@ -64,16 +64,16 @@
               '<button class="btn btn-secondary btn-xs" id="acct-refresh" title="重新拉取账号歌单"><i data-lucide="refresh-cw"></i>刷新</button>' +
             '</span>' +
           '</div>' +
-          '<div id="acct-hidden-panel" style="display:none">' +
+          '<div id="acct-hidden-panel" hidden>' +
             '<div class="acct-hidden-head">已隐藏 ' + '<span id="acct-hidden-n">0</span>' + ' 个歌单（不显示、不下载，点右侧恢复）</div>' +
             '<div id="acct-hidden-list"></div>' +
           '</div>' +
-          '<p class="modal-hint" style="margin:-8px 0 12px">登录平台后自动读取你账号里的歌单（只读，不改动你的账号）。点开可看曲目、逐首试听、勾选下载 —— 下载仍守「跳过曲库已有、只下缺的」，产物落暂存夹不直接进曲库。不想看到/下载的歌单点眼睛图标隐藏，顶部「已隐藏」里可恢复。</p>' +
+          '<p class="modal-hint acct-intro">登录平台后自动读取你账号里的歌单（只读，不改动你的账号）。点开可看曲目、逐首试听、勾选下载 —— 下载仍守「跳过曲库已有、只下缺的」，产物落暂存夹不直接进曲库。不想看到/下载的歌单点眼睛图标隐藏，顶部「已隐藏」里可恢复。</p>' +
           '<div id="acct-grids"></div>' +
         '</div>' +
       '</div>' +
       // ===== 二级视图：账号歌单详情（占满面板，不再用弹窗）=====
-      '<div id="coll-view-detail" style="display:none">' +
+      '<div id="coll-view-detail" hidden>' +
         '<div class="coll-head acct-detail-head">' +
           '<button class="btn btn-secondary btn-sm" id="acct-back"><i data-lucide="arrow-left"></i>返回歌单列表</button>' +
           '<h3 class="coll-head-title" id="acct-detail-title"></h3>' +
@@ -88,24 +88,57 @@
     loadAcct();
   }
 
+  // 统一弹窗焦点管理：打开记来源、关闭归还；Tab 焦点不出框（与 uiConfirm 同口径）
+  var _modalReturnFocus = null;
+  function openModal(modal, focusEl) {
+    if (!modal) return;
+    if (modal.hidden) _modalReturnFocus = document.activeElement;
+    modal.hidden = false;
+    if (focusEl) focusEl.focus();
+  }
+  function closeModal(modal) {
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (_modalReturnFocus && document.contains(_modalReturnFocus) &&
+        typeof _modalReturnFocus.focus === 'function') {
+      _modalReturnFocus.focus();
+    }
+    _modalReturnFocus = null;
+  }
+  function visibleModal() {
+    var modals = $$('#collections-app .modal-overlay');
+    for (var i = modals.length - 1; i >= 0; i--) if (!modals[i].hidden) return modals[i];
+    return null;
+  }
+  function trapModalFocus(modal, e) {
+    var nodes = modal.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])');
+    var list = [];
+    nodes.forEach(function (n) { if (!n.disabled && n.offsetParent !== null) list.push(n); });
+    if (!list.length) return;
+    e.preventDefault();
+    var at = list.indexOf(document.activeElement);
+    var next = e.shiftKey ? (at <= 0 ? list.length - 1 : at - 1) : (at + 1) % list.length;
+    list[next].focus();
+  }
+
   function bindEvents() {
     $('#coll-add-btn').addEventListener('click', openAddModal);
     var collEmptyAdd = $('#coll-empty-add-btn');
     if (collEmptyAdd) collEmptyAdd.addEventListener('click', openAddModal);
     function openAddModal() {
       $('#coll-add-url').value = '';
-      $('#coll-add-modal').style.display = 'flex';
-      $('#coll-add-url').focus();
+      openModal($('#coll-add-modal'), $('#coll-add-url'));
     }
     $('#coll-add-cancel').addEventListener('click', function() {
-      $('#coll-add-modal').style.display = 'none';
+      closeModal($('#coll-add-modal'));
     });
     $('#coll-add-confirm').addEventListener('click', addCollection);
     $('#coll-add-url').addEventListener('keydown', function(e) {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter') addCollection();
     });
     $('#coll-detail-close').addEventListener('click', function() {
-      $('#coll-detail-modal').style.display = 'none';
+      closeModal($('#coll-detail-modal'));
     });
     $('#coll-detail-refresh').addEventListener('click', function() {
       var id = parseInt(this.dataset.id);
@@ -124,22 +157,28 @@
     var hb = $('#acct-hidden-btn');
     if (hb) hb.addEventListener('click', function () {
       var panel = $('#acct-hidden-panel');
-      if (panel) panel.style.display = (panel.style.display === 'none') ? '' : 'none';
+      if (panel) panel.hidden = !panel.hidden;
       renderHiddenPanel();
     });
-    // 二级页返回按钮 + Esc（只在详情页显示时生效）
+    // 二级页返回按钮 + Esc；弹窗打开时由弹窗先消化 Esc/Tab
     var ab = $('#acct-back');
     if (ab) ab.addEventListener('click', closeAcctDetail);
     document.addEventListener('keydown', function (e) {
+      var modal = visibleModal();
+      if (modal) {
+        if (e.key === 'Escape') { e.preventDefault(); closeModal(modal); }
+        else if (e.key === 'Tab') trapModalFocus(modal, e);
+        return;
+      }
       if (e.key === 'Escape') {
         var dv = $('#coll-view-detail');
-        if (dv && dv.style.display !== 'none') closeAcctDetail();
+        if (dv && !dv.hidden) closeAcctDetail();
       }
     });
-    // 点击遮罩关闭弹窗
-    $$('.modal-overlay').forEach(function(el) {
+    // 点击遮罩关闭弹窗，关闭后焦点归还触发按钮
+    $$('#collections-app .modal-overlay').forEach(function(el) {
       el.addEventListener('click', function(e) {
-        if (e.target === this) this.style.display = 'none';
+        if (e.target === this) closeModal(this);
       });
     });
   }
@@ -149,21 +188,25 @@
     var loading = $('#coll-loading');
     var empty = $('#coll-empty');
     var list = $('#coll-list');
-    loading.style.display = 'block';
-    empty.style.display = 'none';
+    var host = document.querySelector('.content');
+    var keepScroll = host ? host.scrollTop : 0;
+    loading.hidden = false;
+    empty.hidden = true;
     list.innerHTML = '';
 
     api('/api/collections').then(function(data) {
-      loading.style.display = 'none';
+      loading.hidden = true;
       if (!data || data.length === 0) {
-        // 置空字符串回落到样式表：.empty-state 是 flex 居中,写 block 会错位
-        empty.style.display = '';
+        empty.hidden = false;
+        if (host) host.scrollTop = keepScroll;
         return;
       }
       renderList(data);
+      if (host) host.scrollTop = keepScroll;
     }).catch(function(err) {
-      loading.style.display = 'none';
+      loading.hidden = true;
       list.innerHTML = '<div class="status-msg error">加载失败: ' + escHtml(err.message) + '</div>';
+      if (host) host.scrollTop = keepScroll;
     });
   }
 
@@ -174,7 +217,7 @@
     list.innerHTML = collections.map(function(c) {
       var pl = c.platform || 'unknown';
       var label = platformLabels[pl] || pl;
-      var refreshed = c.refreshed_at ? c.refreshed_at : '<span style="color:var(--text-secondary)">未刷新</span>';
+      var refreshed = c.refreshed_at ? c.refreshed_at : '<span class="text-muted">未刷新</span>';
       // 头像回退：取歌单名首字，配色按平台走 MD3 容器色（不再是 emoji 🎵）
       var initial = (String(c.name || '?')[0] || '?').toUpperCase();
       return '<div class="coll-card">' +
@@ -209,15 +252,14 @@
         var c = collections[idx];
         uiContextMenu(e, [
           { label: '查看详情', icon: 'eye', onClick: function() { showDetail(c.id); } },
+          { label: '刷新', icon: 'refresh-cw', onClick: function() {
+            refreshOne(c.id, loadList);
+          } },
           { label: '下载全部', icon: 'download', onClick: function() { downloadCollection(c.id); } },
           { divider: true },
           { label: '删除收藏', icon: 'trash-2', danger: true, onClick: function() {
-            uiConfirm('确定删除这个收藏歌单？').then(function(ok) {
-              if (!ok) return;
-              api('/api/collections/' + c.id, { method: 'DELETE' }).then(function() {
-                toast('已删除', 'success'); loadList();
-              }).catch(function(err) { toast('删除失败: ' + err.message, 'error'); });
-            });
+            var delBtn = list.querySelector('.coll-delete[data-id="' + c.id + '"]');
+            deleteCollection(c.id, delBtn);
           } }
         ]);
       });
@@ -246,14 +288,27 @@
       btn.addEventListener('click', async function(e) {
         e.stopPropagation();
         var id = parseInt(this.dataset.id);
-        if (id && await uiConfirm('确定删除这个收藏歌单？')) {
-          api('/api/collections/' + id, { method: 'DELETE' }).then(function() {
-            toast('已删除', 'success');
-            loadList();
-          }).catch(function(err) {
-            toast('删除失败: ' + err.message, 'error');
-          });
-        }
+        if (id) deleteCollection(id, this);
+      });
+    });
+  }
+
+  // 删除确认统一走危险样式：标题/按钮文案明确、默认聚焦取消、请求期间锁按钮
+  function deleteCollection(id, trigger) {
+    return uiConfirm('确定删除这个收藏歌单？', {
+      title: '删除收藏歌单', okText: '删除', danger: true
+    }).then(function(ok) {
+      if (!ok) return false;
+      if (trigger) trigger.disabled = true;
+      return api('/api/collections/' + id, { method: 'DELETE' }).then(function() {
+        toast('已删除', 'success');
+        loadList();
+        return true;
+      }).catch(function(err) {
+        toast('删除失败: ' + err.message, 'error');
+        return false;
+      }).finally(function() {
+        if (trigger && trigger.isConnected) trigger.disabled = false;
       });
     });
   }
@@ -269,7 +324,7 @@
 
     api('/api/collections', { method: 'POST', body: { url: url } }).then(function() {
       toast('收藏成功', 'success');
-      $('#coll-add-modal').style.display = 'none';
+      closeModal($('#coll-add-modal'));
       loadList();
     }).catch(function(err) {
       toast('收藏失败: ' + err.message, 'error');
@@ -321,7 +376,7 @@
           }).join('') + '</div>';
       }
 
-      $('#coll-detail-modal').style.display = 'flex';
+      openModal($('#coll-detail-modal'), $('#coll-detail-close'));
     }).catch(function(err) {
       toast('加载失败: ' + err.message, 'error');
     });
@@ -372,7 +427,7 @@
         }, i * 500);
       });
 
-      $('#coll-detail-modal').style.display = 'none';
+      closeModal($('#coll-detail-modal'));
     }).catch(function(err) {
       toast('下载失败: ' + err.message, 'error');
     });
@@ -480,7 +535,7 @@
       return;
     }
     if (section && grids) {
-      section.style.display = 'block';
+      section.hidden = false;
       grids.innerHTML = '<div class="status-msg">正在读取账号歌单…</div>';
     }
     Promise.all(ACCT_PLATFORMS.map(function (pf) {
@@ -581,7 +636,7 @@
         });
       });
     });
-    section.style.display = shown ? 'block' : 'none';
+    section.hidden = !shown;
     renderHiddenPanel();
   }
 
@@ -589,6 +644,7 @@
   // 大歌单（实测「我喜欢」2731 首）不能一次渲染完 —— 分块 150 行 +「加载更多」。
   // 勾选状态存内存 Set，不靠 DOM，否则追渲染/翻页会丢选择。
   var ACCT_PAGE = 150;
+  var _acctListScroll = 0;
   var acct = { pl: null, pf: null, songs: [], shown: 0, sel: new Set(), task: null, timer: null, trackKey: null };
 
   function selKey(t, i) {
@@ -597,13 +653,13 @@
 
   function showAcctView(detail) {
     var list = $('#coll-view-list'), dv = $('#coll-view-detail');
-    if (list) list.style.display = detail ? 'none' : '';
-    if (dv) dv.style.display = detail ? '' : 'none';
-    // 详情页占满面板，滚动回到顶部
-    if (detail) {
-      var panel = $('#panel-collections');
-      if (panel) panel.scrollTop = 0;
-    }
+    var host = document.querySelector('.content');
+    var entering = !!(detail && dv && dv.hidden);
+    if (entering && host) _acctListScroll = host.scrollTop;
+    if (list) list.hidden = detail;
+    if (dv) dv.hidden = !detail;
+    // 真正滚动容器是 .content：进详情回顶，返回列表恢复离开前的位置
+    if (host) host.scrollTop = detail ? 0 : _acctListScroll;
   }
 
   function closeAcctDetail() {
@@ -754,11 +810,11 @@
     var more = $('#acct-more');
     if (more) {
       if (acct.shown < acct.songs.length) {
-        more.style.display = '';
+        more.hidden = false;
         more.textContent = '再加载 ' + Math.min(ACCT_PAGE, acct.songs.length - acct.shown) +
           ' 行（已显示 ' + acct.shown + '/' + acct.songs.length + '）';
       } else {
-        more.style.display = 'none';
+        more.hidden = true;
       }
     }
     updateSelCount();
@@ -824,7 +880,7 @@
           setTimeout(init, 50);
         } else {
           var dv = $('#coll-view-detail');
-          if (dv && dv.style.display !== 'none') closeAcctDetail();
+          if (dv && !dv.hidden) closeAcctDetail();
         }
       });
     });

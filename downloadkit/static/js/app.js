@@ -2,6 +2,10 @@
   'use strict';
   
   // ========== 侧边栏切换 ==========
+  // 真正滚动的是 .content（不是各 panel）；每个 tab 各记各的位置
+  var tabScrollPos = {};
+  function scrollHost() { return document.querySelector('.content'); }
+
   function switchTab(tab) {
     var navItem = $('.nav-item[data-tab="' + tab + '"]');
     if (navItem && navItem.classList.contains('disabled')) {
@@ -9,7 +13,10 @@
     }
     
     // 歌单页数据与 DOM 已缓存，切回时不再做入场动画；重复点当前页也不重播。
-    var animatePanel = state.activeTab !== tab && tab !== 'collections';
+    var prevTab = state.activeTab;
+    var animatePanel = prevTab !== tab && tab !== 'collections';
+    var host = scrollHost();
+    if (host && prevTab !== tab) tabScrollPos[prevTab] = host.scrollTop;
     state.activeTab = tab;
     
     $$('.nav-item').forEach(function(item) {
@@ -41,6 +48,7 @@
     }
     
     $('#page-title').textContent = tabTitles[tab] || tab;
+    if (host) host.scrollTop = tabScrollPos[tab] || 0;
     
     if (tab === 'downloads') {
       // 「下载」页有子视图（进行中/已完成），只刷新当前那个
@@ -98,7 +106,7 @@
     $$('.settings-view').forEach(function(v) {
       v.classList.toggle('is-active', v.dataset.settingsView === section);
     });
-    var content = $('.settings-content');
+    var content = scrollHost();
     if (content) content.scrollTop = 0;
   }
   $$('.settings-nav-item').forEach(function(btn) {
