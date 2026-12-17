@@ -570,6 +570,16 @@ async def api_video_status(task_id: str):
     info = _downloads.get(task_id)
     if not info:
         raise HTTPException(404, "Task not found")
+    # 与音乐单曲同一口径：视频下载器（yt-dlp hooks / 抖音分块）把实时进度
+    # 写在队列任务上，_downloads 只有初态与终态；不合并就会整段显示 0%。
+    live = getattr(download_queue, "active_tasks", {}).get(task_id)
+    if live is not None and info.get("status") == "downloading":
+        return {
+            **info,
+            "progress": live.progress,
+            "downloaded_size": live.downloaded_size,
+            "file_size": live.file_size,
+        }
     return info
 
 

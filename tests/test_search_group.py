@@ -194,3 +194,41 @@ def test_frontend_shows_multi_platform_hint():
     assert "song-plats" in MUSIC_JS, "前端没展示平台来源"
     assert "src-btn" in MUSIC_JS, "多源时没有「N 源」入口"
     assert ".song-plats" in CSS and ".src-btn" in CSS, "缺对应样式"
+
+
+def test_src_badge_counts_platforms_not_raw_source_rows():
+    """真机回归：周杰伦《晴天》组里是两条 QQ音乐 来源，卡片却写「2 源」，
+    弹窗还写「在 2 个平台都有」并列出两条一模一样的 QQ音乐。
+    入口和文案必须按去重后的平台数；单平台重复条目不显示换源入口。
+    """
+    assert "sources.length + ' 个平台都有" not in MUSIC_JS
+    assert "var srcBtn = platList.length > 1" in MUSIC_JS
+    assert "+ platList.length + ' 源</button>'" in MUSIC_JS
+
+
+def test_source_picker_is_interactive_and_downloads_chosen_platform():
+    """真机回归：旧「换源」只是 uiConfirm 文本弹窗，写着「点选其它源立即用它下载」，
+    实际只有一个取消/默认源按钮，用户根本无法选其它平台。
+    新实现必须真的为每个平台建可点选项，并用所选来源的 platform/song_id 发起下载。
+    """
+    body = MUSIC_JS.split("function showSourcePicker(song)")[1].split("function fmtDuration")[0]
+    assert "uiConfirm(" not in body, "换源不能再退化成纯文字确认框"
+    assert "seenPlatform[src.platform]" in body, "同一平台的重复条目要去重"
+    assert "if (choices.length <= 1) return;" in body
+    assert "opt.className = 'source-option'" in body
+    assert "opt.dataset.platform = src.platform" in body
+    assert "opt.dataset.songId = src.song_id" in body
+    assert "opt.addEventListener('click', function() { close(src); })" in body
+    assert "handleDownload(btn, picked)" in body
+    # 下载请求真的使用选中来源，而不是仍写死卡片首条平台/song_id
+    assert "platform: source ? source.platform : btn.dataset.platform" in MUSIC_JS
+    assert "song_id: source ? source.song_id : id" in MUSIC_JS
+    assert ".source-option" in CSS and ".source-picker-list" in CSS
+
+
+def test_source_picker_has_keyboard_and_backdrop_close():
+    body = MUSIC_JS.split("function showSourcePicker(song)")[1].split("function fmtDuration")[0]
+    assert "e.key === 'Escape'" in body
+    assert "e.key === 'Tab'" in body
+    assert "e.target === mask" in body
+    assert "document.removeEventListener('keydown', onKey, true)" in body

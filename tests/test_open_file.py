@@ -160,6 +160,32 @@ async def test_api_open_dir_rejects_traversal(dl_dir):
         await server.api_open_dir(server.OpenDirRequest(path="../secret.mp4"))
 
 
+@pytest.mark.asyncio
+async def test_api_open_dir_accepts_absolute_root_and_subdir_inside(dl_dir, monkeypatch):
+    """设置页「打开」传的是解析后的绝对路径：下载根与其子目录必须能打开。
+
+    真机回归：settings.js 调 download-dir-info 拿到的 C:\\...\\DownloadKit
+    再 POST /api/open-dir，旧实现把它交给只收相对路径的 _resolve_open_file，
+    一律 403「文件路径超出允许范围」，设置页的「打开」按钮点不动。
+    """
+    monkeypatch.setattr(files_mod, "_is_container", lambda: True)
+
+    for target in (dl_dir, dl_dir / "videos"):
+        info = await server.api_open_dir(server.OpenDirRequest(path=str(target)))
+        assert info["status"] == "headless"
+        assert Path(info["path"]).resolve() == target.resolve()
+
+
+@pytest.mark.asyncio
+async def test_api_open_dir_absolute_outside_root_still_rejected(dl_dir):
+    """放行绝对目录不能越过下载根：外部目录、相对穿越都继续拒绝"""
+    with pytest.raises(FileOutsideBaseError):
+        await server.api_open_dir(server.OpenDirRequest(path=str(dl_dir.parent)))
+    with pytest.raises(FileOutsideBaseError):
+        await server.api_open_dir(server.OpenDirRequest(
+            path=str(dl_dir / ".." / "outside")))
+
+
 # ---------------- POST /api/queue/{task_id}/dismiss ----------------
 
 

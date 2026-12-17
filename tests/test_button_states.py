@@ -70,7 +70,7 @@ def test_resource_state_words_match_music():
     assert "iconHtml + '已下载'" in RES, "资源页缺「已下载」完成态"
     assert "iconHtml + '下载失败'" in RES, "资源页缺「下载失败」态"
     # 音乐页图标按钮没有可见文案，状态词走 title
-    assert "title = '已下载'" in MUSIC, "音乐页缺「已下载」"
+    assert "已下载，点击打开所在文件夹" in MUSIC, "音乐页已完成态要告诉用户绿勾可打开文件夹"
     assert "title = '下载失败'" in MUSIC, "音乐页缺「下载失败」"
 
 

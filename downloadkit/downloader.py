@@ -364,6 +364,35 @@ def _drop_empty_artifact(filepath: Path) -> None:
         logger.warning(f"[DL] 清理空壳失败: {type(e).__name__}: {e}")
 
 
+async def _watch_vip_progress(vip_dir: Path, task_id: str | None,
+                              duration: int) -> None:
+    """VIP 直链由 MDA 子进程写临时文件，不经过 _stream_download，进度要单独采。
+
+    MDA 先写隐藏的 .xxx.part 再改名；这里定时累加临时目录里所有文件大小。
+    按 mp3_320（≈40 kB/s）和歌曲秒数估算总量只用于显示百分比，
+    最终是否成功仍以 MDA 返回、试听校验和产物落盘为准。
+    """
+    if not task_id:
+        return
+    expected = max(0, int(duration or 0)) * 40000
+    while True:
+        total = 0
+        try:
+            for f in vip_dir.rglob("*"):
+                try:
+                    if f.is_file():
+                        total += f.stat().st_size
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        if total > 0:
+            pct = min(total / expected, 0.999) if expected else 0.0
+            download_queue.update_progress(
+                task_id, progress=pct, downloaded_size=total, file_size=expected)
+        await asyncio.sleep(0.2)
+
+
 async def _run_download_chain(song: SongInfo, filepath: Path,
                               task_id: str | None) -> Path | None:
     """按源优先级逐个尝试，第一个成功即返回。
@@ -447,6 +476,8 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
             mda = MDAPlatform()
             fut = asyncio.ensure_future(
                 asyncio.to_thread(mda.vip_download, song, vip_dir))
+            watch_task = (asyncio.create_task(_watch_vip_progress(
+                vip_dir, task_id, song.duration)) if task_id else None)
             timed_out = False
             try:
                 # shield：超时不取消线程（to_thread 里的子进程取消不掉），
@@ -457,6 +488,13 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
                 timed_out = True
                 got = None
                 logger.warning(f"[vip] 超过 {_SOURCE_TIMEOUT_VIP}s 源级预算，回退原有链路")
+            finally:
+                if watch_task is not None:
+                    watch_task.cancel()
+                    try:
+                        await watch_task
+                    except asyncio.CancelledError:
+                        pass
 
             if isinstance(got, (str, Path)) and Path(got).is_file():
                 cand = Path(got)

@@ -266,9 +266,11 @@
       var platText = platList.map(function(p) {
         return platLabels[p] || p;
       }).join(' / ');
-      var srcBtn = sources.length > 1
+      // 同一平台偶尔会返回两条重复结果；对用户有意义的「源」是平台，
+      // 所以徽标只按去重后的平台数显示，避免出现「QQ音乐」却写「2 源」。
+      var srcBtn = platList.length > 1
         ? '<button class="src-btn" data-action="sources" title="这首歌在 ' +
-            sources.length + ' 个平台都有，点这里换源">' + sources.length + ' 源</button>'
+            platList.length + ' 个平台都有，点这里换源">' + platList.length + ' 源</button>'
         : '';
       return '<div class="song-card" data-id="' + s.song_id + '" data-platform="' + s.platform + '">' +
         '<div class="song-cover ' + s.platform + '"><i data-lucide="' + icon + '"></i></div>' +
@@ -279,7 +281,7 @@
         '</div>' +
         '<div class="song-actions">' +
           srcBtn +
-          '<button class="dl-btn" data-action="download" data-id="' + s.song_id + '" data-title="' + escAttr(s.title) + '" data-artist="' + escAttr(s.artist) + '" data-platform="' + s.platform + '" title="下载"><i data-lucide="download"></i></button>' +
+          '<button class="dl-btn" data-action="download" data-id="' + s.song_id + '" data-title="' + escAttr(s.title) + '" data-artist="' + escAttr(s.artist) + '" data-platform="' + s.platform + '" data-duration="' + (s.duration || 0) + '" title="下载"><i data-lucide="download"></i></button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -343,6 +345,12 @@
     $$('.dl-btn').forEach(function(btn) {
       btn.addEventListener('click', function(e) {
         e.stopPropagation();
+        // 下载完成后绿勾就是「打开所在文件夹」的入口，不再重复触发下载。
+        if (btn.classList.contains('dl-ok') && btn.dataset.filename
+            && typeof openFileDir === 'function') {
+          openFileDir(btn.dataset.filename);
+          return;
+        }
         handleDownload(btn);
       });
     });
@@ -362,24 +370,114 @@
   // ========== 换源选择（跨平台合并后的一条结果有多个来源） ==========
   function showSourcePicker(song) {
     var sources = song.sources || [];
-    if (sources.length <= 1) return;
     var platLabels = {
       netease: '网易云', qq: 'QQ音乐', qqmusic: 'QQ音乐',
       kugou: '酷狗', migu: '咪咕', kuwo: '酷我', soda: '汽水'
     };
-    uiConfirm(
-      '《' + song.title + '》在 ' + sources.length + ' 个平台都有：\n\n' +
-      sources.map(function(s, i) {
-        return (i + 1) + '. ' + (platLabels[s.platform] || s.platform) +
-               (s.duration ? '（' + fmtDuration(s.duration) + '）' : '');
-      }).join('\n') +
-      '\n\n默认下载第一个源；点选其它源立即用它下载。',
-      { title: '可用来源', okText: '用默认源下载', cancelText: '取消' }
-    ).then(function(ok) {
-      if (!ok) return;
-      var btn = findDlBtn(song.song_id);
-      if (btn) handleDownload(btn);
+    // 每个平台取第一条来源：同一平台内的重复条目对用户不可区分，不重复列出。
+    var choices = [];
+    var seenPlatform = {};
+    sources.forEach(function(src) {
+      if (!src || !src.platform || seenPlatform[src.platform]) return;
+      seenPlatform[src.platform] = true;
+      choices.push(src);
     });
+    if (choices.length <= 1) return;
+
+    var mask = document.createElement('div');
+    mask.className = 'ui-modal-mask';
+    var box = document.createElement('div');
+    box.className = 'ui-modal source-picker';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', '选择下载来源');
+
+    var title = document.createElement('div');
+    title.className = 'ui-modal-title';
+    title.textContent = '选择下载来源';
+    var songLine = document.createElement('div');
+    songLine.className = 'source-picker-song';
+    songLine.textContent = '《' + song.title + '》' + (song.artist ? ' · ' + song.artist : '');
+    var hint = document.createElement('div');
+    hint.className = 'source-picker-hint';
+    hint.textContent = '同一首歌在这些平台都有，选一个来源开始下载：';
+    var list = document.createElement('div');
+    list.className = 'source-picker-list';
+
+    var focusables = [];
+    choices.forEach(function(src, i) {
+      var opt = document.createElement('button');
+      opt.type = 'button';
+      opt.className = 'source-option';
+      opt.dataset.platform = src.platform;
+      opt.dataset.songId = src.song_id;
+      var main = document.createElement('span');
+      main.className = 'source-option-main';
+      var name = document.createElement('span');
+      name.className = 'source-option-name';
+      name.textContent = platLabels[src.platform] || src.platform;
+      main.appendChild(name);
+      if (i === 0) {
+        var badge = document.createElement('span');
+        badge.className = 'source-option-default';
+        badge.textContent = '默认';
+        main.appendChild(badge);
+      }
+      opt.appendChild(main);
+      var metaBits = [];
+      if (src.duration) metaBits.push(fmtDuration(src.duration));
+      if (src.album) metaBits.push(src.album);
+      if (metaBits.length) {
+        var meta = document.createElement('span');
+        meta.className = 'source-option-meta';
+        meta.textContent = metaBits.join(' · ');
+        opt.appendChild(meta);
+      }
+      opt.addEventListener('click', function() { close(src); });
+      list.appendChild(opt);
+      focusables.push(opt);
+    });
+
+    var actions = document.createElement('div');
+    actions.className = 'ui-modal-actions';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn btn-secondary ui-modal-btn';
+    cancelBtn.textContent = '取消';
+    cancelBtn.addEventListener('click', function() { close(null); });
+    actions.appendChild(cancelBtn);
+    focusables.push(cancelBtn);
+    box.appendChild(title);
+    box.appendChild(songLine);
+    box.appendChild(hint);
+    box.appendChild(list);
+    box.appendChild(actions);
+    mask.appendChild(box);
+
+    var done = false;
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); }
+      else if (e.key === 'Tab') {
+        e.preventDefault();
+        var at = focusables.indexOf(document.activeElement);
+        var next = e.shiftKey ? (at <= 0 ? focusables.length - 1 : at - 1)
+                              : (at + 1) % focusables.length;
+        focusables[next].focus();
+      }
+    }
+    function close(picked) {
+      if (done) return;
+      done = true;
+      document.removeEventListener('keydown', onKey, true);
+      if (mask.parentNode) mask.parentNode.removeChild(mask);
+      if (!picked) return;
+      var btn = findDlBtn(song.song_id);
+      if (btn) handleDownload(btn, picked);
+    }
+    mask.addEventListener('click', function(e) { if (e.target === mask) close(null); });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(mask);
+    focusables[0].focus();
   }
 
   function fmtDuration(sec) {
@@ -390,11 +488,14 @@
   }
   
   // ========== 下载处理 ==========
-  function handleDownload(btn) {
+  function handleDownload(btn, source) {
     var id = btn.dataset.id;
     if (state.downloading[id] && state.downloading[id].status === 'downloading') return;
     
     btn.disabled = true;
+    btn.classList.remove('dl-ok', 'dl-fail', 'dl-progress');
+    btn.removeAttribute('data-progress');
+    btn.removeAttribute('data-filename');
     btn.classList.add('dl-spin');
     btn.title = '下载中';   // 图标按钮没有可见文案，title 是它唯一的「状态词」
     var card = btn.closest('.song-card');
@@ -405,8 +506,10 @@
       body: {
         title: btn.dataset.title,
         artist: btn.dataset.artist,
-        platform: btn.dataset.platform,
-        song_id: id
+        // 默认用卡片首条来源；在来源弹窗里选了其它平台就带所选平台的 song_id。
+        platform: source ? source.platform : btn.dataset.platform,
+        song_id: source ? source.song_id : id,
+        duration: (source && source.duration) ? source.duration : (parseInt(btn.dataset.duration, 10) || 0)
       }
     }).then(function(data) {
       state.downloading[id] = { status: 'downloading', task_id: data.task_id };
@@ -438,12 +541,17 @@
     api('/api/download/' + task.task_id).then(function(info) {
       task.status = info.status;
       task.filename = info.filename;
+      task.progress = Number(info.progress) || 0;
       updateDlBtn(btn, task);
       
       if (card) {
-        card.classList.remove('downloading');
-        if (info.status === 'done') card.classList.add('done');
-        if (info.status === 'failed') card.classList.add('failed');
+        if (info.status === 'downloading') {
+          card.classList.add('downloading');
+        } else {
+          card.classList.remove('downloading');
+          if (info.status === 'done') card.classList.add('done');
+          if (info.status === 'failed') card.classList.add('failed');
+        }
       }
       
       if (info.status === 'done') {
@@ -460,18 +568,30 @@
   }
   
   function updateDlBtn(btn, task) {
-    btn.classList.remove('dl-spin');
+    btn.classList.remove('dl-spin', 'dl-progress');
+    btn.removeAttribute('data-progress');
     btn.disabled = false;
     if (task.status === 'done') { 
       btn.classList.add('dl-ok'); 
-      btn.title = '已下载'; 
+      btn.dataset.filename = task.filename || '';
+      btn.title = '已下载，点击打开所在文件夹';
     } else if (task.status === 'failed') { 
-      btn.classList.add('dl-fail'); 
-      btn.title = '下载失败'; 
+      btn.classList.add('dl-fail');
+      btn.title = '下载失败';
     } else { 
-      btn.classList.add('dl-spin'); 
-      btn.disabled = true; 
-      btn.title = '下载中';
+      btn.disabled = true;
+      var pct = Math.floor(task.progress * 100);
+      if (pct > 0) {
+        // 有 Content-Length 时显示真实百分比；圆钮内直接读数，不必去下载页找进度。
+        pct = Math.min(99, pct);
+        btn.classList.add('dl-progress');
+        btn.dataset.progress = pct + '%';
+        btn.title = '下载中 ' + pct + '%';
+      } else {
+        // 服务器没给总大小时进度为 0，继续用旋转图标表示「下载中」，不假装 0%。
+        btn.classList.add('dl-spin');
+        btn.title = '下载中';
+      }
     }
   }
   
@@ -542,7 +662,11 @@
 
     $('#pl-name').textContent = data.name;
     $('#pl-name').title = data.name;   // 长歌单名被省略号截断时，hover 看全名
-    $('#pl-meta').textContent = data.song_count + ' 首 · ' + data.platform;
+    var plLabels = {
+      netease: '网易云', qq: 'QQ音乐', qqmusic: 'QQ音乐',
+      kugou: '酷狗', migu: '咪咕', kuwo: '酷我', soda: '汽水'
+    };
+    $('#pl-meta').textContent = data.song_count + ' 首 · ' + (plLabels[data.platform] || data.platform);
 
     var list = $('#pl-songs');
     list.innerHTML = data.songs.map(function(s, i) {

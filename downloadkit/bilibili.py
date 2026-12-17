@@ -346,11 +346,16 @@ async def download_bilibili_video(
             
             # 下载视频
             logger.info("下载视频流...")
-            await download_file(client, video.video_url, video_path, rename_strategy=rename_strategy)
+            # DASH 两轨要报同一任务进度：视频约占九成、音频一成，避免第二轨回到 0%
+            await download_file(client, video.video_url, video_path,
+                                 task_id=task_id, rename_strategy=rename_strategy,
+                                 progress_offset=0.0, progress_span=0.9)
             
             # 下载音频
             logger.info("下载音频流...")
-            await download_file(client, video.audio_url, audio_path, rename_strategy=rename_strategy)
+            await download_file(client, video.audio_url, audio_path,
+                                 task_id=task_id, rename_strategy=rename_strategy,
+                                 progress_offset=0.9, progress_span=0.1)
             
             # 合并音视频
             logger.info("合并音视频...")
@@ -364,7 +369,8 @@ async def download_bilibili_video(
             # 单文件格式
             output_path = output_dir / f"{filename}.mp4"
             logger.info("下载视频...")
-            await download_file(client, video.video_url, output_path, rename_strategy=rename_strategy)
+            await download_file(client, video.video_url, output_path,
+                                 task_id=task_id, rename_strategy=rename_strategy)
             logger.info(f"下载完成: {output_path.name}")
     return output_path
 
@@ -412,4 +418,3 @@ async def fetch_and_download(url: str, output_dir: Path) -> Path:
     """
     video = await parse_bilibili(url)
     return await download_bilibili_video(video, output_dir)
-

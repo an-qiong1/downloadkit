@@ -711,6 +711,8 @@ async def download_file(
     progress_callback=None,
     headers: dict = None,
     rename_strategy: str | None = None,
+    progress_offset: float = 0.0,
+    progress_span: float = 1.0,
 ) -> None:
     from .exceptions import PauseException, CancelException
     from .download_queue import download_queue
@@ -754,7 +756,10 @@ async def download_file(
                 if progress_callback and total_size > 0:
                     progress_callback(downloaded_size / total_size)
                 if task_id and total_size > 0:
-                    download_queue.update_progress(task_id, downloaded_size / total_size,
+                    # 分轨下载（B站 DASH 先视频后音频）用 offset/span 把各轨映射到整段进度，
+                    # 否则第二轨从 0% 重新开始；单文件默认 offset=0、span=1 行为不变。
+                    p = progress_offset + (downloaded_size / total_size) * progress_span
+                    download_queue.update_progress(task_id, min(1.0, max(0.0, p)),
                                                   downloaded_size, total_size)
 
     # 处理文件已存在的情况

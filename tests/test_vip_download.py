@@ -274,3 +274,40 @@ async def test_vip_timeout_does_not_clobber_fallback(song, tmp_path, monkeypatch
     assert final.read_bytes() == b"FALLBACK-OK", "晚到的 VIP 线程不得覆盖回退产物"
     after = set(_glob.glob(str(Path(_tf.gettempdir()) / "dlk_vip_*")))
     assert not (after - before), f"VIP 临时目录未清理: {sorted(after - before)}"
+
+
+async def test_vip_progress_watcher_reports_growing_partial_file(tmp_path, monkeypatch):
+    """真机回归：登录用户走 VIP 直链下载 15 秒，/api/download/{id} 全程 0% 直到完成。
+
+    MDA 写的是隐藏 .part；watcher 必须把增长映射成进度并写到队列任务。
+    """
+    from downloadkit.download_queue import DownloadQueue, DownloadTask, TaskStatus
+    q = DownloadQueue(max_concurrent=1)
+    q.active_tasks["t"] = DownloadTask(
+        task_id="t", url="s", platform="netease", title="x",
+        status=TaskStatus.DOWNLOADING)
+    monkeypatch.setattr(downloader, "download_queue", q)
+    vip_dir = tmp_path / "vip"
+    vip_dir.mkdir()
+    part = vip_dir / ".song.mp3.abc.part"
+    part.write_bytes(b"\x00" * 100000)
+    # song fixture 时长 189s → 预期总量 189 * 40000 = 7,560,000 B
+    task = asyncio.create_task(downloader._watch_vip_progress(vip_dir, "t", 189))
+    try:
+        await asyncio.sleep(0.3)
+        first = q.active_tasks["t"].downloaded_size
+        assert first >= 100000
+        assert 0 < q.active_tasks["t"].progress < 1
+        assert q.active_tasks["t"].file_size == 7_560_000
+        # 继续写入变大 → 进度必须前进，且封顶 99.9% 不提前报完成
+        part.write_bytes(b"\x00" * 7_600_000)
+        await asyncio.sleep(0.3)
+        assert q.active_tasks["t"].downloaded_size >= 7_600_000
+        assert q.active_tasks["t"].progress > first / 7_560_000
+        assert q.active_tasks["t"].progress <= 0.999
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass

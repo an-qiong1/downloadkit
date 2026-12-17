@@ -369,8 +369,11 @@
     } else if (contentType === 'video' && data.cover) {
       // 无视频URL但有封面 - 显示封面截图
       var unavailableMsg = '该平台暂不支持在线预览';
-      if (platform === 'bilibili' && data.duration) {
-        unavailableMsg = '时长 ' + data.duration + (data.quality ? ' · ' + data.quality : '');
+      if (platform === 'bilibili' && (data.duration || data.quality)) {
+        // B站接口返回的清晰度是数字 id，直接拼成「时长 77 · 64」没人看得懂
+        var biliQuality = {16: '360P', 32: '480P', 64: '720P', 80: '1080P', 112: '1080P+'};
+        var qText = biliQuality[data.quality] || (typeof data.quality === 'string' && !/^\d+$/.test(data.quality) ? data.quality : '');
+        unavailableMsg = '暂不支持在线预览' + (data.duration ? ' · 时长 ' + data.duration + ' 秒' : '') + (qText ? ' · ' + qText : '');
       } else if (platform === 'generic') {
         unavailableMsg = '网页视频 · 已解析，点击下载';
         if (data.duration) unavailableMsg += ' · 时长 ' + data.duration + ' 秒';
@@ -463,6 +466,12 @@
 
     preview.innerHTML = html;
     lucide.createIcons();
+    // B站等封面有防盗链，失败时别留破图图标 + 「封面」alt，直接收起只保留说明
+    Array.prototype.forEach.call(preview.querySelectorAll('.preview-unavailable img'), function(img) {
+      function hideBroken() { if (img.parentNode) img.remove(); }
+      img.addEventListener('error', hideBroken);
+      if (img.complete && !img.naturalWidth) hideBroken();
+    });
 
     // === 视频错误处理（不销毁video，显示错误浮层带刷新按钮） ===
     function _showVideoError(video, shareUrl) {
@@ -673,8 +682,17 @@
     // 兜底：调用方没传按钮时取首个可见预览区的下载按钮（class 化，双 Tab 无 id 冲突）
     btn = btn || document.querySelector('.preview-download-btn');
     if (!btn) return;
+    // 已下载 => 再点就是打开所在文件夹（与音乐页绿勾同一约定），不再重复下载
+    if (btn.classList.contains('is-done') && btn.dataset.doneFile
+        && typeof openFileDir === 'function') {
+      openFileDir(btn.dataset.doneFile);
+      return;
+    }
     var iconHtml = '<i data-lucide="download"></i>';
     btn.disabled = true;
+    btn.classList.remove('is-done');
+    btn.removeAttribute('data-done-file');
+    btn.removeAttribute('title');
     btn.innerHTML = iconHtml + '下载中…';
     lucide.createIcons();
     
@@ -700,15 +718,28 @@
         btn.disabled = false;
         btn.innerHTML = iconHtml + '已下载';
         lucide.createIcons();
+        btn.classList.add('is-done');
+        btn.dataset.doneFile = (info.files && info.files[0]) || info.filename || '';
+        btn.title = '已下载，点击打开所在文件夹';
         toast('下载完成' + (info.files ? '：' + info.files.join(', ') : ''), 'success');
         if (state.activeTab === 'downloads' && state.downloadView === 'files') refreshFiles();
       } else if (info.status === 'failed') {
         // 失败态同样保持，按钮留着当反馈、可点重试
         btn.disabled = false;
+        btn.classList.remove('is-done');
         btn.innerHTML = iconHtml + '下载失败';
         lucide.createIcons();
         toast('下载失败：' + (info.error || '未知错误'), 'error');
       } else {
+        // 后端 GET /api/video/{id} 现在会合并队列任务的实时进度：
+        // 有总大小就显示百分比（封顶 99%，100% 留给「已下载」），
+        // 拿不到总大小时继续显示「下载中…」，不假装 0%。
+        var p = Number(info.progress) || 0;
+        if (p > 0) {
+          var pct = Math.min(99, Math.floor(p * 100));
+          btn.innerHTML = iconHtml + '下载中 ' + pct + '%';
+          lucide.createIcons();
+        }
         setTimeout(function() { pollResourceDownload(taskId, btn, iconHtml); }, 1500);
       }
     }).catch(function() {
@@ -761,4 +792,3 @@
       setTimeout(function() { pollBatchDownload(taskId); }, 2000);
     });
   }
-

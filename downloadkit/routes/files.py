@@ -197,12 +197,30 @@ async def api_open_dir(req: OpenDirRequest):
     download_dir = get_download_dir()
 
     if req.path:
-        # 2026-12-16 修复：队列任务只记裸文件名（如 xxx.mp4），真实文件在
-        # videos/images/animated/music 分类子目录里。直接用 safe_download_path
-        # 查 download_dir/xxx.mp4 会 404 →「找不到目录」。改用与 open-file
-        # 相同的 _resolve_open_file：先标准安全解析，404 再递归按文件名找。
-        filepath = _resolve_open_file(req.path)
-        dir_path = filepath.parent
+        # 设置页「打开」传的是 download-dir-info 解析后的绝对路径；
+        # 绝对路径不交给 _resolve_open_file（它只认下载根内的相对路径/文件名），
+        # 但也不能一律放行：必须是下载根目录内的已存在目录。
+        raw = (req.path or "").strip()
+        _p = raw.replace(chr(92), "/")
+        is_absolute = _p.startswith("/") or (len(_p) >= 2 and _p[1] == ":")
+        if is_absolute:
+            candidate = Path(raw).expanduser().resolve()
+            try:
+                candidate.relative_to(download_dir.resolve())
+            except ValueError:
+                raise FileOutsideBaseError()
+            if not candidate.exists():
+                raise HTTPException(404, "目录不存在")
+            if not candidate.is_dir():
+                raise HTTPException(400, "目标不是目录")
+            dir_path = candidate
+        else:
+            # 2026-12-16 修复：队列任务只记裸文件名（如 xxx.mp4），真实文件在
+            # videos/images/animated/music 分类子目录里。直接用 safe_download_path
+            # 查 download_dir/xxx.mp4 会 404 →「找不到目录」。改用与 open-file
+            # 相同的 _resolve_open_file：先标准安全解析，404 再递归按文件名找。
+            filepath = _resolve_open_file(req.path)
+            dir_path = filepath.parent
     else:
         # 打开下载根目录
         dir_path = download_dir.resolve()

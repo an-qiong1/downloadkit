@@ -30,6 +30,7 @@ class DownloadRequest(BaseModel):
     artist: str
     platform: str
     song_id: str
+    duration: int = 0  # 秒；仅用于进度条估算 VIP 直链的总大小，不传也能下载
 
 class PlaylistRequest(BaseModel):
     url: str
@@ -188,6 +189,7 @@ async def api_download(req: DownloadRequest):
         artist=req.artist,
         platform=req.platform,
         song_id=req.song_id,
+        duration=max(0, int(req.duration or 0)),
     )
     task_id = f"{int(time.time())}_{req.song_id}"
     _downloads[task_id] = {
@@ -264,4 +266,15 @@ async def api_download_status(task_id: str):
     info = _downloads.get(task_id)
     if not info:
         raise HTTPException(404, "Task not found")
+    # _downloads 只在初始和终态写入；下载中的真实进度由 downloader 每读一块
+    # 写到队列任务上（download_queue.update_progress）。轮询接口合并这份实时值，
+    # 否则前端只能看到 progress=0/size=0，无法显示百分比。
+    live = getattr(download_queue, "active_tasks", {}).get(task_id)
+    if live is not None and info.get("status") == "downloading":
+        return {
+            **info,
+            "progress": live.progress,
+            "downloaded_size": live.downloaded_size,
+            "file_size": live.file_size,
+        }
     return info

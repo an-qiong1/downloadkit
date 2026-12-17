@@ -1028,14 +1028,38 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   background: var(--md-surface-container);
   border: 1px solid var(--border-light);
   border-radius: var(--md-shape-sm);
-  font-size: var(--md-fs-11);
-  line-height: 1.9;
+  font-size: var(--md-fs-12);
+  line-height: 1.6;
   color: var(--text-secondary);
 }
 
+.dir-preview > div {
+  display: grid;
+  grid-template-columns: 18px 4em minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--md-space-2);
+  padding: 6px 0;
+  line-height: 1.6;
+}
+.dir-preview > div + div {
+  border-top: 1px solid var(--border-light);
+}
+.dir-preview > div > svg {
+  width: 16px;
+  height: 16px;
+  justify-self: center;
+  margin-top: 2px;
+}
+
 .dir-preview-value {
+  min-width: 0;
   color: var(--text-primary);
-  word-break: break-all;
+  font-family: var(--font-mono);
+  font-size: var(--md-fs-12);
+  overflow-wrap: anywhere;
+}
+.dir-preview-value:empty {
+  display: none;
 }
 
 /* 账号登录：2026-12-07 设置页三级菜单重构后，details.account-card 折叠卡片
@@ -1162,7 +1186,11 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   font: var(--md-font-label-sm);
   color: var(--md-text-tertiary);
 }
-.dir-status-label { color: var(--md-text-tertiary); }
+.dir-status-label {
+  flex: none;
+  color: var(--md-on-surface-variant);
+  font: var(--md-font-label);
+}
 .dir-ok, .dir-bad {
   display: inline-flex;
   align-items: center;
@@ -1194,11 +1222,49 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 .engine-warning-sub { opacity: 0.75; }
 .engine-warning-close { min-height: 28px; width: 28px; color: inherit; }
 .dir-status-row code {
+  flex: 1 1 160px;
+  min-width: 0;
   background: var(--md-surface-container);
-  color: var(--md-on-surface-variant);
-  padding: 2px var(--md-space-2);
+  color: var(--md-on-surface);
+  padding: 6px var(--md-space-3);
   border-radius: var(--md-shape-xs);
-  word-break: break-all;
+  font-family: var(--font-mono);
+  font-size: var(--md-fs-12);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* 尚未拿到实际路径时不画空底框，但保留弹性占位，让「打开」贴右对齐 */
+.dir-status-row code:empty {
+  padding: 0;
+  background: transparent;
+}
+#setting-download-dir-status:empty { display: none; }
+.dir-status-row .dir-bad {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dir-status-row .btn {
+  flex: none;
+}
+/* 窄屏：平台名留在首行，实际路径另起整行，状态与打开按钮收在右上角 */
+@media (max-width: 640px) {
+  /* 窄屏把图标列收到与图标等宽、列间距从 8px 收到 4px：最长一条分类路径正好能单行放下，不再把 animated 从中间折断 */
+  .dir-preview > div {
+    grid-template-columns: 16px 4em minmax(0, 1fr);
+    column-gap: var(--md-space-1);
+  }
+  .dir-status-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+  }
+  .dir-status-row code {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  #setting-download-dir-status { grid-column: 3; }
+  .dir-status-row .btn { grid-column: 4; }
 }
 
 /* 设置子标题行（账号页） */
@@ -2526,6 +2592,20 @@ details[open] #dir-advanced-arrow {
   animation: spin 0.8s linear infinite;
   border-color: var(--warning);
   color: var(--warning);
+}
+
+.dl-btn.dl-progress {
+  background: var(--md-warning-container);
+  border-color: var(--warning);
+  color: var(--md-on-warning-container);
+}
+.dl-btn.dl-progress [data-lucide] { display: none; }
+.dl-btn.dl-progress::after {
+  content: attr(data-progress);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
 }
 
 .dl-btn.dl-ok {
@@ -4610,6 +4690,79 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 
 .ui-modal-ok.danger {
   background: var(--error);
+}
+
+/* 音乐来源选择：每个平台一条可点选项，点哪个就用哪个平台的 song_id 下载 */
+.source-picker { max-width: 460px; }
+.source-picker-song {
+  margin-bottom: var(--md-space-1);
+  font-size: var(--md-fs-14);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.source-picker-hint {
+  margin-bottom: var(--md-space-3);
+  font-size: var(--md-fs-12);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.source-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-2);
+  margin-bottom: var(--md-space-4);
+}
+.source-option {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--md-space-1) var(--md-space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--md-space-2) var(--md-space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--md-shape-sm);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.source-option:hover {
+  background: color-mix(in srgb, var(--md-primary) 8%, var(--surface));
+  border-color: var(--md-primary);
+}
+.source-option:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+.source-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex: none;
+}
+.source-option-name { font-size: var(--md-fs-13); font-weight: 600; }
+.source-option-default {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-size: var(--md-fs-11);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.source-option-meta {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--md-fs-12);
+  color: var(--text-secondary);
+  line-height: 1.5;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 @keyframes ui-modal-fade {
