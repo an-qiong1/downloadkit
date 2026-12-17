@@ -68,3 +68,22 @@
 - 空状态显示用 style.display=''（.empty-state 是 flex，写 block 会错位）。
 - 付费/大量安装/删用户数据需先确认；本会话审批禁用，不设 sandbox_permissions。
 - 最终简报简体中文精简、无 emoji（用户偏好颜文字）。
+
+本次续做（2026-12-17，提交 6dd60b76）——第 1 步自查并落改 8 项：
+- A7-1 音乐页 #music-input placeholder 收短为「搜索歌名，或粘贴音乐/歌单链接」；页头已写「视频链接请到「资源解析」」，输入框不再重复承担整页说明书。
+- A7-2/B2-1/B2-2 资源页 #resource-input placeholder 收成一行「粘贴链接或抖音口令，支持抖音、B站、YouTube、小红书等」，去掉与页头、.resource-hint 三处重复的说明；rows="2" 未动（多行链接仍能换行）。
+- B3-1/A7-3 歌单预览「全部下载 / 后台下载」title 收短，按钮下新增一行 .pl-actions-hint"全部下载：逐首排队，适合小歌单；后台下载：并发抓取，适合大歌单"；#pl-batch-cancel title 收为「停止本批下载」。
+- B3-5 订阅「检查与下载设置」summary 增补副说明 .strategy-hint「检查间隔、单轮上限等全局默认」（样式沿用 details>summary flex，span 自动靠右）。
+- A9 设置-网络代理 .proxy-platforms 改为固定两列（2×2），≤720px 退成单列，消除 3+1 孤行。
+- A11 #panel-collections 内、#collections-app 上方补静态 .page-head（h1 我的歌单 + 一句说明），加载中也有页头骨架。
+- B2-3 resource.js 深度嗅探两句黑话改白话：「正在用浏览器抓取播放地址，约需 30~60 秒，请稍候」「直连被拦截，已改用浏览器抓取播放地址，成功命中 ↓」。
+- 缓存戳：main.css?v=20261217g、resource.js?v=20261217g；tests/test_style_tokens.py 文档串同步。
+
+核实后不动的：
+- A6 剩余 4 条（订阅 #sub-msg 内联、登录平台橙红字、设置 .dir-ok/.dir-bad、同类错误表现不同）：bdf6fadd/4be2c99d 已统一到语义类，属反馈体系收口，真机观感待确认。
+- A8（音乐/资源页首屏极空）属第 2 步流程引导，第 1 步不塞示例；A10（解答页密度高）先只统一排版，折叠/导航待定；A11 的弹窗并入统一组件留待后续，本次只补静态骨架。
+- A12/A13：token 命名统一归第 4 步；下载页已是规范模板，无需反改。
+- B1 全 6 条、B2-4、B3-2/B3-3/B3-4/B3-6：源码/预览核实为已修、不存在或需真机走查，不动。
+
+验证：全量 pytest（.venv）= 1904 passed, 6 skipped；静态预览 127.0.0.1:8800 重截 v6-music-playlist / v6-resource / v6-subscriptions / v6-collections / v6-settings-proxy 复核：代理 2×2 两列等宽、我的歌单页头出现、订阅 summary 副说明靠右、资源 placeholder 一行、歌单按钮下说明可见。
+清单勾选态未变（11/40）；docs/UI盘点清单-2026-12-16.md 仍是用户自己改的，未暂存未提交。
