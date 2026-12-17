@@ -52,6 +52,24 @@
   --md-outline-faint: #e2e3e8;
   --md-text-tertiary: #6b6e76;
   --md-scrim: rgba(0, 0, 0, 0.32);
+  /* 固定语义：彩色实底/媒体区域在明暗主题下都保持相同对比，不随主题翻转 */
+  --md-on-filled: #ffffff;
+  --md-qr-surface: #ffffff;
+  --md-scrim-strong: rgba(0, 0, 0, 0.5);
+  --md-media-bg: #000000;
+  --md-media-scrim-soft: rgba(0, 0, 0, 0.55);
+  --md-media-scrim-strong: rgba(0, 0, 0, 0.9);
+  --md-media-scrim-fade: rgba(0, 0, 0, 0.7);
+  --md-media-on: #ffffff;
+  --md-media-on-muted: rgba(255, 255, 255, 0.75);
+  --md-media-on-subtle: rgba(255, 255, 255, 0.5);
+  --md-media-on-soft: rgba(255, 255, 255, 0.8);
+  --md-media-control: rgba(255, 255, 255, 0.15);
+  --md-media-control-strong: rgba(255, 255, 255, 0.3);
+  --md-media-control-soft: rgba(255, 255, 255, 0.12);
+  --md-media-control-faint: rgba(255, 255, 255, 0.08);
+  --md-media-border: rgba(255, 255, 255, 0.25);
+  --md-media-border-strong: rgba(255, 255, 255, 0.4);
 
   /* ── 状态色（语义）── */
   --md-success: #2e7d4f;
@@ -86,6 +104,11 @@
   --md-motion-short: 200ms;
   --md-motion-standard: 300ms;
   --md-motion-long: 400ms;
+  --md-motion-fast: 150ms;
+  --md-motion-pulse: 1.4s;
+  --md-motion-instant: 100ms;
+  --md-motion-spin-fast: 0.6s;
+  --md-motion-spin: 0.8s;
   --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --md-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
 
@@ -115,6 +138,7 @@
   --md-fs-16: 16px;
   --md-fs-18: 18px;
   --md-fs-20: 20px;
+  --md-fs-24: 24px;
 
   /* ── 间距（8dp 栅格）── */
   --md-space-0: 0;
@@ -323,7 +347,7 @@ body {
 /* 滚动条 */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--text-tertiary); border-radius: 3px; }
+::-webkit-scrollbar-thumb { background: var(--text-tertiary); border-radius: var(--radius-xs); }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
 
 /* 应用容器 */
@@ -502,7 +526,7 @@ body {
 .page-head-copy h1 {
   margin: 0;
   color: var(--md-on-surface);
-  font-size: 24px;
+  font-size: var(--md-fs-24);
   line-height: 1.3;
   font-weight: 600;
 }
@@ -887,7 +911,7 @@ a.sub-card-title:hover { color: var(--md-primary); }
   font-size: var(--md-fs-13);
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color var(--md-motion-fast) ease, border-color var(--md-motion-fast) ease;
 }
 
 .dl-subtab:hover {
@@ -1291,8 +1315,10 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 
 /* 登录行状态：四平台共用同一套状态胶囊，配色与 .status-msg 语义态一致 */
 .login-status {
-  flex: 1;
-  min-width: 120px;
+  /* 状态胶囊按内容自适应：不再横铺整行抢视觉重心；窄屏放不下时才换行 */
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   padding: 3px var(--md-space-2);
@@ -1318,7 +1344,7 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   width: 100%;
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-sm);
-  background: #fff;
+  background: var(--md-qr-surface);
   padding: var(--md-space-1);
 }
 .login-box-qr div { margin-top: var(--md-space-1); color: var(--md-on-surface-variant); }
@@ -1549,7 +1575,7 @@ input[type="checkbox"].switch:focus-visible {
   font-size: var(--md-fs-12-5);
   color: var(--text-secondary);
   border-radius: var(--radius-pill);
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
 }
 
 .seg-item:hover span {
@@ -1670,7 +1696,7 @@ input[type="checkbox"].switch:focus-visible {
   color: var(--text-secondary);
   border-left: 2px solid transparent;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color var(--md-motion-fast) ease, border-color var(--md-motion-fast) ease;
 }
 
 .help-toc-link:hover {
@@ -1719,7 +1745,7 @@ input[type="checkbox"].switch:focus-visible {
 .help-block code {
   background: var(--bg-tertiary);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   font-size: var(--md-fs-12);
   color: var(--text-primary);
   word-break: break-all;
@@ -1727,7 +1753,7 @@ input[type="checkbox"].switch:focus-visible {
 
 .help-note {
   background: var(--bg-tertiary);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: var(--md-space-2) 10px;
   font-size: var(--md-fs-12) !important;
   color: var(--text-tertiary) !important;
@@ -1856,7 +1882,7 @@ details[open] #dir-advanced-arrow {
   color: var(--text-primary);
   background: var(--surface);
   border-radius: var(--radius-sm);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--md-motion-fast) ease, box-shadow var(--md-motion-fast) ease;
 }
 
 .search-input:focus {
@@ -2086,7 +2112,7 @@ details[open] #dir-advanced-arrow {
 .search-clear {
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: var(--md-shape-full);
   border: none;
   background: var(--border-light);
   color: var(--text-secondary);
@@ -2095,7 +2121,7 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   justify-content: center;
   font-size: var(--md-fs-12);
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
   flex-shrink: 0;
 }
 
@@ -2111,16 +2137,16 @@ details[open] #dir-advanced-arrow {
 .search-btn {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--md-shape-full);
   border: none;
   background: var(--primary);
-  color: white;
+  color: var(--md-on-filled);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--md-fs-14);
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
   flex-shrink: 0;
 }
 
@@ -2406,8 +2432,8 @@ details[open] #dir-advanced-arrow {
   height: 16px;
   border: 2px solid var(--border);
   border-top-color: var(--primary);
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
+  border-radius: var(--md-shape-full);
+  animation: spin var(--md-motion-spin-fast) linear infinite;
   vertical-align: middle;
   margin-right: var(--md-space-2);
 }
@@ -2539,7 +2565,7 @@ details[open] #dir-advanced-arrow {
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
 }
 
 .src-btn:hover {
@@ -2573,7 +2599,7 @@ details[open] #dir-advanced-arrow {
 .dl-btn {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: var(--md-shape-full);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
@@ -2583,7 +2609,7 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   justify-content: center;
   font-size: var(--md-fs-14);
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
 }
 
 .dl-btn:hover {
@@ -2598,7 +2624,7 @@ details[open] #dir-advanced-arrow {
 }
 
 .dl-btn.dl-spin {
-  animation: spin 0.8s linear infinite;
+  animation: spin var(--md-motion-spin) linear infinite;
   border-color: var(--warning);
   color: var(--warning);
 }
@@ -2611,7 +2637,7 @@ details[open] #dir-advanced-arrow {
 .dl-btn.dl-progress [data-lucide] { display: none; }
 .dl-btn.dl-progress::after {
   content: attr(data-progress);
-  font-size: 10px;
+  font-size: var(--md-fs-10);
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -2726,7 +2752,7 @@ details[open] #dir-advanced-arrow {
   flex: none;
   width: 7px;
   height: 7px;
-  border-radius: 50%;
+  border-radius: var(--md-shape-full);
   background: var(--border);
   transition: background var(--md-motion-short) ease;
 }
@@ -2809,14 +2835,14 @@ details[open] #dir-advanced-arrow {
   flex: 1;
   height: 6px;
   background: var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .pl-batch-bar-fill {
   height: 100%;
   width: 0%; /* 初始 0%，JS 每次写内联 width 覆盖；防未运行前整条变主色 */
   background: var(--md-primary);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   transition: width var(--md-motion-standard) var(--md-ease-standard);
 }
 .pl-batch-label {
@@ -2893,7 +2919,7 @@ details[open] #dir-advanced-arrow {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
 }
 
 .batch-item:hover {
@@ -3046,7 +3072,7 @@ details[open] #dir-advanced-arrow {
   white-space: nowrap;
 }
 .queue-stat > span { font-weight: 600; color: var(--md-on-surface); }
-.stat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.stat-dot { width: 8px; height: 8px; border-radius: var(--md-shape-full); flex-shrink: 0; }
 .queue-stat-dl .stat-dot { background: var(--md-primary); }
 .queue-stat-wait .stat-dot { background: var(--md-warning); }
 .queue-stat-done .stat-dot { background: var(--md-success); }
@@ -3093,7 +3119,7 @@ details[open] #dir-advanced-arrow {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
 }
 
 .queue-item:hover {
@@ -3162,7 +3188,7 @@ details[open] #dir-advanced-arrow {
   width: 100px;
   height: 4px;
   background: var(--background);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   margin-top: 6px;
 }
@@ -3170,14 +3196,14 @@ details[open] #dir-advanced-arrow {
 .queue-item-progress-bar {
   height: 100%;
   background: var(--md-primary);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   /* 轮询 500ms 一刷，过渡必须短于节奏且线性，否则条子永远在追
      上一个值，看着发黏（原来 --md-motion-long 400ms + 标准缓动）。 */
   transition: width var(--md-motion-short) linear;
 }
 .queue-item-progress-bar.pulseBar {
   width: 100%;
-  animation: pulseBar 1.4s ease-in-out infinite;
+  animation: pulseBar var(--md-motion-pulse) ease-in-out infinite;
 }
 
 .queue-item-progress-bar.completed {
@@ -3263,7 +3289,7 @@ details[open] #dir-advanced-arrow {
   color: var(--text-tertiary);
   background: var(--surface);
   padding: 2px var(--md-space-2);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .file-group-list {
@@ -3315,7 +3341,7 @@ details[open] #dir-advanced-arrow {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background var(--md-motion-fast) ease, border-color var(--md-motion-fast) ease, box-shadow var(--md-motion-fast) ease;
 }
 
 .file-row:hover {
@@ -3352,7 +3378,7 @@ details[open] #dir-advanced-arrow {
   cursor: pointer;
   border-radius: var(--md-shape-xs);
   padding: var(--md-space-1);
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color var(--md-motion-fast) ease, background var(--md-motion-fast) ease;
 }
 
 .file-icon-open:hover {
@@ -3369,7 +3395,7 @@ details[open] #dir-advanced-arrow {
 .file-open-btn {
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--md-motion-fast) ease;
 }
 
 .file-row:hover .file-delete-btn,
@@ -3519,7 +3545,7 @@ details[open] #dir-advanced-arrow {
   border-radius: var(--md-shape-md);
   font: var(--md-font-label);
   font-weight: 500;
-  color: #ffffff;
+  color: var(--md-on-filled);
   animation: toastSlideIn var(--md-motion-standard) var(--md-ease-standard) both;
   box-shadow: var(--md-elevation-3);
   pointer-events: auto;
@@ -3840,7 +3866,7 @@ details[open] #dir-advanced-arrow {
   width: 100%;
   aspect-ratio: 16 / 9;
   max-height: 500px;
-  background: #000;
+  background: var(--md-media-bg);
 }
 
 .preview-player video {
@@ -3889,8 +3915,8 @@ details[open] #dir-advanced-arrow {
   position: absolute;
   top: 8px;
   right: 8px;
-  background: rgba(0,0,0,0.55);
-  color: white;
+  background: var(--md-media-scrim-soft);
+  color: var(--md-on-filled);
   font-size: var(--md-fs-11);
   padding: 3px var(--md-space-2);
   border-radius: var(--md-shape-xs);
@@ -3903,7 +3929,7 @@ details[open] #dir-advanced-arrow {
   position: fixed;
   inset: 0;
   z-index: 999;
-  background: rgba(0,0,0,0.9);
+  background: var(--md-media-scrim-strong);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3923,20 +3949,20 @@ details[open] #dir-advanced-arrow {
   right: 20px;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: var(--md-shape-full);
   border: none;
-  background: rgba(255,255,255,0.15);
-  color: white;
+  background: var(--md-media-control);
+  color: var(--md-on-filled);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--md-fs-18);
-  transition: background 0.15s ease;
+  transition: background var(--md-motion-fast) ease;
 }
 
 .preview-lightbox-close:hover {
-  background: rgba(255,255,255,0.3);
+  background: var(--md-media-control-strong);
 }
 
 .preview-lightbox-nav {
@@ -3945,20 +3971,20 @@ details[open] #dir-advanced-arrow {
   transform: translateY(-50%);
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: var(--md-shape-full);
   border: none;
-  background: rgba(255,255,255,0.12);
-  color: white;
+  background: var(--md-media-control-soft);
+  color: var(--md-on-filled);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--md-fs-18);
-  transition: background 0.15s ease;
+  transition: background var(--md-motion-fast) ease;
 }
 
 .preview-lightbox-nav:hover {
-  background: rgba(255,255,255,0.3);
+  background: var(--md-media-control-strong);
 }
 
 .preview-lightbox-nav.prev { left: 20px; }
@@ -3977,7 +4003,7 @@ details[open] #dir-advanced-arrow {
   font-size: var(--md-fs-10);
   font-weight: 600;
   background: var(--plat-migu);
-  color: #ffffff;
+  color: var(--md-on-filled);
   z-index: 1;
   pointer-events: none;
   line-height: 1.4;
@@ -3991,7 +4017,7 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #000;
+  background: var(--md-media-bg);
   z-index: 1;
 }
 
@@ -4001,8 +4027,8 @@ details[open] #dir-advanced-arrow {
   inset: auto 0 0 0;
   padding: 10px var(--md-space-4);
   text-align: center;
-  background: linear-gradient(transparent, rgba(0,0,0,0.7));
-  color: rgba(255,255,255,0.75);
+  background: linear-gradient(transparent, var(--md-media-scrim-fade));
+  color: var(--md-media-on-muted);
   font-size: var(--md-fs-12);
   z-index: 2;
   pointer-events: none;
@@ -4015,8 +4041,8 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   justify-content: center;
   padding: var(--md-space-6);
-  background: #000;
-  color: rgba(255,255,255,0.5);
+  background: var(--md-media-bg);
+  color: var(--md-media-on-subtle);
   gap: var(--md-space-2);
   min-height: 200px;
   aspect-ratio: 16 / 9;
@@ -4036,16 +4062,16 @@ details[open] #dir-advanced-arrow {
   margin-top: 10px;
   padding: 6px var(--md-space-4);
   font-size: var(--md-fs-12);
-  border: 1px solid rgba(255,255,255,0.25);
-  border-radius: 6px;
-  background: rgba(255,255,255,0.08);
-  color: rgba(255,255,255,0.8);
+  border: 1px solid var(--md-media-border);
+  border-radius: var(--radius-sm);
+  background: var(--md-media-control-faint);
+  color: var(--md-media-on-soft);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--md-motion-fast), border-color var(--md-motion-fast);
 }
 .preview-video-refresh-btn:hover {
-  background: rgba(255,255,255,0.15);
-  border-color: rgba(255,255,255,0.4);
+  background: var(--md-media-control);
+  border-color: var(--md-media-border-strong);
 }
 
 /* 批量提示文字 */
@@ -4255,7 +4281,7 @@ details[open] #dir-advanced-arrow {
   padding: 1px var(--md-space-2);
   font-size: var(--md-fs-11);
   font-weight: 500;
-  color: #fff;
+  color: var(--md-on-filled);
   border-radius: var(--radius-xs);
   margin-right: var(--md-space-2);
   /* 兜底色：平台未知 / 没在下面登记时用次要文字色，
@@ -4385,7 +4411,7 @@ details[open] #dir-advanced-arrow {
   border: none;
   background: transparent;
   color: var(--md-on-surface);
-  border-radius: 50%;
+  border-radius: var(--md-shape-full);
   cursor: pointer;
 }
 .ab-btn:hover { background: var(--md-surface-container); }
@@ -4501,7 +4527,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   border-radius: var(--radius-sm);
   margin-bottom: 2px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--md-motion-fast) ease;
 }
 
 .dir-browser-item:hover {
@@ -4570,7 +4596,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 .remote-path-overlay {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--md-scrim-strong);
   z-index: 10000;
   display: flex;
   align-items: center;
@@ -4669,7 +4695,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  transition: all 0.15s ease;
+  transition: all var(--md-motion-fast) ease;
 }
 .remote-path-copy:hover {
   background: var(--border-light);
@@ -4692,7 +4718,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   justify-content: center;
   padding: var(--md-space-5);
   background: var(--md-scrim);
-  animation: ui-modal-fade 0.15s ease;
+  animation: ui-modal-fade var(--md-motion-fast) ease;
 }
 
 .ui-modal {
@@ -4702,7 +4728,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   background: var(--surface);
   border-radius: var(--md-shape-md);
   box-shadow: var(--md-elevation-3);
-  animation: ui-modal-pop 0.18s ease;
+  animation: ui-modal-pop var(--md-motion-fast) ease;
 }
 
 .ui-modal-title {
@@ -4735,7 +4761,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 
 .ui-modal-ok {
   background: var(--primary);
-  color: #fff;
+  color: var(--md-on-filled);
 }
 
 .ui-modal-ok:hover {
@@ -4782,7 +4808,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background var(--md-motion-fast) ease, border-color var(--md-motion-fast) ease;
 }
 .source-option:hover {
   background: color-mix(in srgb, var(--md-primary) 8%, var(--surface));
@@ -4834,7 +4860,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   margin: 10px 0 var(--md-space-1);
   padding: 10px var(--md-space-3);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: var(--background);
 }
 
@@ -4922,7 +4948,7 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   border: 1px solid var(--border);
   border-radius: var(--md-shape-sm);
   box-shadow: var(--md-elevation-3);
-  animation: ui-modal-fade 0.1s ease;
+  animation: ui-modal-fade var(--md-motion-instant) ease;
 }
 .ui-context-item {
   display: flex;
