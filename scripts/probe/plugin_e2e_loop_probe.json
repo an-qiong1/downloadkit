@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "L1_sw",
+      "ok": true,
+      "ext_id": "mnggeflphfhnlfjaolkjegmnokcbgeij",
+      "manifest_version": "0.5.1"
+    },
+    {
+      "step": "L2_tab_found",
+      "ok": true,
+      "tab_id": 1405734269,
+      "url": "https://www.bilibili.com/video/BV1Ut5RzXEka/"
+    },
+    {
+      "step": "L3_state",
+      "ok": true,
+      "platform": "bilibili",
+      "siteType": "video",
+      "title": "【海军发布宣传片《时空之门》】_哔哩哔哩_bilibili",
+      "author": "人民海军",
+      "cover": "https://i1.hdslb.com/bfs/archive/c09479a1dc342777d6248a5e949039bf97b90834.jpg@12",
+      "items": 0
+    },
+    {
+      "step": "L3b_popup_render",
+      "ok": true,
+      "visiblePanels": [
+        "secVideo"
+      ],
+      "platform": "哔哩哔哩",
+      "title": "【海军发布宣传片《时空之门》】_哔哩哔哩_bilibili",
+      "author": "人民海军",
+      "duration": "时长 1:17",
+      "mode": "自动调客户端：该站有专门解析器，需客户端解析页面地址",
+      "svc": "已连接 8765",
+      "btnText": "下载视频",
+      "btnDisabled": false
+    },
+    {
+      "step": "L4_submit",
+      "ok": true,
+      "task_id": "video_bilibili_1797583628_2699670466432",
+      "kind": "video",
+      "pollPath": "/api/video/",
+      "reason": "platform-parser",
+      "fallbackFrom": null
+    },
+    {
+      "step": "L5_poll",
+      "ok": true,
+      "status": "done",
+      "task_id": "video_bilibili_1797583628_2699670466432",
+      "paths": [
+        "bilibili_BV1Ut5RzXEka_【海军发布宣传片《时空之门》】.mp4"
+      ],
+      "error": null
+    },
+    {
+      "step": "L6_file",
+      "ok": true,
+      "root": "C:\\Users\\AQ\\Downloads\\DownloadKit",
+      "verified": [
+        {
+          "name": "bilibili_BV1Ut5RzXEka_【海军发布宣传片《时空之门》】.mp4",
+          "path": "C:\\Users\\AQ\\Downloads\\DownloadKit\\videos\\bilibili_BV1Ut5RzXEka_【海军发布宣传片《时空之门》】.mp4",
+          "bytes": 7538269
+        }
+      ]
+    }
+  ],
+  "video_url": "https://www.bilibili.com/video/BV1Ut5RzXEka"
+}

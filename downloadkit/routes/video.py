@@ -304,6 +304,26 @@ async def api_video_download(req: VideoDownloadRequest):
             task.status = TaskStatus.COMPLETED
             task.progress = 1.0
             task.filename = filenames[0] if filenames else ""
+
+            # 完成后回填真实文件大小。
+            # B 站 DASH 是「视频轨 + 音频轨」两段下载，下载器最后一次
+            # update_progress 上报的是**音频轨**的大小（1MB 级），
+            # 合并成单个 mp4 后真实体积是视频+音频（7MB 级）——
+            # 不回填的话队列页显示的文件大小只有真实值的 1/7。
+            # 这里统一按落盘产物实测大小回填，各平台都适用。
+            try:
+                _real_total = 0
+                for fn in filenames:
+                    for subdir in ('videos', 'animated', 'images', 'music'):
+                        fpath = get_download_subdir(subdir) / fn
+                        if fpath.exists() and fpath.is_file():
+                            _real_total += fpath.stat().st_size
+                            break
+                if _real_total > 0:
+                    task.file_size = _real_total
+                    task.downloaded_size = _real_total
+            except Exception as _e:
+                logger.warning(f"[Task] 回填真实文件大小失败: {_e}")
             
             # 同步到 _downloads：用 update 保留初始 url/platform/title，
             # 否则失败任务重试分支读不到 url、队列页把 platform 猜成 douyin

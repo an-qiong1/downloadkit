@@ -289,3 +289,63 @@
 - 打包：`build/pyinstaller/downloadkit.spec` 内置 extension/（过滤私钥/隐藏文件）与 `native-host/dist/bridge_host.exe`；`build/build-release.ps1` 不再整目录删除 `dist/`，只清理本次要重建的桌面版产物（保留插件分发包）。
 - 测试：`tests/test_plugin_installer.py`（11 项，隔离假 winreg，不碰真实 HKCU / %LOCALAPPDATA%）+ `tests/test_server_routes.py` 路由顺序回归；相关测试与全量 pytest 结果见最终汇报。
 - 边界：Edge/Chrome 不允许程序静默加载或重载本地 MV3 扩展；一键准备只做到就绪 + 引导，最后手动确认步骤不可省。未启动长期 headless 服务做 launch 测试。
+
+
+========================================================
+插件真机闭环验收（A 阶段，2026-12-18 傍晚，AI 续写）
+========================================================
+背景：v0.5.1 插件的分发包 / 一键准备都已落地，但「浏览器里点下载 → 桌面软件真的下到文件」
+这条全链路一直没有真机端到端结论，文档里所有「插件可用」都来自 probe 或静态推断。
+本节补上这个缺口，并顺手修掉闭环过程中暴露的真实缺陷。
+
+一、真实浏览器验收（真实 Edge + 真实插件 v0.5.1 + 真实后端，非 mock）
+- 新增探针 `scripts/probe/plugin_e2e_loop_probe.py`（B 站闭环）与
+  `scripts/probe/plugin_douyin_e2e_probe.py`（抖音闭环）。两者都：
+  真实 Edge（channel=msedge）加载仓库 extension/ 真实 MV3 → 打开真实网页 →
+  content script 真实上报 → 真实 background 消息提交 → 真实后端任务 → 磁盘产物校验。
+  不点设置写入、不解析无关内容、不碰曲库；只处理单个公开作品。
+- B 站（BV1Ut5RzXEka《时空之门》）：L1 SW 启动 ext_id=mnggeflphfhnlfjaolkjegmnokcbgeij、
+  manifest 0.5.1 → L2 找到真实标签页 → L3 识别 platform=bilibili / siteType=video、
+  标题「【海军发布宣传片《时空之门》】」、作者「人民海军」、封面 i1.hdslb.com 真实 URL →
+  L3b 用这份真实状态喂 popup 自己的 renderState：secVideo 面板显示、平台标签「哔哩哔哩」、
+  时长 1:17、模式提示「自动调客户端：该站有专门解析器，需客户端解析页面地址」、
+  服务「已连接 8765」、下载按钮「下载视频」且可点（未禁用）→
+  L4 smartDownload 提交 task=video_bilibili_*、reason=platform-parser →
+  L5 后端 /api/video/{id} 终态 done → L6 磁盘产物 7538269 字节。
+- 抖音（真实登录态 ROWAN / uid=939397976695706，历史视频作品 7622248652544115834）：
+  content.js 识别 awemeId=7622248652544115834、kind=video、标题/封面真实 →
+  submitDownload 走 /api/agent/download，task=agent_douyin_work_* 终态 done →
+  磁盘产物 3262772 字节。**这是抖音「真视频」首次真机验通**
+  （此前只验过图文 note / 实况照片 live_photo）。
+- 软件端可见性：闭环任务在 /api/queue/status 里是 completed 行，
+  /api/files 里能查到对应产物 —— 插件下的东西在桌面软件「下载」页确实看得见。
+
+二、闭环过程中发现并修掉的真实缺陷
+- B 站 DASH 双轨合并后，队列里的文件大小是错的：实际产物 7538269 字节（7.2MB），
+  队列却显示 file_size=1089714 / downloaded_size=1089714（1.04MB），只有真实值的 1/7。
+  根因：B 站是「视频轨 + 音频轨」两段下载，download_file 最后一次 update_progress
+  上报的是**音频轨**大小；两轨合并成单个 mp4 后没人回填真实体积。
+  修法：`downloadkit/routes/video.py` 视频任务完成后按落盘产物实测大小回填
+  task.file_size / task.downloaded_size（各平台通用），且必须发生在写 _downloads 之前，
+  否则接口仍返回旧值。
+- 验证方式：先加 `tests/test_video_filesize_refill.py`（2 项，源码级 + 行为级），
+  再做**负控**：把回填条件临时改成 `if False` 后该行为级用例必红
+  （assert 1089714 == 7538269 失败）→ 证明测试真能抓住这个 bug，不是空钉子。
+- 注意验证环境：修复在**源码**里，打包版 exe（dist/DownloadKit_v0.9.0）不含该改动，
+  必须用 `.venv\Scripts\python.exe server.py` 起后端才能看到修复生效
+  （用 exe 跑仍是旧值 1089714 —— 这个坑记下来，别下次又用 exe 验源码改动）。
+
+三、测试与产物
+- 全量 pytest（.venv，忽略 e2e_full_flow / server_entry）：1918 passed, 6 skipped, 5 warnings。
+- 新增探针 JSON：scripts/probe/plugin_e2e_loop_probe.json、plugin_douyin_e2e_probe.json。
+- 工作区仍只留用户原有改动：docs/UI盘点清单-2026-12-16.md、main.css 的 .settings-actions 规则，
+  本轮未碰、未暂存、未提交。
+
+四、仍未验 / 边界（如实记录，不冒称）
+- 插件在**用户自己的 Edge 默认档**里是否已重载到 v0.5.1：Edge 的 MV3 无法静默重载，
+  仍需用户手动在 edge://extensions 点一次「重新加载」。本次闭环用的是探针独立拉起的
+  Edge 实例（真实插件代码，但独立配置档），不能替代用户档的手动确认。
+- native host 真实被浏览器唤起拉起桌面软件的路径未验（本次后端是预先启动的）。
+- 抖音作者归档子目录（如 videos\阿延\）在单作品链路里没生效：本次抖音产物落 videos\ 根目录，
+  而历史同类作品落在作者子目录。属真实差异，本轮未修（不影响下载成功，只影响归档路径）。
+- 大歌单 / 弱网 / 长时任务压测仍未做。

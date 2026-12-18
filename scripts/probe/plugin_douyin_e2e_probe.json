@@ -1,0 +1,60 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "D0_login",
+      "ok": true,
+      "logged_in": true,
+      "login_running": false,
+      "detail": "ROWAN / uid=939397976695706",
+      "status": "idle",
+      "message": "",
+      "started_at": 0.0,
+      "elapsed": 0
+    },
+    {
+      "step": "D1_tab",
+      "ok": true,
+      "tab_id": 111645290,
+      "url": "https://www.douyin.com/video/7622248652544115834"
+    },
+    {
+      "step": "D2_state",
+      "ok": true,
+      "platform": null,
+      "awemeId": "7622248652544115834",
+      "kind": "video",
+      "title": "突然翻到前女友之前跟我报备的视频  她以前好漂亮好可爱好后悔",
+      "cover": "https://p3-pc-sign.douyinpic.com/image-cut-tos-priv/95a09b427f30c2576b",
+      "has_creator": false
+    },
+    {
+      "step": "D3_submit",
+      "ok": true,
+      "task_id": "agent_douyin_work_1797583493278_618b177f",
+      "kind": "douyin_work",
+      "status": "queued"
+    },
+    {
+      "step": "D4_poll",
+      "ok": true,
+      "status": "done",
+      "error": null,
+      "paths": [
+        "C:\\Users\\AQ\\Downloads\\DownloadKit\\videos\\突然翻到前女友之前跟我报备的视频 她以前好漂亮好可爱好后悔 2026-03-28.mp4"
+      ],
+      "task_id": "agent_douyin_work_1797583493278_618b177f"
+    },
+    {
+      "step": "D5_file",
+      "ok": true,
+      "verified": [
+        {
+          "path": "C:\\Users\\AQ\\Downloads\\DownloadKit\\videos\\突然翻到前女友之前跟我报备的视频 她以前好漂亮好可爱好后悔 2026-03-28.mp4",
+          "bytes": 3262772
+        }
+      ]
+    }
+  ],
+  "url": "https://www.douyin.com/video/7622248652544115834"
+}

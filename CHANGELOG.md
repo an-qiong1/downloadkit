@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+### 插件真机闭环验收 + B 站文件大小修复（2026-12-18 晚）
+
+- **首次真机端到端验通插件→桌面软件全链路**：新增探针 `scripts/probe/plugin_e2e_loop_probe.py`（B 站）与 `scripts/probe/plugin_douyin_e2e_probe.py`（抖音），均用真实 Edge（channel=msedge）加载仓库 `extension/` 真实 MV3，走真实网页 → content script 上报 → 真实 background 消息提交 → 真实后端任务 → 磁盘产物校验，全程非 mock。
+  - B 站：识别 `platform=bilibili` / `siteType=video`，用真实状态喂 popup 自己的 `renderState` 确认 secVideo 面板、平台标签「哔哩哔哩」、时长 1:17、模式提示与可点下载按钮；提交后后端 done，产物 7538269 字节。
+  - 抖音：真实登录态（ROWAN）下识别 `kind=video` 的历史作品，提交 `agent_douyin_work_*` 后 done，产物 3262772 字节 —— **抖音「真视频」首次真机验通**（此前只验过图文与实况照片）。
+  - 软件端可见性同时确认：闭环任务在 `/api/queue/status` 为 completed 行，`/api/files` 能查到产物。
+- **修复真实缺陷：B 站 DASH 合并后队列文件大小只有真实值的 1/7**。B 站是「视频轨 + 音频轨」两段下载，`download_file` 最后一次 `update_progress` 上报的是**音频轨**大小；两轨合并成单个 mp4 后无人回填，队列里 `file_size` 停在 1089714 而真实产物是 7538269 字节。`downloadkit/routes/video.py` 视频任务完成后按落盘产物实测大小回填 `task.file_size` / `task.downloaded_size`（各平台通用），且回填必须发生在写 `_downloads` 之前否则接口仍返回旧值。
+  - 回归：`tests/test_video_filesize_refill.py`（源码级 + 行为级 2 项），并做负控 —— 临时禁用回填后行为级用例必红，证明测试不是空钉子。
+  - 注意：修复在源码里，验证须用 `.venv\Scripts\python.exe server.py` 起后端；打包版 exe 不含该改动。
+- 边界：Edge 的 MV3 无法静默重载，用户自己 Edge 档仍需手动点一次「重新加载」；本次闭环用探针独立拉起的 Edge 实例，不替代用户档确认。native host 被浏览器唤起拉起桌面软件的路径未验。抖音单作品链路的作者归档子目录未生效（产物落 `videos\` 根目录而非作者子目录），本轮未修。
+
 ### 浏览器插件一键准备 + 浏览器引导（2026-12-18）
 
 - 设置页「关于」新增「浏览器插件」卡片：展示内置/已安装版本、Native Host 与 HKCU Chrome/Edge 注册状态、可用浏览器与插件目录；提供「一键准备/更新插件」「复制插件路径」「打开插件目录」「刷新状态」「打开 Edge 扩展页」「打开 Chrome 扩展页」按钮，并在卡片内固定展示最后手动确认步骤（开发人员模式 → 加载解压缩的扩展 / 重新加载）。
