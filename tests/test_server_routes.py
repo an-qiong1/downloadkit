@@ -136,3 +136,19 @@ def test_static_mount_is_last():
             f"Mount({m.path!r}) 在第 {mi} 位，而 /api 路由最晚在第 {last_api_idx} 位——"
             f"静态挂载必须先于所有 API 路由之后"
         )
+
+
+PLUGIN_ROUTES = [
+    ("GET", "/api/plugin/status"),
+    ("POST", "/api/plugin/prepare"),
+    ("POST", "/api/plugin/open-dir"),
+    ("POST", "/api/plugin/open-extensions"),
+]
+
+
+def test_plugin_routes_not_shadowed_by_static_mount():
+    """一键准备插件接口注册在静态兜底之前（否则 POST 会被 Mount 吞成 405）。"""
+    for method, url in PLUGIN_ROUTES:
+        route = _first_route(method, url)
+        assert route is not None, f"{method} {url} 根本没注册"
+        assert route.path == url, f"{url} 被 {route.path} 先匹配掉了"

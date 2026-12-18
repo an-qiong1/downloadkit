@@ -25,6 +25,31 @@ dp_data, dp_binaries, dp_hiddenimports = collect_all('DrissionPage')
 # 「Unsupported URL」全废——collect_all 收全部子模块（~15MB 纯 py）。
 yt_data, yt_binaries, yt_hiddenimports = collect_all('yt_dlp')
 
+
+def _plugin_datas(root: Path):
+    """桌面版内置「一键准备插件」素材：extension/ + native-host/dist/bridge_host.exe。
+
+    私钥（key.pem、key_pub.*）与隐藏文件绝不进包；分发与运行时释放都再校验一遍。
+    """
+    ext_root = root / 'extension'
+    out = []
+    for path in sorted(ext_root.rglob('*')):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(ext_root)
+        if any(part.startswith('.') for part in rel.parts):
+            continue
+        if path.name == 'key.pem' or path.name.startswith('key_pub.'):
+            continue
+        out.append((str(path), str(Path('extension') / rel.parent)))
+    host_exe = root / 'native-host' / 'dist' / 'bridge_host.exe'
+    if host_exe.is_file():
+        out.append((str(host_exe), 'native-host/dist'))
+    return out
+
+
+plugin_datas = _plugin_datas(project_root)
+
 a = Analysis(
     [str(project_root / 'run.py')],
     pathex=[str(project_root)],
@@ -46,7 +71,7 @@ a = Analysis(
         # 运行时拿不到实体文件，Pillow 就打不开。必须再作为数据文件
         # 放一份进包，run.py 的 _tray_image() 才读得到。
         (str(project_root / 'downloadkit.ico'), '.'),
-    ] + pw_data + dp_data + yt_data,
+    ] + pw_data + dp_data + yt_data + plugin_datas,
     hiddenimports=[
         # uvicorn
         'uvicorn.logging',

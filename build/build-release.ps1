@@ -69,13 +69,20 @@ $EnvProbe = Join-Path $Root "build\check-build-env.py"
 if ($LASTEXITCODE -ne 0) { Write-Error "Build environment incomplete (.venv is missing app deps)"; exit 1 }
 Write-Host "  PyInstaller OK" -ForegroundColor Green
 
-# === 2. Clean old build (only PyInstaller outputs, NOT spec/iss/scripts) ===
+# === 2. Clean old build (only outputs we are about to rebuild; keep plugin packages) ===
 Write-Host ""
 Write-Host "[2/4] Cleaning old build..." -ForegroundColor Yellow
 # PyInstaller outputs to dist/ and build/downloadkit/ (intermediate cache).
-# DO NOT delete the whole build/ folder - that would wipe out our spec/iss/scripts.
-Remove-Item -Recurse -Force "dist" -ErrorAction SilentlyContinue
+# DO NOT delete the whole build/ or dist/ folder —— build/ holds spec/iss/scripts，
+# dist/ 还放着浏览器插件分发包等无关产物；只清理本次会重建的桌面版文件。
+foreach ($p in @("dist\downloadkit.exe", (Join-Path "dist" $ExeName),
+                 (Join-Path "dist" $PortableDirName), (Join-Path "dist" $ZipName))) {
+    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+}
 Remove-Item -Recurse -Force "build\downloadkit" -ErrorAction SilentlyContinue
+if (-not (Test-Path -LiteralPath (Join-Path $Root "native-host\dist\bridge_host.exe"))) {
+    Write-Host "  [warn] native-host\dist\bridge_host.exe missing: 打包后「一键准备插件」将提示缺少内置 Host；先运行 native-host\build_host.bat" -ForegroundColor Yellow
+}
 Write-Host "  Cleaned" -ForegroundColor Green
 
 # === 3. PyInstaller build ===

@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### 浏览器插件一键准备 + 浏览器引导（2026-12-18）
+
+- 设置页「关于」新增「浏览器插件」卡片：展示内置/已安装版本、Native Host 与 HKCU Chrome/Edge 注册状态、可用浏览器与插件目录；提供「一键准备/更新插件」「复制插件路径」「打开插件目录」「刷新状态」「打开 Edge 扩展页」「打开 Chrome 扩展页」按钮，并在卡片内固定展示最后手动确认步骤（开发人员模式 → 加载解压缩的扩展 / 重新加载）。
+- 新增 `downloadkit/plugin_installer.py`：内置资源定位（源码根或 PyInstaller `_MEIPASS`）、逐文件释放 `extension/` 到 `%LOCALAPPDATA%\DownloadKit\extension`（跳过隐藏文件与 `key.pem`/`key_pub.*`，并清理目标残留私钥）、安装 `bridge_host.exe`、写合法 JSON 的 `com.downloadkit.bridge.json`（`allowed_origins` 精确为 `chrome-extension://mnggeflphfhnlfjaolkjegmnokcbgeij/`）与 `launcher.json`（冻结态指向当前运行 exe，源码态在本机无有效配置时写项目根）、写并回读校验 HKCU Chrome/Edge `NativeMessagingHosts`；另提供打开插件目录与定位 Edge/Chrome 打开扩展页（不尝试静默加载扩展）。
+- 新增 `downloadkit/routes/plugin.py`：`GET /api/plugin/status`、`POST /api/plugin/prepare`、`POST /api/plugin/open-dir`、`POST /api/plugin/open-extensions`，在 `server.py` 中注册于静态 `StaticFiles` 兜底之前。
+- `build/pyinstaller/downloadkit.spec` 将 `extension/`（过滤私钥与隐藏文件）与 `native-host/dist/bridge_host.exe` 作为数据随桌面版打包；`build/build-release.ps1` 清理步骤改为只删本次要重建的桌面版产物，不再整目录删除 `dist/`（保留插件分发包）。
+- 新增 `downloadkit/static/css/plugin.css`（引用 main.css 现有 token）与 `index.html` 引用；`settings.js` 接入插件状态加载、一键准备、复制路径（含剪贴板 fallback）与打开目录/扩展页，缓存戳 bump 为 `20261218a`。
+- 新增 `tests/test_plugin_installer.py`（11 项：隔离假 winreg/假包安装、无私钥与残留清理、manifest/JSON/launcher 校验、frozen 定位、打开扩展页 `CREATE_NO_WINDOW`、spec 契约、UI 静态契约）与 `tests/test_server_routes.py` 插件路由不被静态挂载吞掉的回归。
+- 边界：浏览器不允许程序静默加载/重载本地 MV3 扩展；一键准备只做到文件/注册表就绪 + 复制路径 + 打开扩展页，最后一步仍须用户在 `edge://extensions` 或 `chrome://extensions` 手动确认。
+
 ### 浏览器插件分发包与安装脚本（2026-12-18）
 
 - 新增 `build/build-plugin.ps1`：按 `extension/manifest.json` 版本打包 `dist/DownloadKit_Plugin_v<ver>/` 与 `dist/DownloadKit_Plugin_v<ver>_portable.zip`（extension + native-host + `install.bat/ps1` + 安装说明 + `PLUGIN_INFO.json`）；只重建插件产物，不清理 `dist` 桌面版；排除 `extension/key.pem`、`key_pub.*`，并在打包后校验 zip 无私钥、扩展 ID 一致、manifest 版本一致。

@@ -91,6 +91,8 @@ powershell -File build\build-plugin.ps1
 
 插件默认通过 native messaging host（`com.downloadkit.bridge`，注册在 HKCU 的 Chrome / Edge `NativeMessagingHosts`）自动拉起后台服务；安装脚本会自动寻找同父目录下的便携桌面版 `DownloadKit_v*\downloadkit_v*.exe`、桌面安装版默认位置或源码根，也可以用 `-DesktopExe` 指定桌面程序。
 
+**桌面版内置一键准备（推荐）**：新版桌面版自 v0.9.0 起内置插件素材（`extension/` + `native-host/dist/bridge_host.exe`，已排除 `key.pem` / `key_pub.*`）。打开「设置 → 关于 → 浏览器插件」，点「一键准备/更新插件」会自动释放插件到 `%LOCALAPPDATA%\DownloadKit\extension`、安装 host、写 `com.downloadkit.bridge.json` 与 `launcher.json` 并注册 HKCU Chrome/Edge，同时复制插件路径、尝试打开扩展管理页并显示最后手动步骤；也可用卡片上的按钮单独复制路径、打开插件目录或打开 `edge://extensions` / `chrome://extensions`。浏览器不允许程序静默加载或重载本地 MV3 扩展，最后一步仍需在扩展管理页开启「开发人员模式」后点「加载解压缩的扩展」或「重新加载」。
+
 ### 可选依赖
 
 ```bash

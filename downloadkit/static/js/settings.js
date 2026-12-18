@@ -24,6 +24,7 @@
 
   // ========== 加载设置 ==========
   window.loadSettings = function() {
+    loadPluginStatus();
     api('/api/settings/get').then(function(data) {
       var s = data.settings || {};
       
@@ -600,6 +601,191 @@
     });
   }
 
+  // ========== 浏览器插件（关于页）==========
+  // 后端 /api/plugin/*：prepare 释放内置扩展 + 安装 Native Host + 写 HKCU；
+  // 浏览器不允许静默加载本地 MV3 扩展，最后「加载解压缩的扩展 / 重新加载」必须由用户手动确认。
+  var pluginState = null;
+
+  function renderPluginStatus(st) {
+    st = st || {};
+    pluginState = st;
+
+    var srcEl = $('#plugin-source-version');
+    var instEl = $('#plugin-installed-version');
+    var hostEl = $('#plugin-host-status');
+    var regEl = $('#plugin-registry-status');
+    var browsersEl = $('#plugin-browsers');
+    var pathEl = $('#plugin-install-path');
+    var msgEl = $('#plugin-status-message');
+
+    if (srcEl) {
+      srcEl.textContent = st.source_version ? ('v' + st.source_version) : '不可用';
+      setTextTone(srcEl, st.source_version ? 'muted' : 'error');
+    }
+    if (instEl) {
+      var installed = st.installed_version;
+      instEl.textContent = installed ? ('v' + installed) : '未安装';
+      setTextTone(instEl, (installed && installed === st.source_version) ? 'success' : 'warning');
+    }
+    if (hostEl) {
+      var hostOk = !!(st.host_installed && st.host_manifest_ok);
+      if (!st.host_source_available && !st.host_installed) {
+        hostEl.textContent = '缺少内置 Host';
+      } else {
+        hostEl.textContent = hostOk ? '已安装，清单有效'
+          : (st.host_installed ? '已安装，但清单无效' : '未安装');
+      }
+      setTextTone(hostEl, hostOk ? 'success' : 'warning');
+    }
+    if (regEl) {
+      var reg = st.registry || {};
+      if (reg.available === false) {
+        regEl.textContent = '仅 Windows 需要注册';
+        setTextTone(regEl, 'muted');
+      } else {
+        var okCount = (reg.chrome ? 1 : 0) + (reg.edge ? 1 : 0);
+        regEl.textContent = 'Chrome ' + (reg.chrome ? '已注册' : '未注册') +
+          ' · Edge ' + (reg.edge ? '已注册' : '未注册');
+        setTextTone(regEl, okCount === 2 ? 'success' : 'warning');
+      }
+    }
+    var browsers = st.browsers || {};
+    if (browsersEl) {
+      browsersEl.textContent = 'Edge ' + (browsers.edge ? '可用' : '未检测到') +
+        ' · Chrome ' + (browsers.chrome ? '可用' : '未检测到');
+      setTextTone(browsersEl, (browsers.edge || browsers.chrome) ? 'muted' : 'warning');
+    }
+    var edgeBtn = $('#plugin-open-edge-btn');
+    var chromeBtn = $('#plugin-open-chrome-btn');
+    if (edgeBtn) edgeBtn.disabled = !browsers.edge;
+    if (chromeBtn) chromeBtn.disabled = !browsers.chrome;
+
+    if (pathEl) {
+      pathEl.textContent = st.extension_dir || '（未知）';
+      pathEl.title = st.extension_dir || '';
+    }
+    if (msgEl) {
+      msgEl.textContent = st.message || (st.ready ? '插件与 Native Host 已就绪' : '尚未准备完成');
+      setTextTone(msgEl, st.ready ? 'success' : 'warning');
+    }
+  }
+
+  function loadPluginStatus() {
+    return api('/api/plugin/status').then(function(st) {
+      renderPluginStatus(st);
+      return st;
+    }).catch(function(err) {
+      var msgEl = $('#plugin-status-message');
+      if (msgEl) {
+        msgEl.textContent = '检测插件状态失败: ' + err.message;
+        setTextTone(msgEl, 'error');
+      }
+      return null;
+    });
+  }
+
+  function fallbackCopyPluginText(text, onOk, onFail) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.className = 'clipboard-proxy';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    if (ok) onOk(); else onFail();
+  }
+
+  function copyPluginText(text, onOk, onFail) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onOk).catch(function() {
+        fallbackCopyPluginText(text, onOk, onFail);
+      });
+    } else {
+      fallbackCopyPluginText(text, onOk, onFail);
+    }
+  }
+
+  function copyPluginPath() {
+    var path = (pluginState && pluginState.extension_dir) || '';
+    if (path) {
+      copyPluginText(path, function() {
+        toast('已复制插件路径：' + path, 'success');
+      }, function() {
+        toast('复制失败，请手动选择插件目录复制', 'error');
+      });
+      return;
+    }
+    loadPluginStatus().then(function(st) {
+      if (!st || !st.extension_dir) {
+        toast('没有可复制的插件路径', 'error');
+        return;
+      }
+      copyPluginText(st.extension_dir, function() {
+        toast('已复制插件路径：' + st.extension_dir, 'success');
+      }, function() {
+        toast('复制失败，请手动选择插件目录复制', 'error');
+      });
+    });
+  }
+
+  function openPluginDir() {
+    api('/api/plugin/open-dir', { method: 'POST' }).then(function(r) {
+      if (r && r.ok) toast(r.message || '已打开插件目录', 'success');
+      else toast((r && r.message) || '打开插件目录失败', 'error');
+    }).catch(function(err) {
+      toast('打开插件目录失败: ' + err.message, 'error');
+    });
+  }
+
+  function openPluginExtensions(browser) {
+    api('/api/plugin/open-extensions', { method: 'POST', body: { browser: browser } }).then(function(r) {
+      if (r && r.ok) toast(r.message || '已打开扩展管理页', 'success');
+      else toast((r && r.message) || '打开扩展管理页失败', 'error');
+    }).catch(function(err) {
+      toast('打开扩展管理页失败: ' + err.message, 'error');
+    });
+  }
+
+  function preparePlugin() {
+    var btn = $('#plugin-prepare-btn');
+    var msgEl = $('#plugin-status-message');
+    var guideEl = $('#plugin-guide');
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    if (msgEl) {
+      msgEl.textContent = '正在释放插件、安装 Native Host 并写入注册表…';
+      setTextTone(msgEl, 'muted');
+    }
+    if (guideEl) guideEl.classList.remove('is-highlighted');
+
+    api('/api/plugin/prepare', { method: 'POST' }).then(function(st) {
+      renderPluginStatus(st);
+      if (guideEl) guideEl.classList.add('is-highlighted');
+      var path = (st && st.extension_dir) || '';
+      if (path) {
+        copyPluginText(path, function() {
+          toast('插件已准备，插件路径已复制', 'success');
+        }, function() {
+          toast('插件已准备，请手动复制上面的插件路径', 'warning');
+        });
+      }
+      return api('/api/plugin/open-extensions', { method: 'POST', body: { browser: 'auto' } })
+        .then(function(r) {
+          if (r && r.ok) toast(r.message || '已打开扩展管理页', 'success');
+          else if (r && r.message) toast(r.message, 'warning');
+        })
+        .catch(function() {});
+    }).catch(function(err) {
+      if (msgEl) {
+        msgEl.textContent = '准备插件失败: ' + err.message;
+        setTextTone(msgEl, 'error');
+      }
+      toast('准备插件失败: ' + err.message, 'error');
+    }).finally(function() {
+      if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+    });
+  }
+
   // ========== 事件绑定 ==========
   document.addEventListener('DOMContentLoaded', function() {
     enhanceSettingsControls();
@@ -715,6 +901,25 @@
           .catch(function(err) { toast('获取路径失败: ' + err.message, 'error'); });
       });
     }
+
+    // 浏览器插件卡片：一键准备/更新 + 复制路径 / 打开目录 / 打开扩展页
+    var pluginPrepareBtn = $('#plugin-prepare-btn');
+    if (pluginPrepareBtn) pluginPrepareBtn.addEventListener('click', preparePlugin);
+    var pluginCopyBtn = $('#plugin-copy-path-btn');
+    if (pluginCopyBtn) pluginCopyBtn.addEventListener('click', copyPluginPath);
+    var pluginOpenDirBtn = $('#plugin-open-dir-btn');
+    if (pluginOpenDirBtn) pluginOpenDirBtn.addEventListener('click', openPluginDir);
+    var pluginRefreshBtn = $('#plugin-refresh-btn');
+    if (pluginRefreshBtn) pluginRefreshBtn.addEventListener('click', function() {
+      loadPluginStatus().then(function(st) {
+        if (st) toast(st.ready ? '插件状态已刷新' : '插件状态已刷新（尚需准备）', st.ready ? 'success' : 'info');
+      });
+    });
+    var pluginEdgeBtn = $('#plugin-open-edge-btn');
+    if (pluginEdgeBtn) pluginEdgeBtn.addEventListener('click', function() { openPluginExtensions('edge'); });
+    var pluginChromeBtn = $('#plugin-open-chrome-btn');
+    if (pluginChromeBtn) pluginChromeBtn.addEventListener('click', function() { openPluginExtensions('chrome'); });
+    loadPluginStatus();
 
   });
 })();

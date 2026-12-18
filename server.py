@@ -151,6 +151,7 @@ from downloadkit.routes.system import (
     router as system_router,
     system_browser_status, system_engines,
 )
+from downloadkit.routes.plugin import router as plugin_router
 from downloadkit.routes.music import (
     router as music_router,
     api_search, api_song_info, api_download, api_download_status,
@@ -359,6 +360,9 @@ app.include_router(bilibili_login_router)
 
 # --- 系统自检路由已拆到 downloadkit/routes/system.py ---
 app.include_router(system_router)
+
+# --- 浏览器插件一键准备路由（/api/plugin/*）---
+app.include_router(plugin_router)
 
 
 # ------------------------------------------------------------------

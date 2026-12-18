@@ -277,3 +277,15 @@
 - 本机更新：%LOCALAPPDATA%\DownloadKit\extension 由 v0.1.0 更新到 v0.5.1，11 个文件与分发包逐字节一致、无私钥；installed bridge_host.exe 与包内同 sha256，ping 返回 ok；launcher.json 指向 dist\DownloadKit_v0.9.0\downloadkit_v0.9.0.exe；HKCU Chrome 与 Edge NativeMessagingHosts 现指向 %LOCALAPPDATA%\DownloadKit\native-host\com.downloadkit.bridge.json。
 - 验证：build-plugin.ps1 在 Windows PowerShell 5.1 下 rc=0；zip 解压到临时目录后经 install.bat -SkipRegistry 安装到临时 InstallRoot 成功并校验 manifest/launcher.json/host 清单；pytest tests/test_plugin_package.py 4 passed；新增测试覆盖打包契约、安装模板契约、启动器优先级与既有 service.json 探针字段。
 - 边界：未实际从插件触发 launch（避免启动长期后台服务，auto-start 只验选择逻辑与 ping）；Edge/Chrome 本地 MV3 扩展无法静默安装/重载，需用户在 edge://extensions 对旧卡片点「重新加载」后做一次真机确认。用户原有 docs/UI盘点清单-2026-12-16.md 与 main.css .settings-actions 改动仍保留未提交。
+
+
+========================================================
+浏览器插件「一键准备 + 浏览器引导」（2026-12-18，AI 续写）
+========================================================
+- 目标：桌面软件内一键完成插件素材释放 / native host 安装 / HKCU 注册 / launcher 配置，并把用户引导到 Edge/Chrome 扩展页完成最后手动确认。
+- 新增 `downloadkit/plugin_installer.py`：源码/PyInstaller `_MEIPASS` 资源定位；逐文件复制 extension（跳过隐藏文件与 `key.pem`/`key_pub.*`，清理目标残留私钥，回读校验 manifest）；安装 `bridge_host.exe`；写合法 JSON `com.downloadkit.bridge.json`（allowed_origins 精确单条 `chrome-extension://mnggeflphfhnlfjaolkjegmnokcbgeij/`）与 `launcher.json`（冻结态指向当前 exe，源码态无有效配置时写项目根）；写并回读校验 HKCU Chrome/Edge NativeMessagingHosts；定位 Edge/Chrome 打开扩展页，子进程带 CREATE_NO_WINDOW。
+- 新增 `downloadkit/routes/plugin.py`（`GET /api/plugin/status`、`POST /api/plugin/prepare`、`POST /api/plugin/open-dir`、`POST /api/plugin/open-extensions`），在 `server.py` 中挂载于静态 `StaticFiles` 之前。
+- 设置页「关于」新增浏览器插件卡片（独立 `downloadkit/static/css/plugin.css`，未改 `main.css`）：版本/目录/host/注册表/浏览器状态；一键准备/更新、复制路径、打开插件目录、刷新状态、打开 Edge/Chrome 扩展页；成功后自动复制路径、尝试打开扩展页并高亮手动步骤引导。`settings.js` bump 20261218a。
+- 打包：`build/pyinstaller/downloadkit.spec` 内置 extension/（过滤私钥/隐藏文件）与 `native-host/dist/bridge_host.exe`；`build/build-release.ps1` 不再整目录删除 `dist/`，只清理本次要重建的桌面版产物（保留插件分发包）。
+- 测试：`tests/test_plugin_installer.py`（11 项，隔离假 winreg，不碰真实 HKCU / %LOCALAPPDATA%）+ `tests/test_server_routes.py` 路由顺序回归；相关测试与全量 pytest 结果见最终汇报。
+- 边界：Edge/Chrome 不允许程序静默加载或重载本地 MV3 扩展；一键准备只做到就绪 + 引导，最后手动确认步骤不可省。未启动长期 headless 服务做 launch 测试。

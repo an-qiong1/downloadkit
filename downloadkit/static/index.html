@@ -9,6 +9,7 @@
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
 <link rel="stylesheet" href="css/main.css?v=20261217r">
+<link rel="stylesheet" href="css/plugin.css?v=20261218a">
 </head>
 <body>
 
@@ -504,6 +505,57 @@
                 </div>
                 <button class="btn btn-secondary" id="open-help"><i data-lucide="circle-help"></i>常见问题与解答</button>
               </div>
+
+              <div class="setting-group plugin-card" id="plugin-card">
+                <h4 class="setting-group-title"><i data-lucide="puzzle"></i>浏览器插件</h4>
+                <p class="plugin-intro">桌面版可一键释放内置插件并安装 Native Host / 注册表，然后引导到 Edge 或 Chrome 完成最后的手动确认（浏览器不允许程序静默安装本地扩展）。</p>
+                <div class="plugin-status-grid">
+                  <div class="plugin-status-cell">
+                    <div class="plugin-status-label">内置插件版本</div>
+                    <div class="plugin-status-value" id="plugin-source-version">检测中…</div>
+                  </div>
+                  <div class="plugin-status-cell">
+                    <div class="plugin-status-label">已安装版本</div>
+                    <div class="plugin-status-value" id="plugin-installed-version">检测中…</div>
+                  </div>
+                  <div class="plugin-status-cell">
+                    <div class="plugin-status-label">Native Host</div>
+                    <div class="plugin-status-value" id="plugin-host-status">检测中…</div>
+                  </div>
+                  <div class="plugin-status-cell">
+                    <div class="plugin-status-label">可用浏览器</div>
+                    <div class="plugin-status-value" id="plugin-browsers">检测中…</div>
+                  </div>
+                </div>
+                <div class="plugin-detail-row">
+                  <span class="plugin-detail-label">插件目录</span>
+                  <code class="plugin-path" id="plugin-install-path">检测中…</code>
+                </div>
+                <div class="plugin-detail-row">
+                  <span class="plugin-detail-label">HKCU 注册</span>
+                  <span class="plugin-detail-value" id="plugin-registry-status">检测中…</span>
+                </div>
+                <div class="plugin-status-message text-muted" id="plugin-status-message">正在检测插件状态…</div>
+                <div class="plugin-actions">
+                  <button type="button" class="btn btn-primary" id="plugin-prepare-btn"><i data-lucide="refresh-cw"></i>一键准备/更新插件</button>
+                  <button type="button" class="btn btn-secondary" id="plugin-copy-path-btn"><i data-lucide="copy"></i>复制插件路径</button>
+                  <button type="button" class="btn btn-secondary" id="plugin-open-dir-btn"><i data-lucide="folder-open"></i>打开插件目录</button>
+                  <button type="button" class="btn btn-secondary" id="plugin-refresh-btn"><i data-lucide="refresh-cw"></i>刷新状态</button>
+                </div>
+                <div class="plugin-actions plugin-actions-browser">
+                  <button type="button" class="btn btn-secondary btn-sm" id="plugin-open-edge-btn"><i data-lucide="external-link"></i>打开 Edge 扩展页</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="plugin-open-chrome-btn"><i data-lucide="external-link"></i>打开 Chrome 扩展页</button>
+                </div>
+                <div class="plugin-guide" id="plugin-guide">
+                  <div class="plugin-guide-title">浏览器里的最后一步（需手动确认）</div>
+                  <ol class="plugin-guide-list">
+                    <li>点「一键准备/更新插件」后会自动复制插件目录，并尝试打开扩展管理页；也可手动打开 <code>edge://extensions</code> 或 <code>chrome://extensions</code>。</li>
+                    <li>打开页面右上角的「开发人员模式」。</li>
+                    <li>首次安装：点「加载解压缩的扩展」，选择上面的插件目录；已装旧版且目录相同：直接在旧卡片上点「重新加载」。</li>
+                    <li>本地扩展无法由桌面程序静默安装或重载，这一步必须由你在浏览器里确认。</li>
+                  </ol>
+                </div>
+              </div>
             </section>
 
             <div class="settings-actions">
@@ -669,7 +721,7 @@
 <script src="js/resource.js?v=20261217o"></script>
 <script src="js/files.js?v=20261217o"></script>
 <script src="js/queue.js?v=20261217o"></script>
-<script src="js/settings.js?v=20261217o"></script>
+<script src="js/settings.js?v=20261218a"></script>
 <script src="js/douyin-login.js?v=20261217o"></script>
 <script src="js/bilibili-login.js?v=20261217o"></script>
 <script src="js/netease-login.js?v=20261217h"></script>

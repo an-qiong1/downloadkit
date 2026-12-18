@@ -27,6 +27,7 @@
 
 说明：
   - 插件版本以 extension\manifest.json 为准（本包 {{VERSION}}）；桌面版版本以 pyproject.toml 为准（0.9.0），两者独立。
+  - 新版桌面版已内置「设置 → 关于 → 浏览器插件 → 一键准备/更新插件」，可自动完成上面第 2 步并引导第 3 步；本安装脚本仍可用于单独分发插件包或手动修复环境。
   - Edge/Chrome 不允许本地 MV3 扩展静默安装，必须在扩展管理页手动「加载解压缩的扩展」或「重新加载」一次。
   - 卸载：在 edge://extensions 移除 DownloadKit 扩展，删除 %LOCALAPPDATA%\DownloadKit\extension、
     %LOCALAPPDATA%\DownloadKit\native-host，并删除注册表项：

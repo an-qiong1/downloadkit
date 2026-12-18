@@ -1,0 +1,142 @@
+/* 设置页「关于 → 浏览器插件」卡片（独立文件，避免改动 main.css）。
+   复用 main.css 的 MD3 设计令牌，明暗主题自动适配。 */
+
+.plugin-card .plugin-intro {
+  font: var(--md-font-body-sm);
+  color: var(--md-on-surface-variant);
+  margin: 0 0 var(--md-space-4);
+  line-height: 1.6;
+}
+
+.plugin-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--md-space-3);
+  margin-bottom: var(--md-space-4);
+}
+
+.plugin-status-cell {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-sm);
+  padding: var(--md-space-3);
+  background: var(--md-surface-container-low);
+  min-width: 0;
+}
+
+.plugin-status-label {
+  font: var(--md-font-label-sm);
+  color: var(--md-text-tertiary);
+  margin-bottom: var(--md-space-1);
+}
+
+.plugin-status-value {
+  font: var(--md-font-body-sm);
+  color: var(--md-on-surface);
+  word-break: break-word;
+}
+
+.plugin-detail-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--md-space-2);
+  font: var(--md-font-body-sm);
+}
+
+.plugin-detail-label {
+  flex: none;
+  min-width: 76px;
+  color: var(--md-text-tertiary);
+}
+
+.plugin-detail-value {
+  color: var(--md-on-surface);
+}
+
+.plugin-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 6px;
+  border-radius: var(--md-shape-xs);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: var(--md-fs-12);
+  word-break: break-all;
+  user-select: all;
+}
+
+.plugin-status-message {
+  margin: var(--md-space-3) 0 var(--md-space-4);
+  font: var(--md-font-body-sm);
+  line-height: 1.6;
+}
+
+.plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--md-space-2);
+  margin-bottom: var(--md-space-3);
+}
+
+.plugin-actions-browser {
+  margin-bottom: var(--md-space-4);
+}
+
+.plugin-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-2);
+}
+
+.plugin-guide {
+  border: 1px solid var(--md-outline-variant);
+  border-left: 3px solid var(--md-primary);
+  border-radius: var(--md-shape-sm);
+  padding: var(--md-space-3) var(--md-space-4);
+  background: var(--md-surface-container-low);
+  transition: border-color var(--md-motion-short) var(--md-ease-standard),
+              box-shadow var(--md-motion-short) var(--md-ease-standard);
+}
+
+.plugin-guide.is-highlighted {
+  border-color: var(--md-primary);
+  box-shadow: var(--md-elevation-1);
+}
+
+.plugin-guide-title {
+  font: var(--md-font-label);
+  color: var(--md-on-surface);
+  margin-bottom: var(--md-space-2);
+}
+
+.plugin-guide-list {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--md-on-surface-variant);
+  font: var(--md-font-body-sm);
+  line-height: 1.7;
+}
+
+.plugin-guide-list li + li {
+  margin-top: var(--md-space-1);
+}
+
+.plugin-guide-list code {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: var(--md-fs-12);
+  padding: 1px 4px;
+  border-radius: var(--md-shape-xs);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface);
+}
+
+@media (max-width: 520px) {
+  .plugin-status-grid {
+    grid-template-columns: 1fr;
+  }
+  .plugin-detail-label {
+    min-width: 0;
+  }
+}
