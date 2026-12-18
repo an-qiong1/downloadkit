@@ -265,3 +265,15 @@
 - 用户明确确认「直接进入第 5 步」；第 0-4 步收尾完成，不再主动推进抖音真视频、大歌单/弱网压测等可选验证项。
 - 当前基线：HEAD 1f18d2f9（已与 origin/master 同步），工作区只保留用户原有 docs/UI盘点清单-2026-12-16.md 与 main.css 的 .settings-actions 规则，未暂存未提交。
 - 日常循环：用户真机使用 → 集中反馈别扭点 → 批量改对应 CSS/JS 并 bump 缓存戳 → 定向 + 全量 pytest → 真实后端亮暗 / 1280px 与 390px 复验 → 逐文件提交并同步 UI 规范与本路线。
+
+
+========================================================
+插件版打包 + 本机插件更新（2026-12-18，AI 续写）
+========================================================
+- 背景：桌面版 v0.9.0 打包完成后，补齐浏览器插件（独立版本 v0.5.1）分发包，并把本机旧插件 v0.1.0 更新到当前源码版本。
+- 新增 build/build-plugin.ps1：产物 dist/DownloadKit_Plugin_v0.5.1/ 与 dist/DownloadKit_Plugin_v0.5.1_portable.zip（7,727,819 字节，16 条目，SHA256 AAE096C5AA0D344752166C0487A08897653AA4AD4DD01BA9AF55CABE5A010C6B）；只重建插件目录/zip，不删除或覆盖 dist 下桌面版产物；按 extension/manifest.json 取版本并校验扩展 ID mnggeflphfhnlfjaolkjegmnokcbgeij；强制排除 extension/key.pem、key_pub.*，打包后回读 zip 确认无私钥、manifest 版本一致。
+- 新增 build/plugin/install.ps1 + install.bat + 安装说明.txt：不依赖仓库 .venv；逐文件复制 extension 到 %LOCALAPPDATA%\DownloadKit\extension（修正首次覆盖旧版时 Copy-Item -Recurse 造成 icons\icons 嵌套，已删除该次生成的多余目录并重装）；复制 bridge_host.exe 到 %LOCALAPPDATA%\DownloadKit\native-host\dist\；生成 JSON 合法的 com.downloadkit.bridge.json 并写 HKCU Chrome/Edge NativeMessagingHosts；自动定位同父目录便携桌面版/安装版默认路径/源码根写入 launcher.json，支持 -DesktopExe / -InstallRoot / -SkipRegistry。
+- native-host/bridge_host.py 启动器定位扩展：launcher.json 或 DOWNLOADKIT_EXE 显式桌面 exe → 源码 .venv pythonw+run.py → 根/dist 下 downloadkit*.exe（含 downloadkit_v*.exe）→ 桌面安装版默认路径；重建 native-host/dist/bridge_host.exe（7,869,993 字节，SHA256 B9114FC06EBAFE742A35C6A836E0E23BE7DCD37060F22545E95FEC95505A97FB）。
+- 本机更新：%LOCALAPPDATA%\DownloadKit\extension 由 v0.1.0 更新到 v0.5.1，11 个文件与分发包逐字节一致、无私钥；installed bridge_host.exe 与包内同 sha256，ping 返回 ok；launcher.json 指向 dist\DownloadKit_v0.9.0\downloadkit_v0.9.0.exe；HKCU Chrome 与 Edge NativeMessagingHosts 现指向 %LOCALAPPDATA%\DownloadKit\native-host\com.downloadkit.bridge.json。
+- 验证：build-plugin.ps1 在 Windows PowerShell 5.1 下 rc=0；zip 解压到临时目录后经 install.bat -SkipRegistry 安装到临时 InstallRoot 成功并校验 manifest/launcher.json/host 清单；pytest tests/test_plugin_package.py 4 passed；新增测试覆盖打包契约、安装模板契约、启动器优先级与既有 service.json 探针字段。
+- 边界：未实际从插件触发 launch（避免启动长期后台服务，auto-start 只验选择逻辑与 ping）；Edge/Chrome 本地 MV3 扩展无法静默安装/重载，需用户在 edge://extensions 对旧卡片点「重新加载」后做一次真机确认。用户原有 docs/UI盘点清单-2026-12-16.md 与 main.css .settings-actions 改动仍保留未提交。

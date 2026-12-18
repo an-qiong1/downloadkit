@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### 浏览器插件分发包与安装脚本（2026-12-18）
+
+- 新增 `build/build-plugin.ps1`：按 `extension/manifest.json` 版本打包 `dist/DownloadKit_Plugin_v<ver>/` 与 `dist/DownloadKit_Plugin_v<ver>_portable.zip`（extension + native-host + `install.bat/ps1` + 安装说明 + `PLUGIN_INFO.json`）；只重建插件产物，不清理 `dist` 桌面版；排除 `extension/key.pem`、`key_pub.*`，并在打包后校验 zip 无私钥、扩展 ID 一致、manifest 版本一致。
+- 新增 `build/plugin/install.ps1` / `install.bat`：不依赖仓库 `.venv`，逐文件复制插件到 `%LOCALAPPDATA%\DownloadKit\extension`（修复覆盖旧版时 `Copy-Item -Recurse` 会嵌套 `icons\icons` 的问题）、复制 `bridge_host.exe` 到 `%LOCALAPPDATA%\DownloadKit\native-host\dist\`、生成 JSON 合法的 native host 清单并写 HKCU（Chrome + Edge）；自动定位桌面版 / 源码根写入 `launcher.json`，支持 `-DesktopExe`、`-InstallRoot`、`-SkipRegistry`。
+- `native-host/bridge_host.py`：启动器选择扩展为「`launcher.json`/环境变量桌面 exe → 源码 `.venv + run.py` → `dist/downloadkit*.exe`（含版本号命名）→ 安装版默认路径」；重建 `bridge_host.exe`（7,869,993 字节，SHA256 `b9114fc06ebafe742a35c6a836e0e23be7dcd37060f22545e95fec95505a97fb`）。
+- 本机更新：`%LOCALAPPDATA%\DownloadKit\extension` 由 v0.1.0 更新到 v0.5.1（11 个文件与包内逐字节一致，无私钥）；native host 改注册到 `%LOCALAPPDATA%\DownloadKit\native-host\com.downloadkit.bridge.json`（Chrome + Edge HKCU），`launcher.json` 指向 `dist\DownloadKit_v0.9.0\downloadkit_v0.9.0.exe`。Edge 仍需在 `edge://extensions` 手动点「重新加载」。
+- 产物：`dist/DownloadKit_Plugin_v0.5.1_portable.zip`（7,727,819 字节，16 条目，SHA256 `aae096c5aa0d344752166c0487a08897653aa4ad4dd01ba9af55cabe5a010c6b`）。
+- 新增 `tests/test_plugin_package.py`（4 项契约 / 启动器优先级测试）。
+
 ### v0.9.0 重打包 + 验收脚本进程名修复（2026-12-10）
 
 - 用当前工作区代码重打包便携版：`dist/downloadkit_v0.9.0.exe`（114.8 MB）、`dist/DownloadKit_v0.9.0_portable.zip`（188 MB，zipfile.testzip 无损），旧产物备份到 `dist_previous_20261210_0940/`。

@@ -1,0 +1,35 @@
+﻿DownloadKit 浏览器插件 v{{VERSION}}（Edge / Chrome，Manifest V3）
+============================================================
+包内容：
+  extension\                        插件源码（已排除签名私钥，不包含 key.pem / key_pub.*）
+  native-host\dist\bridge_host.exe  native messaging host（插件自动拉起后台服务用）
+  install.bat / install.ps1         一键安装/更新脚本（复制插件 + 注册 native host，HKCU 无需管理员）
+  PLUGIN_INFO.json                  插件版本、构建时间、提交号与 host 校验值
+
+安装 / 更新步骤：
+  1. 把整个压缩包解压到一个固定目录（extension\、native-host\、install.bat 保持相对位置，不要只拷 extension）。
+  2. 双击 install.bat。脚本会：
+       - 复制插件到 %LOCALAPPDATA%\DownloadKit\extension
+       - 复制 bridge_host.exe 到 %LOCALAPPDATA%\DownloadKit\native-host\dist\
+       - 生成 native host 清单并写入 HKCU（Chrome + Edge 各一项，无需管理员）
+       - 尝试自动定位桌面版 DownloadKit 并写入 launcher.json（供插件自动拉起服务）
+  3. 打开 Edge：edge://extensions（Chrome：chrome://extensions），开启右上角「开发人员模式」。
+       - 首次安装：点「加载解压缩的扩展」，选择 %LOCALAPPDATA%\DownloadKit\extension
+       - 已有旧版：如果扩展卡片加载的就是同一目录，直接在卡片上点「重新加载」
+  4. 固定工具栏上的 DownloadKit 图标，打开抖音等页面即可使用。
+
+桌面版位置：
+  - 若桌面版便携包与插件包解压在同一个父目录（如都解压到 Downloads），脚本会自动找到
+    DownloadKit_v*\downloadkit_v*.exe。
+  - 若没找到，插件仍可连接手动启动的 DownloadKit 服务；也可以指定桌面程序重新运行：
+      powershell -ExecutionPolicy Bypass -File install.ps1 -DesktopExe "D:\path\downloadkit_v0.9.0.exe"
+    或者在命令行调用：install.bat -DesktopExe "D:\path\downloadkit_v0.9.0.exe"
+
+说明：
+  - 插件版本以 extension\manifest.json 为准（本包 {{VERSION}}）；桌面版版本以 pyproject.toml 为准（0.9.0），两者独立。
+  - Edge/Chrome 不允许本地 MV3 扩展静默安装，必须在扩展管理页手动「加载解压缩的扩展」或「重新加载」一次。
+  - 卸载：在 edge://extensions 移除 DownloadKit 扩展，删除 %LOCALAPPDATA%\DownloadKit\extension、
+    %LOCALAPPDATA%\DownloadKit\native-host，并删除注册表项：
+      HKCU\Software\Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge
+      HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.downloadkit.bridge
+  - 本包不包含签名私钥；请勿分发仓库里的 extension\key.pem / key_pub.b64。

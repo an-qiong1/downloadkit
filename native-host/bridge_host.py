@@ -2,7 +2,7 @@
 """DownloadKit native messaging host（Windows）。
 
 职责：浏览器插件请求「启动 DownloadKit 后台服务」时，
-用 pythonw.exe 静默拉起 run.py --headless，并等待服务端口就绪，
+静默拉起 run.py --headless / downloadkit exe --headless，并等待服务端口就绪，
 把结果写回浏览器。
 
 协议：Chrome/Edge 原生消息（stdin 前 4 字节小端长度 + UTF-8 JSON，
@@ -12,7 +12,8 @@ stdout 同格式回一条）。本 host 是「一次性」：收一条消息、�
 pythonw 兼容：不依赖 sys.stdout/sys.stdin（pythonw 下无效），
 一律用 os.read/os.write 在 fd 0/1 上操作管道字节。
 
-安装：见 install_host.bat（写 HKCU 注册表 + 派生扩展 ID）。
+安装：见 install_host.bat（开发仓库注册）；插件分发包自带 install.bat / install.ps1
+      （复制 native host 到 %LOCALAPPDATA%\\DownloadKit 并写 HKCU 注册表）。
 """
 
 import json
@@ -22,19 +23,121 @@ import sys
 import time
 from pathlib import Path
 
-# 项目根目录定位：
+# 目录定位：
 #  - 源码模式：本文件在 <root>/native-host/bridge_host.py → 上两级
 #  - frozen (PyInstaller onefile)：exe 在 <root>/native-host/dist/bridge_host.exe → 上两级
+#  - 安装版：exe 在 %LOCALAPPDATA%\DownloadKit\native-host\dist\bridge_host.exe，
+#    桌面版 / 源码根位置由同目录 launcher.json（安装器写入）指定
 if getattr(sys, "frozen", False):
-    _ROOT = Path(sys.executable).resolve().parent.parent.parent
+    _EXE_DIR = Path(sys.executable).resolve().parent
+    _ROOT = _EXE_DIR.parent.parent
 else:
-    _ROOT = Path(__file__).resolve().parent.parent
+    _EXE_DIR = Path(__file__).resolve().parent
+    _ROOT = _EXE_DIR.parent
 RUN_PY = _ROOT / "run.py"
 VERSIONED_PYTHONW = _ROOT / ".venv" / "Scripts" / "pythonw.exe"
 DIST_EXE = _ROOT / "dist" / "downloadkit.exe"
 PORT = 8765  # 默认端口；实际端口优先从 ~/.downloadkit/service.json 读（run.py 会 8765→8800 顺延）
 HEALTH_PATH = "/openapi.json"
 READY_TIMEOUT_S = 30  # 首次启动可能要下浏览器/登录态，放宽
+
+
+def _read_launcher_config():
+    """读取 launcher.json（安装器写入的同目录/上级配置）；读不到返回 {}。"""
+    paths = []
+    env_path = os.environ.get("DOWNLOADKIT_LAUNCHER")
+    if env_path:
+        paths.append(Path(env_path))
+    paths.append(_EXE_DIR / "launcher.json")
+    if _EXE_DIR.name.lower() == "dist":
+        paths.append(_EXE_DIR.parent / "launcher.json")
+    for p in paths:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8-sig"))
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def _candidate_roots(cfg):
+    """按优先级列出可能包含 run.py/.venv 或 dist/downloadkit*.exe 的根目录。"""
+    roots = []
+
+    def add(value):
+        if not value:
+            return
+        try:
+            p = Path(value).expanduser()
+        except Exception:
+            return
+        if p not in roots:
+            roots.append(p)
+
+    add(cfg.get("root"))
+    add(os.environ.get("DOWNLOADKIT_HOME"))
+    add(_ROOT)
+    if getattr(sys, "frozen", False):
+        add(_EXE_DIR)
+        add(_EXE_DIR.parent)
+    return roots
+
+
+def _find_desktop_exes(folder):
+    """找 folder 下的 downloadkit.exe / downloadkit_v*.exe（新到旧）。"""
+    if not folder.is_dir():
+        return []
+    out = []
+    for pat in ("downloadkit.exe", "downloadkit_v*.exe"):
+        out.extend(folder.glob(pat))
+    out = [p for p in out if p.is_file()]
+    return sorted(set(out), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def _iter_launchers(cfg):
+    """生成候选 (cmd, cwd, 来源)；调用方取第一个即可。"""
+    # 0) 安装器 launcher.json 或环境变量显式指定的桌面版 exe
+    explicit = []
+    if cfg.get("desktop_exe"):
+        explicit.append(cfg["desktop_exe"])
+    if os.environ.get("DOWNLOADKIT_EXE"):
+        explicit.append(os.environ["DOWNLOADKIT_EXE"])
+    for raw in explicit:
+        try:
+            exe = Path(raw).expanduser()
+        except Exception:
+            continue
+        if exe.is_file():
+            yield [str(exe), "--headless"], exe.parent, "config"
+
+    # 1) 源码根（.venv pythonw + run.py）或打包目录（dist/downloadkit*.exe）
+    for root in _candidate_roots(cfg):
+        run_py = root / "run.py"
+        if run_py.is_file():
+            for name in ("pythonw.exe", "python.exe"):
+                py = root / ".venv" / "Scripts" / name
+                if py.is_file():
+                    yield [str(py), str(run_py), "--headless"], root, "source"
+                    break
+        seen = set()
+        for folder in (root / "dist", root):
+            for exe in _find_desktop_exes(folder):
+                key = str(exe).lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                yield [str(exe), "--headless"], exe.parent, "desktop-exe"
+
+    # 2) 桌面安装版默认位置（Inno Setup: {localappdata}\Programs\downloadkit）
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        for rel in (r"Programs\downloadkit\downloadkit.exe",
+                    r"Programs\DownloadKit\downloadkit.exe",
+                    r"DownloadKit\downloadkit.exe"):
+            exe = Path(local) / rel
+            if exe.is_file():
+                yield [str(exe), "--headless"], exe.parent, "installed"
 
 
 def _service_port():
@@ -94,45 +197,30 @@ def _port_alive(port=None):
 
 
 def _launch_service():
-    """启动 run.py --headless（若尚未运行则不重复拉起）。"""
+    """启动 headless 服务（若尚未运行则不重复拉起）；支持源码根/便携版/安装版。"""
     real_port = _service_port()
     if _port_alive(real_port):
         return {"status": "already_running", "port": real_port}
 
-    if not RUN_PY.is_file():
-        return {"status": "error", "error": f"找不到 run.py: {RUN_PY}"}
-
-    # 启动器选择（frozen 时 _ROOT 已指向项目根，两套路径都有效）：
-    #  1. 项目虚拟环境 pythonw（源码/开发模式）
-    #  2. dist/downloadkit.exe（纯便携包：只有两个 exe，无 venv）
+    # 启动器选择见 _iter_launchers：显式桌面 exe → 源码 .venv + run.py →
+    # dist/downloadkit*.exe → 桌面安装版默认路径。
     launcher = None
-    launcher_is_exe = False  # True = 打包主程序（自身即入口，不带 run.py 参数）
-    if getattr(sys, "frozen", False):
-        # 便携包：downloadkit.exe 与 bridge_host.exe 同目录（dist/）
-        nearby = Path(sys.executable).resolve().parent / "downloadkit.exe"
-        if nearby.is_file():
-            launcher, launcher_is_exe = [nearby], True
-    if launcher is None and VERSIONED_PYTHONW.is_file():
-        launcher = [VERSIONED_PYTHONW]
+    launcher_cwd = _ROOT
+    for cmd, cwd, _source in _iter_launchers(_read_launcher_config()):
+        launcher, launcher_cwd = cmd, cwd
+        break
     if launcher is None:
-        alt = VERSIONED_PYTHONW.with_name("python.exe")
-        if alt.is_file():
-            launcher = [alt]
-    if launcher is None:
-        if DIST_EXE.is_file():
-            launcher, launcher_is_exe = [DIST_EXE], True
-        else:
-            return {"status": "error", "error": f"找不到可启动程序（.venv 与 dist 均缺失）: { _ROOT}"}
+        return {"status": "error",
+                "error": f"找不到可启动程序（.venv、dist 与桌面版均缺失）: {_ROOT}"}
 
     creationflags = 0
     for f in ("CREATE_NEW_PROCESS_GROUP", "DETACHED_PROCESS", "CREATE_NO_WINDOW"):
         creationflags |= getattr(subprocess, f, 0)
 
     try:
-        cmd = [*launcher, "--headless"] if launcher_is_exe else [*launcher, str(RUN_PY), "--headless"]
         subprocess.Popen(
-            cmd,
-            cwd=str(_ROOT),
+            launcher,
+            cwd=str(launcher_cwd),
             creationflags=creationflags,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,

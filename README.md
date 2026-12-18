@@ -2,7 +2,7 @@
 
 多平台资源下载工具：音乐、视频、图文一站下载，带 Web 界面 + 命令行两种用法。
 
-> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.8.x），浏览器插件版本看 `extension/manifest.json`（0.4.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
+> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.0），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
 
 **两套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
 
@@ -78,6 +78,18 @@ docker compose up -d --build
 ```
 
 访问 `http://<host>:8765`。
+
+### 方案三：浏览器插件（Edge / Chrome，配合桌面版）
+
+插件与桌面版各自独立升级，插件版本以 `extension/manifest.json` 为准（当前 `0.5.1`）。
+
+**直接用打包版**：`dist\DownloadKit_Plugin_v0.5.1_portable.zip`（插件源码 + `bridge_host.exe` + 安装脚本，已排除签名私钥）。解压后双击 `install.bat`（复制插件到 `%LOCALAPPDATA%\DownloadKit\extension`、注册 native host，HKCU 无需管理员），再打开 `edge://extensions` 开启「开发人员模式」→「加载解压缩的扩展」，选择该 `extension` 目录；已装旧版且加载目录相同时直接在旧卡片点「重新加载」。重新打包：
+
+```powershell
+powershell -File build\build-plugin.ps1
+```
+
+插件默认通过 native messaging host（`com.downloadkit.bridge`，注册在 HKCU 的 Chrome / Edge `NativeMessagingHosts`）自动拉起后台服务；安装脚本会自动寻找同父目录下的便携桌面版 `DownloadKit_v*\downloadkit_v*.exe`、桌面安装版默认位置或源码根，也可以用 `-DesktopExe` 指定桌面程序。
 
 ### 可选依赖
 
@@ -172,7 +184,7 @@ downloadkit/              # 核心 Python 包
 └── static/               # Web 前端（手写 HTML/CSS/JS，主线用）
 server.py                 # Web 后端（FastAPI，路由在 downloadkit/routes/ 分域，共 110 条）
 run.py                    # 桌面启动（WebView2 窗口 + 托盘 + 单实例）
-build/                    # 打包与验收脚本（build-release.ps1、test-exe-*）
+build/                    # 打包与验收脚本（build-release.ps1、build-plugin.ps1、plugin/ 安装模板、test-exe-*）
 tests/                    # 测试用例（基线见 docs/测试报告/ 下最近一次报告）
 docs/                     # 使用说明（图文）、验证与优化报告
 DEVELOPMENT-INDEX.md      # 现行开发入口（状态/红线/文档导航）
