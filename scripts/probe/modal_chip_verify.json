@@ -1,0 +1,88 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "chip_height",
+      "ok": true,
+      "count": 7,
+      "min": 32,
+      "max": 32,
+      "heights": [
+        32
+      ]
+    },
+    {
+      "step": "legacy_modal_style",
+      "ok": true,
+      "nav_clicked": true,
+      "opened": true,
+      "modal": {
+        "overlay": {
+          "cls": "modal-overlay",
+          "radius": "0px",
+          "padding": "24px",
+          "bg": "rgba(0, 0, 0, 0.32)",
+          "color": "rgb(26, 28, 30)",
+          "anim": "ui-modal-fade",
+          "h": 900,
+          "w": 1280
+        },
+        "box": {
+          "cls": "modal-box",
+          "radius": "12px",
+          "padding": "20px",
+          "bg": "rgb(255, 255, 255)",
+          "color": "rgb(26, 28, 30)",
+          "anim": "ui-modal-pop",
+          "h": 181,
+          "w": 460
+        },
+        "title": {
+          "cls": "modal-title",
+          "radius": "0px",
+          "padding": "0px",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 28, 30)",
+          "anim": "none",
+          "h": 23,
+          "w": 418
+        },
+        "footer": {
+          "cls": "modal-footer",
+          "radius": "0px",
+          "padding": "0px",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(26, 28, 30)",
+          "anim": "none",
+          "h": 44,
+          "w": 418
+        },
+        "cancel": {
+          "cls": "btn btn-secondary ui-modal-btn",
+          "radius": "999px",
+          "padding": "7px 18px",
+          "bg": "rgb(218, 226, 249)",
+          "color": "rgb(19, 28, 43)",
+          "anim": "none",
+          "h": 44,
+          "w": 62
+        },
+        "confirm": {
+          "cls": "btn ui-modal-btn ui-modal-ok",
+          "radius": "999px",
+          "padding": "7px 18px",
+          "bg": "rgb(59, 91, 246)",
+          "color": "rgb(255, 255, 255)",
+          "anim": "none",
+          "h": 44,
+          "w": 62
+        }
+      }
+    },
+    {
+      "step": "modal_closes",
+      "ok": true,
+      "hidden": true
+    }
+  ]
+}

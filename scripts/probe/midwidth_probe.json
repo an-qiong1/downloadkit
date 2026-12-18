@@ -1,0 +1,980 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "w390_music",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 390,
+      "clientW": 390,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w390_resource",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 390,
+      "clientW": 390,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w390_subscriptions",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 390,
+      "clientW": 390,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "按间隔",
+          "h": 30,
+          "w": 62
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "每天定时",
+          "h": 30,
+          "w": 74
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跟随各创作者设置",
+          "h": 30,
+          "w": 122
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "仅新作品",
+          "h": 30,
+          "w": 74
+        }
+      ]
+    },
+    {
+      "step": "w390_downloads",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 390,
+      "clientW": 390,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w390_collections",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 390,
+      "clientW": 390,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w390_settings",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 390,
+      "clientW": 390,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跳过",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "自动重命名",
+          "h": 30,
+          "w": 86
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "覆盖",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "DEBUG",
+          "h": 30,
+          "w": 65
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "INFO",
+          "h": 30,
+          "w": 54
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "WARNING",
+          "h": 30,
+          "w": 83
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "ERROR",
+          "h": 30,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "step": "w560_music",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 560,
+      "clientW": 560,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w560_resource",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 560,
+      "clientW": 560,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w560_subscriptions",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 560,
+      "clientW": 560,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "按间隔",
+          "h": 30,
+          "w": 62
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "每天定时",
+          "h": 30,
+          "w": 74
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跟随各创作者设置",
+          "h": 30,
+          "w": 122
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "仅新作品",
+          "h": 30,
+          "w": 74
+        }
+      ]
+    },
+    {
+      "step": "w560_downloads",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 560,
+      "clientW": 560,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w560_collections",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 560,
+      "clientW": 560,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w560_settings",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 560,
+      "clientW": 560,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跳过",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "自动重命名",
+          "h": 30,
+          "w": 86
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "覆盖",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "DEBUG",
+          "h": 30,
+          "w": 65
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "INFO",
+          "h": 30,
+          "w": 54
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "WARNING",
+          "h": 30,
+          "w": 83
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "ERROR",
+          "h": 30,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "step": "w640_music",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 640,
+      "clientW": 640,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w640_resource",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 640,
+      "clientW": 640,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w640_subscriptions",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 640,
+      "clientW": 640,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "按间隔",
+          "h": 30,
+          "w": 62
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "每天定时",
+          "h": 30,
+          "w": 74
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跟随各创作者设置",
+          "h": 30,
+          "w": 122
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "仅新作品",
+          "h": 30,
+          "w": 74
+        }
+      ]
+    },
+    {
+      "step": "w640_downloads",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 640,
+      "clientW": 640,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w640_collections",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 640,
+      "clientW": 640,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w640_settings",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 640,
+      "clientW": 640,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跳过",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "自动重命名",
+          "h": 30,
+          "w": 86
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "覆盖",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "DEBUG",
+          "h": 30,
+          "w": 65
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "INFO",
+          "h": 30,
+          "w": 54
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "WARNING",
+          "h": 30,
+          "w": 83
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "ERROR",
+          "h": 30,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "step": "w699_music",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 699,
+      "clientW": 699,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w699_resource",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 699,
+      "clientW": 699,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w699_subscriptions",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 699,
+      "clientW": 699,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "按间隔",
+          "h": 30,
+          "w": 62
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "每天定时",
+          "h": 30,
+          "w": 74
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跟随各创作者设置",
+          "h": 30,
+          "w": 122
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "仅新作品",
+          "h": 30,
+          "w": 74
+        }
+      ]
+    },
+    {
+      "step": "w699_downloads",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 699,
+      "clientW": 699,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w699_collections",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 699,
+      "clientW": 699,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w699_settings",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 699,
+      "clientW": 699,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跳过",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "自动重命名",
+          "h": 30,
+          "w": 86
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "覆盖",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "DEBUG",
+          "h": 30,
+          "w": 65
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "INFO",
+          "h": 30,
+          "w": 54
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "WARNING",
+          "h": 30,
+          "w": 83
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "ERROR",
+          "h": 30,
+          "w": 64
+        }
+      ]
+    },
+    {
+      "step": "w1280_music",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 1280,
+      "clientW": 1280,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w1280_resource",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 1280,
+      "clientW": 1280,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w1280_subscriptions",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 1280,
+      "clientW": 1280,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "按间隔",
+          "h": 30,
+          "w": 62
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "每天定时",
+          "h": 30,
+          "w": 74
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "1 个",
+          "h": 30,
+          "w": 46
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "3 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "5 个",
+          "h": 30,
+          "w": 48
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "不限",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跟随各创作者设置",
+          "h": 30,
+          "w": 122
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "仅新作品",
+          "h": 30,
+          "w": 74
+        }
+      ]
+    },
+    {
+      "step": "w1280_downloads",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 1280,
+      "clientW": 1280,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w1280_collections",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 1280,
+      "clientW": 1280,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": []
+    },
+    {
+      "step": "w1280_settings",
+      "ok": true,
+      "overflowX": 0,
+      "scrollW": 1280,
+      "clientW": 1280,
+      "offenders": [],
+      "truncated": [],
+      "smallTargets": [
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "跳过",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "自动重命名",
+          "h": 30,
+          "w": 86
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "覆盖",
+          "h": 30,
+          "w": 50
+        },
+        {
+          "cls": "seg-chip is-active",
+          "id": "",
+          "text": "DEBUG",
+          "h": 30,
+          "w": 65
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "INFO",
+          "h": 30,
+          "w": 54
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "WARNING",
+          "h": 30,
+          "w": 83
+        },
+        {
+          "cls": "seg-chip",
+          "id": "",
+          "text": "ERROR",
+          "h": 30,
+          "w": 64
+        }
+      ]
+    }
+  ]
+}

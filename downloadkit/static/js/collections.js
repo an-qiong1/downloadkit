@@ -37,8 +37,8 @@
             '<h3 class="modal-title" id="coll-add-title">添加收藏歌单</h3>' +
             '<input id="coll-add-url" class="search-input modal-input" type="text" placeholder="例如: https://music.163.com/playlist?id=...">' +
             '<div class="modal-footer">' +
-              '<button class="btn btn-secondary" id="coll-add-cancel">取消</button>' +
-              '<button class="btn btn-primary" id="coll-add-confirm">添加</button>' +
+              '<button class="btn btn-secondary ui-modal-btn" id="coll-add-cancel">取消</button>' +
+              '<button class="btn ui-modal-btn ui-modal-ok" id="coll-add-confirm">添加</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -49,9 +49,9 @@
             '<div id="coll-detail-info" class="modal-hint"></div>' +
             '<div id="coll-detail-tracks" class="modal-tracks"></div>' +
             '<div class="modal-footer">' +
-              '<button class="btn btn-secondary" id="coll-detail-close">关闭</button>' +
-              '<button class="btn btn-secondary" id="coll-detail-refresh"><i data-lucide="refresh-cw"></i>刷新</button>' +
-              '<button class="btn btn-primary" id="coll-detail-download"><i data-lucide="download"></i>下载全部</button>' +
+              '<button class="btn btn-secondary ui-modal-btn" id="coll-detail-close">关闭</button>' +
+              '<button class="btn btn-secondary ui-modal-btn" id="coll-detail-refresh"><i data-lucide="refresh-cw"></i>刷新</button>' +
+              '<button class="btn ui-modal-btn ui-modal-ok" id="coll-detail-download"><i data-lucide="download"></i>下载全部</button>' +
             '</div>' +
           '</div>' +
         '</div>' +

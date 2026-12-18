@@ -1,0 +1,61 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "light_contrast",
+      "ok": true,
+      "ratios": {
+        "title": 17.09,
+        "cancel": 13.21,
+        "confirm": 5.23
+      },
+      "colors": {
+        "title": {
+          "fg": "rgb(26, 28, 30)",
+          "bg": "rgba(0, 0, 0, 0)"
+        },
+        "cancel": {
+          "fg": "rgb(19, 28, 43)",
+          "bg": "rgb(218, 226, 249)"
+        },
+        "confirm": {
+          "fg": "rgb(255, 255, 255)",
+          "bg": "rgb(59, 91, 246)"
+        },
+        "box": {
+          "fg": "rgb(26, 28, 30)",
+          "bg": "rgb(255, 255, 255)"
+        },
+        "overlayBg": "rgba(0, 0, 0, 0.32)"
+      }
+    },
+    {
+      "step": "dark_contrast",
+      "ok": true,
+      "ratios": {
+        "title": 14.21,
+        "cancel": 7.5,
+        "confirm": 7.54
+      },
+      "colors": {
+        "title": {
+          "fg": "rgb(230, 226, 236)",
+          "bg": "rgba(0, 0, 0, 0)"
+        },
+        "cancel": {
+          "fg": "rgb(218, 226, 249)",
+          "bg": "rgb(61, 68, 87)"
+        },
+        "confirm": {
+          "fg": "rgb(6, 32, 95)",
+          "bg": "rgb(157, 180, 255)"
+        },
+        "box": {
+          "fg": "rgb(230, 226, 236)",
+          "bg": "rgb(20, 22, 24)"
+        },
+        "overlayBg": "rgba(0, 0, 0, 0.5)"
+      }
+    }
+  ]
+}

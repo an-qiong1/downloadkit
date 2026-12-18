@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### 日常循环第一批：legacy 弹窗样式统一 + chip 触控区 + 中间宽度走查（2026-12-18 晚）
+
+- **legacy 两套弹窗样式统一（第 3 步遗留）**：收藏页弹窗（`.modal-overlay` / `.modal-box` / `.modal-title` / `.modal-footer`）与全局确认弹窗（`.ui-modal-mask` / `.ui-modal` / …）此前是两套并存的 CSS 壳 —— 行为早已统一（Esc 关闭、遮罩关闭、焦点陷阱、焦点归还），但样式是两样：legacy 弹窗按钮是方角裸 `.btn`，uiConfirm 是胶囊 `.ui-modal-btn`，同一个软件里两种弹窗长相。本轮把 legacy 的壳类名并入 `.ui-modal-*` 规则组（一条规则两处用）并删掉重复规则，legacy 按钮改用 `.ui-modal-btn` / `.ui-modal-ok`；`.modal-footer` 保留一条独立规则只放 `margin-top`。
+  - 真机验收（真实后端 + 真实浏览器，真实点侧栏进收藏页再开弹窗）：遮罩 `ui-modal-fade` 入场、盒子 `ui-modal-pop` 入场、盒宽 460px、取消按钮圆角 999px 高 44px、主按钮 primary 配色白字；亮色对比度 14.21 / 7.50 / 7.54、暗色 14.21 / 7.50 / 7.54，全部 ≥4.5:1；点取消后弹窗真的关闭。
+  - 缓存戳 bump：`main.css` 20261217r→20261218a、`collections.js` 20261217o→20261218a。
+- **chip 触控区 30px → 32px**：真机逐个量 `.seg-chip` 的 computed 高度，发现 MD3 filter chip 标准是 32px，但算下来只有 30px（12px 行高 + 6px×2 padding + 2px 边框）。订阅页 12 处 + 设置页 7 处共 19 个可点元素触控区偏小（鼠标点无碍、触摸屏上低于建议值）。`.seg-chip` 补 `min-height: 32px`，只补最小高度不改行高字号，视觉比例不变；真机复验设置页 7 个 chip 高度实测全为 32px。
+- **中间宽度 521–699px 真机走查（补文档遗留的空白）**：新增 `scripts/probe/midwidth_probe.py`，六主页面 × 390/560/640/699/1280 五档宽度取真实 DOM 指标，30 项全过、**无横向溢出、无文字截断**。探针顺带覆盖「文字截断」与「触控区过小」两类检查 —— 正是它找出了上面的 chip 问题。
+- 回归：`tests/test_modal_chip_unify.py`（4 项），并做负控（临时删掉 `min-height` 后行为级断言必红）。全量 pytest 1922 passed / 6 skipped。
+- 核实后有意不动：抖音单作品链路产物落 `videos\` 根目录、作者批量链路落 `videos\<作者名>\`，是两条链路的历史不一致（改它会让作品索引旧路径失效且可能产生重复文件）；「`.preview-video-info` / `.preview-video-placeholder` 在 CSS 无规则」经核实是文档过时（JS 与 CSS 两边都无此类名）。
+
 ### 插件真机闭环验收 + B 站文件大小修复（2026-12-18 晚）
 
 - **首次真机端到端验通插件→桌面软件全链路**：新增探针 `scripts/probe/plugin_e2e_loop_probe.py`（B 站）与 `scripts/probe/plugin_douyin_e2e_probe.py`（抖音），均用真实 Edge（channel=msedge）加载仓库 `extension/` 真实 MV3，走真实网页 → content script 上报 → 真实 background 消息提交 → 真实后端任务 → 磁盘产物校验，全程非 mock。
