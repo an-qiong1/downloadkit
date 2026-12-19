@@ -20,6 +20,7 @@ import logging
 import httpx
 
 from downloadkit.video_service import detect_platform
+from downloadkit.batch_adapter import resolve_author_root
 from downloadkit.bilibili import parse_bilibili, download_bilibili_video
 from downloadkit.youtube import parse_youtube, download_youtube_video
 from downloadkit.xiaohongshu import parse_xiaohongshu, download_xhs_content
@@ -40,6 +41,35 @@ from downloadkit.routes.music import VideoParseRequest
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _locate_result_file(filename: str):
+    """在扁平分类目录或统一归档作者目录下定位刚下载的产物文件。
+
+    抖音单作品/批量下载在统一归档后落 <作者>/<videos|images|animated>/，
+    旧的 B 站/YouTube/generic 仍是顶层 videos/。找不到返回 None。
+    """
+    for subdir in ('videos', 'animated', 'images', 'music'):
+        fpath = get_download_subdir(subdir) / filename
+        if fpath.exists() and fpath.is_file():
+            return fpath
+    base = get_download_dir()
+    try:
+        top_entries = list(base.iterdir())
+    except OSError:
+        top_entries = []
+    for author in top_entries:
+        try:
+            if not author.is_dir() or author.name in (
+                    'videos', 'animated', 'images', 'music'):
+                continue
+        except OSError:
+            continue
+        for subdir in ('videos', 'animated', 'images', 'music'):
+            fpath = author / subdir / filename
+            if fpath.is_file():
+                return fpath
+    return None
 
 
 class VideoDownloadRequest(BaseModel):
@@ -253,6 +283,7 @@ async def api_video_download(req: VideoDownloadRequest):
                 content = await fetch_content(url)
                 filepaths = await download_content(
                     content,
+                    resolve_author_root(content.author, content.author_sec_uid),
                     merge_motion_photo=req.merge_motion_photo,
                     apple_live_photo=req.apple_live_photo,
                     task_id=task_id,
@@ -314,11 +345,9 @@ async def api_video_download(req: VideoDownloadRequest):
             try:
                 _real_total = 0
                 for fn in filenames:
-                    for subdir in ('videos', 'animated', 'images', 'music'):
-                        fpath = get_download_subdir(subdir) / fn
-                        if fpath.exists() and fpath.is_file():
-                            _real_total += fpath.stat().st_size
-                            break
+                    fpath = _locate_result_file(fn)
+                    if fpath is not None:
+                        _real_total += fpath.stat().st_size
                 if _real_total > 0:
                     task.file_size = _real_total
                     task.downloaded_size = _real_total
@@ -343,12 +372,10 @@ async def api_video_download(req: VideoDownloadRequest):
                 for fn in filenames:
                     # 根据平台确定文件路径
                     if platform == 'douyin':
-                        # 动图文件在animated目录，视频在videos目录
-                        for subdir in ['animated', 'videos', 'images']:
-                            fpath = get_download_subdir(subdir) / fn
-                            if fpath.exists():
-                                total_size += fpath.stat().st_size
-                                break
+                        # 统一归档后落 <作者>/<分类>/，兼容旧的扁平分类目录
+                        fpath = _locate_result_file(fn)
+                        if fpath is not None:
+                            total_size += fpath.stat().st_size
                     else:
                         fpath = get_download_subdir('videos') / fn
                         if fpath.exists():
@@ -772,7 +799,7 @@ async def api_batch_download(req: BatchDownloadRequest):
                     
                     if platform == 'douyin':
                         content = await fetch_content(url)
-                        filepaths = await download_content(content, merge_motion_photo=req.merge_motion_photo, task_id=task_id, rename_strategy=rename_strategy)
+                        filepaths = await download_content(content, resolve_author_root(content.author, content.author_sec_uid), merge_motion_photo=req.merge_motion_photo, task_id=task_id, rename_strategy=rename_strategy)
                         _downloads[task_id]["files"].extend([fp.name for fp in filepaths])
                     
                     elif platform == 'bilibili':

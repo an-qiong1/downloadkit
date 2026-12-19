@@ -77,6 +77,48 @@ def _scan_files_sync(download_dir):
                 "size": size, "time": mtime,
                 "category": subdir, "category_label": label,
             })
+
+    # 作者归档目录：<作者目录>/<分类子目录>/<文件>（2026-12-18 统一归档）。
+    # 顶层的 videos/images/animated 保持上面的扁平扫描；其余非隐藏顶层目录
+    # 当作作者目录，再往里扫一层分类子目录；非媒体文件（如批量清单 jsonl）跳过。
+    # 作者名单独显示在路径里，文件页仍按 mtime 平铺，排序与删除/打开链路不变。
+    try:
+        top_entries = list(os.scandir(download_dir))
+    except OSError:
+        top_entries = []
+    for top in top_entries:
+        try:
+            if not top.is_dir() or top.name in categories or top.name.startswith((".", "_")):
+                continue
+        except OSError:
+            continue
+        for subdir, label in categories.items():
+            cat_path = Path(top.path) / subdir
+            if not cat_path.is_dir():
+                continue
+            entries = []
+            try:
+                with os.scandir(cat_path) as it:
+                    for de in it:
+                        try:
+                            if not de.is_file():
+                                continue
+                            if Path(de.name).suffix.lower() not in media_exts:
+                                continue
+                            st = de.stat()  # 只 stat 一次
+                            entries.append((st.st_mtime, de.name, st.st_size))
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+            entries.sort(reverse=True)
+            for mtime, name, size in entries:
+                files.append({
+                    "name": name, "path": f"{top.name}/{subdir}/{name}",
+                    "size": size, "time": mtime,
+                    "category": subdir, "category_label": label,
+                })
+
     # 根目录未分类文件
     entries = []
     with os.scandir(download_dir) as it:

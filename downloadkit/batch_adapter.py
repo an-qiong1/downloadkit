@@ -33,7 +33,7 @@ from typing import Optional
 
 from .creator_collector import WorkRef
 from .logger import get_logger
-from .utils import sanitize_filename
+from .utils import get_download_dir, sanitize_filename
 
 logger = get_logger("batch_adapter")
 
@@ -92,6 +92,18 @@ def resolve_author_dir(base_dir: str | Path, nickname: str,
     不靠目录名。
     """
     return Path(base_dir) / safe_author_dir(nickname, sec_uid)
+
+
+def resolve_author_root(nickname: str, sec_uid: str = "") -> Path:
+    """算这个作者的作品该落哪个根目录（下载根下的作者目录）。
+
+    统一归档口径：所有抖音作品都落
+    ``<下载根>/<作者目录>/{videos,images,animated}/``。
+    目录名清洗完全复用 safe_author_dir()（非法字符 / 空回落 / 60 字封顶 /
+    尾部点空格），不另写一套。拿不到昵称时回落 ``author_<sec_uid前12>``；
+    昵称与 sec_uid 都为空才退到 ``unknown_author``。
+    """
+    return resolve_author_dir(get_download_dir(), nickname, sec_uid)
 
 
 def make_download_one(

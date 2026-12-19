@@ -32,6 +32,7 @@ from .generic_video import (
     is_direct_media_url,
     build_file_stem,
 )
+from .batch_adapter import resolve_author_root
 from .utils import get_download_dir, get_download_subdir
 from .xiaohongshu import parse_xiaohongshu, download_xhs_content
 from .youtube import parse_youtube, download_youtube_video
@@ -199,9 +200,9 @@ async def download_parsed(
     Args:
         info: parse_url() 的返回（含 raw；raw 为 None 时按 url 重新解析）
         out_dir:
-            - None → 用配置里的下载目录（各平台默认：抖音走分类子目录
-              videos/images/animated、小红书落根目录、其余落 videos/，
-              与 server 行为一致）
+            - None → 抖音走 ``<下载根>/<作者目录>/``（统一归档口径，作者目录由
+              resolve_author_root 按昵称/sec_uid 算），其余平台用默认目录
+              （小红书落根目录、B站/YouTube/generic 落 videos/）
             - 指定 → 产物落 out_dir（抖音例外地会再建分类子目录）
         quality: best/1080/720/480/360（youtube / generic 生效）
         rename_strategy: 重名策略 skip/overwrite/rename，None 从配置读
@@ -219,6 +220,13 @@ async def download_parsed(
     if platform == 'douyin':
         if raw is None:
             raw = await douyin_fetch_content(url)
+        # 统一归档：抖音单作品落 <下载根>/<作者目录>/{videos,images,animated}/
+        # 显式指定 out_dir（如 CLI -o）仍优先，保留调用方语义。
+        if out_dir is None:
+            out_dir = resolve_author_root(
+                getattr(raw, "author", "") or "",
+                getattr(raw, "author_sec_uid", "") or "",
+            )
         return await douyin_download_content(
             raw,
             out_dir,

@@ -748,7 +748,6 @@ async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str):
         (是否成功, task_id, 错误信息)
     """
     from .download_queue import download_queue
-    from .utils import get_download_dir
 
     url = f"https://www.douyin.com/video/{aweme_id}"
     task_id = f"sub_{sec_uid[:12]}_{aweme_id}"
@@ -759,10 +758,16 @@ async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str):
 
     async def _run(task):
         from .douyin import download_content, fetch_content
+        from .batch_adapter import resolve_author_root
 
         content = await fetch_content(url)
+        # 统一归档：订阅链路也落 <下载根>/<作者目录>/，拿不到昵称用入参兜底
+        out_root = resolve_author_root(
+            getattr(content, "author", "") or nickname,
+            getattr(content, "author_sec_uid", "") or sec_uid,
+        )
         filepaths = await download_content(
-            content, get_download_dir(), task_id=task_id
+            content, out_root, task_id=task_id
         )
         names = [fp.name for fp in filepaths] if filepaths else []
         task.filename = names[0] if names else f"{aweme_id}.mp4"

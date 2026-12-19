@@ -57,7 +57,8 @@ async def test_refill_uses_real_file_on_disk(monkeypatch, tmp_path):
     body = block.split("try:", 1)[1]
     body = body.rsplit("except Exception as _e:", 1)[0]
     body = body.replace("logger.warning(f\"[Task] 回填真实文件大小失败: {_e}\")", "")
-    ns = {"get_download_subdir": video_mod.get_download_subdir, "logger": video_mod.logger}
+    ns = {"_locate_result_file": video_mod._locate_result_file,
+          "get_download_subdir": video_mod.get_download_subdir, "logger": video_mod.logger}
     exec(  # noqa: S102 - 复刻生产代码路径，测的是同一段逻辑
         "def _refill(task, filenames):\n" +
         "".join("    " + ln + "\n" for ln in body.splitlines() if ln.strip()),
