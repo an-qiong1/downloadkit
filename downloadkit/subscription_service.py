@@ -758,13 +758,14 @@ async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str):
 
     async def _run(task):
         from .douyin import download_content, fetch_content
-        from .batch_adapter import resolve_author_root
+        from .batch_adapter import resolve_author_root_smart
 
         content = await fetch_content(url)
-        # 统一归档：订阅链路也落 <下载根>/<作者目录>/，拿不到昵称用入参兜底
-        out_root = resolve_author_root(
-            getattr(content, "author", "") or nickname,
+        # 统一归档：订阅链路也落 <下载根>/<作者目录>/，按 sec_uid 认领旧目录，
+        # 作者改名后仍落回原目录，不新建文件夹；拿不到昵称用入参兜底。
+        out_root = resolve_author_root_smart(
             getattr(content, "author_sec_uid", "") or sec_uid,
+            getattr(content, "author", "") or nickname,
         )
         filepaths = await download_content(
             content, out_root, task_id=task_id

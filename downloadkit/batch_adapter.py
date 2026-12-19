@@ -102,8 +102,71 @@ def resolve_author_root(nickname: str, sec_uid: str = "") -> Path:
     目录名清洗完全复用 safe_author_dir()（非法字符 / 空回落 / 60 字封顶 /
     尾部点空格），不另写一套。拿不到昵称时回落 ``author_<sec_uid前12>``；
     昵称与 sec_uid 都为空才退到 ``unknown_author``。
+
+    ⚠ 这是「纯按昵称」的底层函数，作者改名会算出新目录。**有历史作品的
+    作者请用 resolve_author_root_smart()**，它会按 sec_uid 认领旧目录。
     """
     return resolve_author_dir(get_download_dir(), nickname, sec_uid)
+
+
+# 分类子目录名——不算作者目录，认领时要跳过
+_CATEGORY_DIRS = {"videos", "images", "animated", "music", "未分类"}
+
+
+def find_claimed_author_dir(sec_uid: str, base_dir: Optional[str | Path] = None) -> str:
+    """按 sec_uid 从作品索引里找出该作者**已经在用的**作者目录名。
+
+    用途：作者改名后仍落回原目录，不新建文件夹、不造成「同一作者两个目录」。
+    目录名存在作品索引 aweme_index.paths 里（下载根下的第一层）。
+    认不到（新作者 / 索引里还是扁平布局）返回空串。
+
+    base_dir 可覆盖下载根（测试/注入场景用），默认取配置里的下载根。
+    只依赖 work_index 的只读查询，不改任何状态。
+    """
+    if not sec_uid:
+        return ""
+    try:
+        from .work_index import get_work_index
+        wi = get_work_index()
+        with wi._connect() as conn:
+            rows = conn.execute(
+                "SELECT paths FROM aweme_index WHERE author_sec_uid=? AND status IN ('done','downloading','missing')",
+                (sec_uid,),
+            ).fetchall()
+    except Exception as exc:  # 索引异常不能阻断下载
+        logger.warning(f"认领作者目录失败（sec_uid={sec_uid[:12]}）：{exc}")
+        return ""
+
+    root = Path(base_dir or get_download_dir()).resolve()
+    for row in rows:
+        for raw in (row["paths"] or "").split("\n"):
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                rel = Path(raw).resolve().relative_to(root)
+            except (ValueError, OSError):
+                continue
+            # rel 形如 <作者>/videos/x.mp4 或 videos/x.mp4（扁平旧布局）
+            parts = rel.parts
+            if len(parts) >= 2 and parts[0] not in _CATEGORY_DIRS:
+                return parts[0]
+    return ""
+
+
+def resolve_author_root_smart(sec_uid: str, nickname: str = "",
+                              base_dir: Optional[str | Path] = None) -> Path:
+    """作者目录解析（推荐入口）：先按 sec_uid 认领旧目录，认不到才按昵称算。
+
+    这样作者改名（如「王真乐」改叫「阿延」）后，新作品仍落已有的
+    ``<下载根>/<旧目录名>/``，不会新建「阿延/」造成同一作者两个目录分裂。
+    base_dir 可覆盖下载根（测试/注入场景），默认取配置里的下载根。
+    """
+    base = Path(base_dir) if base_dir is not None else Path(get_download_dir())
+    claimed = find_claimed_author_dir(sec_uid, base)
+    if claimed:
+        return base / claimed
+    return resolve_author_dir(base, nickname, sec_uid)
 
 
 def make_download_one(

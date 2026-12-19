@@ -20,7 +20,7 @@ import logging
 import httpx
 
 from downloadkit.video_service import detect_platform
-from downloadkit.batch_adapter import resolve_author_root
+from downloadkit.batch_adapter import resolve_author_root_smart
 from downloadkit.bilibili import parse_bilibili, download_bilibili_video
 from downloadkit.youtube import parse_youtube, download_youtube_video
 from downloadkit.xiaohongshu import parse_xiaohongshu, download_xhs_content
@@ -283,7 +283,7 @@ async def api_video_download(req: VideoDownloadRequest):
                 content = await fetch_content(url)
                 filepaths = await download_content(
                     content,
-                    resolve_author_root(content.author, content.author_sec_uid),
+                    resolve_author_root_smart(content.author_sec_uid, content.author),
                     merge_motion_photo=req.merge_motion_photo,
                     apple_live_photo=req.apple_live_photo,
                     task_id=task_id,
@@ -799,7 +799,7 @@ async def api_batch_download(req: BatchDownloadRequest):
                     
                     if platform == 'douyin':
                         content = await fetch_content(url)
-                        filepaths = await download_content(content, resolve_author_root(content.author, content.author_sec_uid), merge_motion_photo=req.merge_motion_photo, task_id=task_id, rename_strategy=rename_strategy)
+                        filepaths = await download_content(content, resolve_author_root_smart(content.author_sec_uid, content.author), merge_motion_photo=req.merge_motion_photo, task_id=task_id, rename_strategy=rename_strategy)
                         _downloads[task_id]["files"].extend([fp.name for fp in filepaths])
                     
                     elif platform == 'bilibili':

@@ -266,7 +266,7 @@ def douyin(input_text: str, output: str | None):
         console.print("[red]未在输入中找到抖音链接[/red]")
         return
 
-    from .batch_adapter import resolve_author_root
+    from .batch_adapter import resolve_author_root_smart
 
     console.print(f"[bold]解析抖音链接:[/bold] [cyan]{url}[/cyan]")
 
@@ -294,8 +294,8 @@ def douyin(input_text: str, output: str | None):
     console.print(f"\n[bold]下载中...[/bold]")
     with console.status(f"[bold]下载{type_label}..."):
         try:
-            target = output if output else resolve_author_root(
-                content.author, getattr(content, "author_sec_uid", "") or "")
+            target = output if output else resolve_author_root_smart(
+                getattr(content, "author_sec_uid", "") or "", content.author)
             paths = run_async(download_content(content, target))
         except ValueError as e:
             console.print(f"[red]下载失败: {e}[/red]")

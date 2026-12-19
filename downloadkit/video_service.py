@@ -32,7 +32,7 @@ from .generic_video import (
     is_direct_media_url,
     build_file_stem,
 )
-from .batch_adapter import resolve_author_root
+from .batch_adapter import resolve_author_root_smart
 from .utils import get_download_dir, get_download_subdir
 from .xiaohongshu import parse_xiaohongshu, download_xhs_content
 from .youtube import parse_youtube, download_youtube_video
@@ -223,9 +223,9 @@ async def download_parsed(
         # 统一归档：抖音单作品落 <下载根>/<作者目录>/{videos,images,animated}/
         # 显式指定 out_dir（如 CLI -o）仍优先，保留调用方语义。
         if out_dir is None:
-            out_dir = resolve_author_root(
-                getattr(raw, "author", "") or "",
+            out_dir = resolve_author_root_smart(
                 getattr(raw, "author_sec_uid", "") or "",
+                getattr(raw, "author", "") or "",
             )
         return await douyin_download_content(
             raw,

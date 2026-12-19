@@ -7,6 +7,13 @@
 
 ## [Unreleased]
 
+### 订阅作者名显网名 + 改名认领旧目录（2026-12-19）
+
+- **订阅显示网名**：订阅库里 nickname 是「王真乐」，但探针证据显示页面 `<title>` 是「王真乐的抖音」（备注/认证名），而 DOM `h1` / `user-info` / 作品作者全是「阿延」（真实网名）。当前抓取逻辑 `_extract_creator_meta` 用 h1/user-info 抓的是对的「阿延」，库里「王真乐」是历史脏数据。已备份 `subscriptions.db`（`.bak_20261219_180934`）后把该条 nickname 改为「阿延」，真机订阅页现显示「阿延」。新增测试钉死抓取 JS 不取 `document.title`。
+- **改名不新建目录（真实隐患）**：原 `resolve_author_root` 目录名纯按 nickname 算，作者改名后新作品落新目录、历史留旧目录，会分裂。新增 `find_claimed_author_dir(sec_uid, base_dir)`（按 sec_uid 从作品索引 aweme_index.paths 取已用作者目录名，跳过分类目录与扁平旧布局）+ `resolve_author_root_smart(sec_uid, nickname, base_dir)`（先认领旧目录，认不到才按昵称算；base_dir 支持注入）。六处落盘调用点（douyin.fetch/download_video、video_service、routes/video 两处、subscription_service、cli、agent_service）全改走 smart，注意参数顺序从 (nickname, sec_uid) 改为 (sec_uid, nickname)。
+- 真机验证：传真实 sec_uid + 新昵称「阿延」→ smart 返回已存在的 `王真乐/`（71 个作品），不新建「阿延」；「阿延/」仅残留 2 个历史 `_batch_*.jsonl`（统一归档既定边界，原地保留不动）。
+- 测试：新增 `tests/test_author_rename.py`（4 项：改名认领、新作者回退、扁平布局跳过、抓取不取 title）；同步更新 `tests/test_cli_video.py` / `test_agent_service.py` 的 patch 目标。定向 38 passed、全量 pytest `1965 passed / 6 skipped`。
+
 ### 文件页去分组：平铺按下载时间排序（2026-12-19）
 
 - **需求**：软件「下载→已完成」列表不要按创作者分组（12-19 早些时候加的分组折叠不合适），改成全部文件平铺、按下载时间(mtime)全局倒序；磁盘上的作者目录保留（资源管理器里照常分类）。

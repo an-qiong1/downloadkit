@@ -29,7 +29,7 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from .batch_adapter import make_download_one, resolve_author_dir
+from .batch_adapter import make_download_one, resolve_author_root_smart
 from .exceptions import CancelException, PauseException
 from .logger import get_logger
 
@@ -531,8 +531,8 @@ async def _run_douyin_creator(
             registry.finish(rec.task_id, "failed")
             return
 
-        # 用真实昵称定最终目录（batch_adapter.resolve_author_dir）
-        out_root = resolve_author_dir(download_root, plan.nickname, sec_uid)
+        # 定最终目录：按 sec_uid 认领该作者已在用的目录（改名不新建），认不到才用昵称。
+        out_root = resolve_author_root_smart(sec_uid, plan.nickname, base_dir=download_root)
         out_root.mkdir(parents=True, exist_ok=True)
 
         make_download_one_fn = (make_download_one_fn

@@ -2855,8 +2855,8 @@ async def fetch(input_text: str, output_dir: str | Path | None = None, merge_mot
     """一站式解析下载（output_dir=None 表示落下载根/<作者目录>/）"""
     content = await fetch_content(input_text)
     if output_dir is None:
-        from .batch_adapter import resolve_author_root
-        output_dir = resolve_author_root(content.author, content.author_sec_uid)
+        from .batch_adapter import resolve_author_root_smart
+        output_dir = resolve_author_root_smart(content.author_sec_uid, content.author)
     await download_content(content, output_dir, merge_motion_photo, apple_live_photo)
     return content
 
@@ -2868,8 +2868,8 @@ async def fetch_video_info(item_id: str) -> DouyinContent:
 
 async def download_video(content: DouyinContent, output_dir: str | Path | None = None) -> Path:
     if output_dir is None:
-        from .batch_adapter import resolve_author_root
-        output_dir = resolve_author_root(content.author, content.author_sec_uid)
+        from .batch_adapter import resolve_author_root_smart
+        output_dir = resolve_author_root_smart(content.author_sec_uid, content.author)
     files = await download_content(content, output_dir)
     return files[0] if files else None
 

@@ -244,8 +244,8 @@ class TestDownloadParsed:
             return [Path("x.mp4")]
 
         _patch(monkeypatch, "douyin_download_content", fake_dl)
-        _patch(monkeypatch, "resolve_author_root",
-               lambda nick, sec="": Path("root") / f"作者_{nick or sec}")
+        _patch(monkeypatch, "resolve_author_root_smart",
+               lambda sec, nick="": Path("root") / f"作者_{nick or sec}")
         c = SimpleNamespace(author="王真乐", author_sec_uid="SEC1")
         run(download_parsed({"platform": "douyin", "url": "u", "raw": c},
                             out_dir=None, merge_motion_photo=False))
@@ -261,7 +261,7 @@ class TestDownloadParsed:
             return [Path("x.mp4")]
 
         _patch(monkeypatch, "douyin_download_content", fake_dl)
-        _patch(monkeypatch, "resolve_author_root",
+        _patch(monkeypatch, "resolve_author_root_smart",
                lambda *a, **k: pytest.fail("显式 out_dir 不应再算作者目录"))
         c = SimpleNamespace(author="王真乐", author_sec_uid="SEC1")
         run(download_parsed({"platform": "douyin", "url": "u", "raw": c},
