@@ -1159,8 +1159,11 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
    不再一屏塞满所有内容 + 多层 details 嵌套。控件 ID 全部保留，JS 零改动。 */
 .settings-layout {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: var(--md-space-5);
+  /* 2026-12-19 结构重做：内容区收窄居中成稳定一栏，不再在宽屏飘在左上、
+     右侧留一大片空。导航列固定 180px，内容列封顶 820px 后整体居中。 */
+  grid-template-columns: 180px minmax(0, 820px);
+  justify-content: center;
+  gap: var(--md-space-6);
   align-items: start;
 }
 
@@ -1200,21 +1203,32 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 
 .settings-view { display: none; }
 .settings-view.is-active { display: block; animation: adv-reveal var(--md-motion-short) var(--md-ease-standard) both; }
-.settings-view-head { margin-bottom: var(--md-space-4); }
-.settings-view-head h2 {
-  font: var(--md-font-headline);
-  color: var(--md-on-surface);
+/* 分区标题重复：顶栏「设置」+ 左导航高亮项已表明当前分区，内容区再放一个大 h2
+   就是第三层重复标签。隐藏它（DOM 保留，JS/测试不依赖），内容区直接进卡片。 */
+.settings-view-head { display: none; }
+/* 内容末尾与底部操作条之间留白（margin-top:auto 在内容长时会归零，靠它兜底） */
+.settings-view { margin-bottom: var(--md-space-6); }
+
+/* 内容列撑满视口 + 纵向 flex：操作条用 margin-top:auto 顶到底部，
+   内容短时也贴视口底（不像纯 sticky 那样悬在半空），内容长时跟着滚到底。
+   顶栏高度 + 内容区上下 padding 从视口里扣掉。 */
+.settings-content {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--toolbar-height) - 2 * var(--md-space-5));
 }
 
-/* 底部操作条：保存/恢复默认/导入导出，常驻在分类内容下方 */
+/* 底部操作条：保存/恢复默认/导入导出，常驻在内容区底部。
+   配顶部描边像成熟软件的固定操作栏，不再悬浮在内容中间。窄屏四枚按钮两行两列。 */
 .settings-actions {
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: var(--md-space-2);
   flex-wrap: wrap;
-  margin-top: var(--md-space-6);
-  padding-top: var(--md-space-4);
+  padding: var(--md-space-3) 0;
   border-top: 1px solid var(--md-outline-variant);
+  background: var(--md-surface);
 }
 .settings-actions-spacer { flex: 1; min-width: 8px; }
 
@@ -1326,7 +1340,10 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 
 /* 登录行状态：四平台共用同一套状态胶囊，配色与 .status-msg 语义态一致 */
 .login-status {
-  /* 状态胶囊按内容自适应：不再横铺整行抢视觉重心；窄屏放不下时才换行 */
+  /* 状态胶囊按内容自适应：不再横铺整行抢视觉重心；窄屏放不下时才换行。
+     2026-12-19：margin-left:auto 推到行尾，四平台状态右对齐成一列，
+     与左侧按钮区分开，不再和按钮挤在一起。 */
+  margin-left: auto;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;

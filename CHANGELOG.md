@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+### 设置页结构重做：像成熟软件（2026-12-19）
+
+- **诊断**：四子页截图确认「不像成熟软件」是结构问题叠加——① 内容区宽屏飘在左上、右侧一大片空；② 顶栏「设置」+ 左导航高亮项 + 内容区大 h2 三层标签；③ 保存/导出操作条悬浮在内容中间、下面留空；④ 账号页状态胶囊和按钮挤在一起。
+- **改动**：
+  - `.settings-layout` 改 `180px + minmax(0,820px)` 两列 + `justify-content:center`，内容收窄居中成稳定一栏
+  - 隐藏 `.settings-view-head`（分区标题重复，顶栏+左导航已是层级），DOM 保留零 JS 改动
+  - `.settings-content` 改 flex column + `min-height: calc(100vh - 工具栏 - 上下padding)`，`.settings-actions` 用 `margin-top:auto` 贴底：内容短也贴视口底、内容长跟到底
+  - `.login-status` 加 `margin-left:auto`，四平台状态胶囊右对齐成一列
+- 缓存戳 main.css→20261219d。
+- 测试：新增 `tests/test_settings_layout.py`（4 项）；定向 27 passed、全量 pytest `1952 passed / 6 skipped`。
+- 真机量测（真实后端 + 1440/390）：四子页无横向溢出，内容列 820px；账号/代理页操作条贴视口底（y≈876/900），通用/关于页跟内容到底；窄屏无溢出、操作条按钮 2 行两列。
+
 ### 去拼装感：一屏一个页面标题（2026-12-19）
 
 - **诊断**：逐页真机截图发现拼装感根源不是配色（token 已统一），而是**同一个页面名一屏出现两次**——顶栏 `.page-title`（15px）+ 内容区 `.page-head h1`（24px）。下载页没有内容区大标题，看着最顺。
