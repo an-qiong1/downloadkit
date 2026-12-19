@@ -104,7 +104,7 @@ downloadkit/
 ├── Dockerfile               # 容器镜像
 ├── music-dl.cmd             # Windows 快捷启动
 ├── start.bat                # Windows 启动脚本
-├── check_types.py           # 类型检查脚本
+├── archive/probe/check_types.py  # 类型检查脚本（已归档至 archive/probe/）
 ├── PLAN.md                  # 当前开发计划与进度（交接文档）
 ├── PLAN-资源嗅探批量下载.md  # 资源嗅探专项计划
 ├── README.md                # 项目说明
