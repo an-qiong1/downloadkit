@@ -3305,60 +3305,17 @@ details[open] #dir-advanced-arrow {
 }
 
 /* ========== 文件管理模块 ========== */
+/* 2026-12-19：不再按创作者分组，全部文件平铺、按下载时间倒序。
+   列表本身收成一张卡片，行紧凑排列（原 .file-group 的卡片外观 + .file-group-list 的紧凑间距）。 */
 .files-list {
   display: flex;
   flex-direction: column;
-  gap: var(--md-space-4);
-}
-
-/* 文件分组 */
-.file-group {
+  gap: var(--md-space-2);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  padding: var(--md-space-2);
 }
-
-.file-group-header {
-  display: flex;
-  align-items: center;
-  gap: var(--md-space-2);
-  padding: var(--md-space-3) var(--md-space-4);
-  font-size: var(--md-fs-13);
-  font-weight: 600;
-  color: var(--text-primary);
-  background: var(--background);
-  border-bottom: 1px solid var(--border);
-}
-
-.file-group-header [data-lucide] {
-  width: 16px;
-  height: 16px;
-  color: var(--primary);
-}
-
-.file-group-count {
-  margin-left: auto;
-  font-size: var(--md-fs-11);
-  font-weight: 400;
-  color: var(--text-tertiary);
-  background: var(--surface);
-  padding: 2px var(--md-space-2);
-  border-radius: var(--radius-lg);
-}
-
-.file-group-list {
-  display: flex;
-  flex-direction: column;
-}
-
-/* 2026-12-19 文件页按作者分组：组头折叠交互。
-   chevron 旋转靠 .collapsed 类切换，JS 不写内联样式。 */
-.file-group-header.file-group-toggle { cursor: pointer; user-select: none; }
-.file-group-chevron { transition: transform .18s ease; }
-.file-group.collapsed .file-group-chevron { transform: rotate(-90deg); }
-.file-group-list { gap: var(--md-space-2); padding: var(--md-space-2); }
-.file-group-size { margin-left: var(--md-space-3); font-size: var(--md-fs-11); color: var(--text-tertiary); }
 
 /* 文件工具栏 */
 .files-toolbar {

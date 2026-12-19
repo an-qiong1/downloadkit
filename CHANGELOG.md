@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+### 文件页去分组：平铺按下载时间排序（2026-12-19）
+
+- **需求**：软件「下载→已完成」列表不要按创作者分组（12-19 早些时候加的分组折叠不合适），改成全部文件平铺、按下载时间(mtime)全局倒序；磁盘上的作者目录保留（资源管理器里照常分类）。
+- **改动**：`files.js` 删掉 `fileAuthor` / `_fileGroupCollapsed` / 分组渲染 / 组头折叠绑定，改为 `state.files.slice().sort((a,b)=>b.time-a.time)` 全局倒序后平铺。后端 `/api/files` 是分段拼的（顶层分类→各作者→散文件）并非全局倒序，故前端必须自己重排。作者目录名改在行 meta 里显示（知道属于谁但不分组）。方向键/回车取行从 `.file-group-list:not([hidden]) .file-row` 改回 `.file-row`。`main.css` 删 `.file-group*` 死样式，`.files-list` 收成一张卡片。
+- 缓存戳 main.css→20261219f、files.js→20261219b。
+- 测试：新增 `tests/test_files_flat_list.py`（5 项）；定向 78 passed、全量 pytest `1961 passed / 6 skipped`。
+- 真机截图（真实后端 8765）：115 行、0 分组头，时间严格递减（12/19 14:47 → 12/16 → 12/5），作者名在 meta、类别角标/日期/删除按钮保留。
+
 ### 设置项生效方式徽标文案修正（2026-12-19）
 
 - **背景**：复核设置保存逻辑发现界面标记误导——下载目录 / 最大并发标「立即生效」(绿)，但实际要点「保存」才写盘；历史记录条数标「需重启」，但后端 `/api/settings/update` 保存时已调 `download_history.update_max_records()` 热更新，不用重启。唯一真正改了就生效的是开机自启（走单独接口写注册表）。

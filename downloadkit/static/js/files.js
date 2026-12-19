@@ -13,13 +13,9 @@
   // 集合本身没变就直接返回，只有增删/改名才重画。
   var _filesRenderKey = null;
 
-  // 2026-12-19：作者分组的折叠状态（组名 -> true 表示折叠）。
-  // 刷新列表时套用，组头点击只切 DOM 不整段重画，避免行入场动画重放。
-  var _fileGroupCollapsed = {};
-
   function filesRenderKey(files) {
-    // 只比「画出来的东西会不会变」：路径决定分组/图标/行内容，
-    // size 与 time 出现在 meta 里。name 和 category 由 path 推出，不比，省开销。
+    // 只比「画出来的东西会不会变」：路径决定图标/行内容，
+    // size 与 time 出现在 meta 里（time 还决定排序）。name 和 category 由 path 推出，不比，省开销。
     var parts = new Array(files.length);
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
@@ -70,85 +66,50 @@
       emptyEl.hidden = true;
       st.hidden = true;
       
-      // 2026-12-19 改造：按作者目录分组（统一归档后 path 形如
-      // <作者>/videos/x.mp4，第一层即作者）。顶层媒体分类目录与根目录散文件
-      // 没有作者，归到「未分类」组。组间按组内最新文件 mtime 倒序、未分类垫底；
-      // 组内维持 mtime 倒序，新下的永远在最上面。类别仍用图标+角标区分。
-      var _TOP_CATEGORIES = { videos: 1, images: 1, animated: 1, music: 1 };
-      function fileAuthor(path) {
-        var parts = String(path || '').split('/');
-        if (parts.length < 2) return '未分类';
-        if (_TOP_CATEGORIES[parts[0]]) return '未分类';
-        return parts[0];
-      }
-      var groups = {};
-      state.files.forEach(function(f) {
-        var author = fileAuthor(f.path);
-        if (!groups[author]) groups[author] = [];
-        groups[author].push(f);
-      });
-      var groupNames = Object.keys(groups);
-      groupNames.forEach(function(name) {
-        groups[name].sort(function(a, b) { return (b.time || 0) - (a.time || 0); });
-      });
-      groupNames.sort(function(a, b) {
-        if (a === '未分类') return 1;
-        if (b === '未分类') return -1;
-        var ta = groups[a][0].time || 0, tb = groups[b][0].time || 0;
-        return tb - ta;
+      // 2026-12-19：不按创作者分组，全部文件平铺、按下载时间(mtime)全局倒序。
+      // 磁盘上仍按作者目录分类（资源管理器里看得到）；软件里只看「最近下的在最上」。
+      // 后端 /api/files 是分段拼的（顶层分类→各作者→散文件），并非全局倒序，
+      // 所以这里必须自己按 time 重排，不能依赖后端顺序。
+      var sorted = state.files.slice().sort(function(a, b) {
+        return (b.time || 0) - (a.time || 0);
       });
 
       var html = '';
-      groupNames.forEach(function(name, gi) {
-        var items = groups[name];
-        var collapsed = !!_fileGroupCollapsed[name];
-        var totalSize = 0;
-        items.forEach(function(f) { totalSize += (f.size || 0); });
+      sorted.forEach(function(f) {
+        // 类别图标：优先按 category，再按扩展名兜底
+        var icon;
+        if (f.category === 'animated') {
+          icon = 'sparkles';
+        } else if (f.name.endsWith('.mp4') || f.name.endsWith('.webm') || f.name.endsWith('.mov')) {
+          icon = 'film';
+        } else if (f.name.endsWith('.jpg') || f.name.endsWith('.jpeg') || f.name.endsWith('.png') || f.name.endsWith('.webp') || f.name.endsWith('.gif')) {
+          icon = 'image';
+        } else {
+          icon = 'music';
+        }
+        var meta = fmtSize(f.size);
+        var label = f.category_label || '其他';
+        meta += ' · <span class="file-category-tag">' + escHtml(label) + '</span>';
+        var date = new Date(f.time * 1000);
+        meta += ' · ' + date.toLocaleString();
+        if (f.category === 'animated') {
+          meta += ' · <span class="file-category-tag file-category-live">实况照片</span>';
+        }
+        // 作者目录显示在文件名下方（磁盘路径还在，方便知道属于谁，但不分组）
+        var parts = String(f.path || '').split('/');
+        if (parts.length > 2) {
+          meta += ' · ' + escHtml(parts[0]);
+        }
 
-        html += '<div class="file-group' + (collapsed ? ' collapsed' : '') + '" data-gi="' + gi + '">';
-        html += '<div class="file-group-header file-group-toggle" title="点击展开/折叠">';
-        html += '<i data-lucide="chevron-down" class="file-group-chevron"></i>';
-        html += '<i data-lucide="user"></i>';
-        html += '<span class="file-group-name">' + escHtml(name) + '</span>';
-        html += '<span class="file-group-count">' + items.length + ' 个文件</span>';
-        html += '<span class="file-group-size">' + fmtSize(totalSize) + '</span>';
+        html += '<div class="file-row" data-path="' + escAttr(f.path) + '">';
+        html += '<div class="file-checkbox"><input type="checkbox" class="file-select" data-path="' + escAttr(f.path) + '"></div>';
+        // 类别图标本身可点击：打开该文件所在目录
+        html += '<div class="file-icon file-icon-open" data-path="' + escAttr(f.path) + '" title="打开所在位置"><i data-lucide="' + icon + '"></i></div>';
+        html += '<div class="file-info">';
+        html += '<div class="file-name" title="' + escAttr(f.name) + '">' + escHtml(f.name) + '</div>';
+        html += '<div class="file-meta">' + meta + '</div>';
         html += '</div>';
-        html += '<div class="file-group-list" data-gi="' + gi + '"' + (collapsed ? ' hidden' : '') + '>';
-
-        items.forEach(function(f) {
-          // 类别图标：优先按 category，再按扩展名兜底
-          var icon;
-          if (f.category === 'animated') {
-            icon = 'sparkles';
-          } else if (f.name.endsWith('.mp4') || f.name.endsWith('.webm') || f.name.endsWith('.mov')) {
-            icon = 'film';
-          } else if (f.name.endsWith('.jpg') || f.name.endsWith('.jpeg') || f.name.endsWith('.png') || f.name.endsWith('.webp') || f.name.endsWith('.gif')) {
-            icon = 'image';
-          } else {
-            icon = 'music';
-          }
-          var meta = fmtSize(f.size);
-          var label = f.category_label || '其他';
-          meta += ' · <span class="file-category-tag">' + escHtml(label) + '</span>';
-          var date = new Date(f.time * 1000);
-          meta += ' · ' + date.toLocaleString();
-          if (f.category === 'animated') {
-            meta += ' · <span class="file-category-tag file-category-live">实况照片</span>';
-          }
-
-          html += '<div class="file-row" data-path="' + escAttr(f.path) + '">';
-          html += '<div class="file-checkbox"><input type="checkbox" class="file-select" data-path="' + escAttr(f.path) + '"></div>';
-          // 类别图标本身可点击：打开该文件所在目录
-          html += '<div class="file-icon file-icon-open" data-path="' + escAttr(f.path) + '" title="打开所在位置"><i data-lucide="' + icon + '"></i></div>';
-          html += '<div class="file-info">';
-          html += '<div class="file-name" title="' + escAttr(f.name) + '">' + escHtml(f.name) + '</div>';
-          html += '<div class="file-meta">' + meta + '</div>';
-          html += '</div>';
-          html += '<button class="icon-btn file-delete-btn" data-path="' + escAttr(f.path) + '" title="删除"><i data-lucide="trash-2"></i></button>';
-          html += '</div>';
-        });
-
-        html += '</div>';
+        html += '<button class="icon-btn file-delete-btn" data-path="' + escAttr(f.path) + '" title="删除"><i data-lucide="trash-2"></i></button>';
         html += '</div>';
       });
 
@@ -156,21 +117,6 @@
       
       // 初始化新添加的Lucide图标（收窄到列表容器：全文档会重建 2000+ 图标）
       lucide.createIcons({ root: listEl });
-
-      // 组头折叠：只切 DOM，不整段重画（避免行动画重放 / 事件重绑）。
-      // 折叠态记在 _fileGroupCollapsed，下次刷新仍保留。
-      $$('.file-group', listEl).forEach(function(group) {
-        var name = groupNames[+group.dataset.gi];
-        var head = group.querySelector('.file-group-toggle');
-        if (!head) return;
-        head.addEventListener('click', function() {
-          var box = group.querySelector('.file-group-list');
-          var nowCollapsed = !box.hidden;
-          box.hidden = nowCollapsed;
-          group.classList.toggle('collapsed', nowCollapsed);
-          _fileGroupCollapsed[name] = nowCollapsed;
-        });
-      });
       
       // Windows 式交互：单击选中行（只是高亮+勾选，不打开），双击才打开文件。
       // 单行内按钮（打开位置/删除）不触发选中逻辑。
@@ -262,8 +208,8 @@
   
   // 方向键移动焦点行（Windows 式：单选高亮；Ctrl 叠加多选）
   function focusFileRow(idx, additive) {
-    // 折叠组里的行不可见，不参与方向键导航
-    var rows = $$('.file-group-list:not([hidden]) .file-row');
+    // 平铺列表：所有行都可见，全部参与方向键导航
+    var rows = $$('.file-row');
     if (!rows.length) return;
     idx = Math.max(0, Math.min(rows.length - 1, idx));
     _filesFocusIdx = idx;
@@ -557,7 +503,7 @@
       focusFileRow(_filesFocusIdx + (e.key === 'ArrowDown' ? 1 : -1), e.ctrlKey || e.metaKey);
     } else if (e.key === 'Enter') {
       if (t && t.closest && t.closest('button, a, [role="button"], input, textarea, select')) return;
-      var rows = $$('.file-group-list:not([hidden]) .file-row');
+      var rows = $$('.file-row');
       if (_filesFocusIdx >= 0 && _filesFocusIdx < rows.length) {
         e.preventDefault();
         openFilePath(rows[_filesFocusIdx].dataset.path);
