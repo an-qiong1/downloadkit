@@ -3322,6 +3322,14 @@ details[open] #dir-advanced-arrow {
   flex-direction: column;
 }
 
+/* 2026-12-19 文件页按作者分组：组头折叠交互。
+   chevron 旋转靠 .collapsed 类切换，JS 不写内联样式。 */
+.file-group-header.file-group-toggle { cursor: pointer; user-select: none; }
+.file-group-chevron { transition: transform .18s ease; }
+.file-group.collapsed .file-group-chevron { transform: rotate(-90deg); }
+.file-group-list { gap: var(--md-space-2); padding: var(--md-space-2); }
+.file-group-size { margin-left: var(--md-space-3); font-size: var(--md-fs-11); color: var(--text-tertiary); }
+
 /* 文件工具栏 */
 .files-toolbar {
   display: flex;

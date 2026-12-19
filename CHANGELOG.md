@@ -17,7 +17,8 @@
 - **「文件」页与产物定位**：`routes/files.py` 的 `_scan_files_sync` 在原有顶层扁平扫描后，追加扫描顶层作者目录/`未分类` 下 `<分类>/` 媒体文件（返回相对路径 `<顶层目录>/<分类>/<文件名>`，跳过隐藏/`_` 前缀与 `_batch_*.jsonl` 等非媒体文件）；`routes/video.py` 新增 `_locate_result_file` 兼容新旧路径，回填任务 `file_size`/`downloaded_size` 与下载历史 `total_size`。
 - **测试**：新增 `tests/test_author_archive.py`（13 项：`resolve_author_root`、空/危险昵称、`download_parsed` 作者目录/空昵称回落/显式 `out_dir` 优先、`_scan_files_sync`、`_locate_result_file`、迁移 dry-run/apply/冲突/幂等；负控去掉 `download_parsed` 作者目录逻辑时 3 项相关测试失败）。全量 pytest 1936 passed / 6 skipped / 0 failed（89.34s；5 条均为 on_event / httpx 弃用告警）
 - **真机验收（2026-12-19，真实后端 127.0.0.1:8765 + 真实 headless Edge）**：资源解析页粘贴 `https://www.douyin.com/video/7712737964660477224` → 解析 → 点下载 → 按钮「已下载」；产物落新作者目录 `@暴暴龙Bombloong/videos/`（11,268,474 B）；`/api/files` 与「文件」页 UI 均查到该文件；任务 `file_size`/`downloaded_size` 回填 11,268,474。记录：`工作空间/temp/统一归档-真机验收-2026-12-19.json`。
-- **边界**：「文件」页仍按 mtime 平铺，未做按作者分组视图（可选加分项）；作者改名不改已建目录名；`author_MS4wLjABAAAA` 兜底命名规则未改。
+- **「文件」页按作者分组（2026-12-19，可选加分项已落地）**：`downloadkit/static/js/files.js` 按 `path` 第一层（作者目录）聚合，顶层媒体分类目录与根目录散文件归「未分类」；组间按组内最新文件 mtime 倒序、未分类垫底，组内维持 mtime 倒序。组头点击折叠，chevron 靠 `.collapsed` 类旋转，折叠态刷新后保留；方向键导航自动跳过折叠组里的行。样式复用已有 `.file-group` 系列，`main.css` 只补 5 条折叠交互规则；后端 `/api/files` 契约与 CLI 不动。真机（真实后端 8765）实测 4 组：@暴暴龙Bombloong 1 / 林亦LYi 1 / 王真乐 57 / 未分类 56，共 115 行；折叠、chevron 旋转、刷新保持、全选计数（115）均通过。全量 pytest 1973 passed / 7 skipped / 0 failed。
+- **边界**：作者改名不改已建目录名；`author_MS4wLjABAAAA` 兜底命名规则未改。
 
 ### 日常循环第一批：legacy 弹窗样式统一 + chip 触控区 + 中间宽度走查（2026-12-18 晚）
 
