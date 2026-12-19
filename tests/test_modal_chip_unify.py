@@ -117,6 +117,16 @@ def test_seg_chip_touch_target_is_md3_32px():
 
 
 def test_cache_stamps_bumped():
-    """改了 CSS/JS 必须同步 bump index.html 的 ?v= 戳。"""
-    assert "css/main.css?v=20261218a" in HTML
-    assert "js/collections.js?v=20261218a" in HTML
+    """改了 CSS/JS 必须同步 bump index.html 的 ?v= 戳。
+
+    只校验「戳存在且格式合法」(YYYYMMDD + 小写字母)，不写死具体版本 ——
+    否则每次 bump 都要回来改测试，且写死值并不能证明戳比代码新。
+    戳被误删、留空或写成乱串仍会被这里抓住。
+    """
+    import re
+    for asset in ("main.css", "collections.js"):
+        m = re.search(rf"{re.escape(asset)}\?v=([0-9a-z]+)", HTML)
+        assert m, f"{asset} 没有 ?v= 缓存戳"
+        stamp = m.group(1)
+        assert re.fullmatch(r"\d{8}[a-z]", stamp), \
+            f"{asset} 缓存戳格式非法：{stamp!r}（应为 8位日期+小写字母，如 20261218a）"
