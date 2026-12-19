@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### 首屏示例引导 + 失败胶囊换行 + 资源页规则收敛（2026-12-19）
+
+- **B1 首屏示例引导**：音乐页搜索框下加 `#music-examples`（晴天 / 孤勇者 / 周杰伦），资源页加 `#resource-examples`（抖音作品 / B站视频，真实公开链接）。chip 可点，点了填入输入框——音乐页填入即搜索，资源页填入后用户点箭头解析（与手动粘贴同路径）。这是「打开只有一个框、不知道能干嘛」的一键上手入口，不是重复说明文字。
+- **B2 失败胶囊换行**：`.login-status.is-error` 改 `white-space: normal` + `overflow-wrap: anywhere` + `text-overflow: clip`，长失败文案（如「检查失败: 无法连接后端…」）窄屏整段换行、不截断；正常态仍单行省略。
+- **B3 资源页规则收敛**：删掉与 placeholder 重复的 `.resource-hint` 灰字，多行规则并入引导区 `.quick-examples-tip`（「每行一个链接，自动批量解析」）。
+- 样式走 token、chip 触控区 32px；缓存戳 main.css→20261219b、music.js/resource.js→20261219a。
+- 测试：新增 `tests/test_quick_examples.py`（6 项静态钉死）；定向 25 passed、全量 pytest `1944 passed / 6 skipped`。
+- 真机验收（Edge + 静态预览 8800，只验 DOM/样式/填入，不触发真实下载）：3+2 个 chip 填入正常、chip 高 32px；超长失败文案 1280 宽单行 22px、390 宽折两行 38px、不溢出无省略号；resource-hint 已删。
+- 新增 `docs/现状清单-2026-12-19.md`：P0 把散在 5 份文档里的遗留项对磁盘逐条核对，收敛成单一现状依据，标清已修 / 真没做 / 需用户真机配合 / 建议别做。
+
 ### 抖音作品统一归档：作者目录落盘 + 历史目录迁移（2026-12-18 晚，测试补记 2026-12-19）
 
 - **一个作者一个目录**：`downloadkit/batch_adapter.py` 新增 `resolve_author_root(nickname, sec_uid)`（复用 `safe_author_dir`，昵称优先、空昵称回落 `author_<sec_uid前12>`、非法字符清洗与 60 字封顶不变）。`downloadkit/video_service.py` 的 `download_parsed()` 抖音分支在 `out_dir is None` 时传入作者根目录，产物落 `<下载根>/<作者目录>/{videos,images,animated}/`；显式 `out_dir`（如 CLI `-o`）仍优先。

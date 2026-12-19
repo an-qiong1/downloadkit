@@ -96,6 +96,16 @@
     musicClear.classList.remove('show');
     musicInput.focus();
   });
+
+  // 首屏示例 chip：填入搜索框并直接搜索（等于用户自己输入+点箭头）
+  $$('#music-examples .quick-chip').forEach(function(chip) {
+    chip.addEventListener('click', function() {
+      musicInput.value = chip.getAttribute('data-example') || '';
+      musicClear.classList.toggle('show', musicInput.value.length > 0);
+      musicInput.focus();
+      handleMusicInput();
+    });
+  });
   
   function handleMusicInput() {
     var input = $('#music-input').value.trim();

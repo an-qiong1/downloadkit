@@ -53,6 +53,17 @@
     });
   }
   bindParseInput(RESOURCE_TARGET);
+
+  // 首屏示例 chip：填入一条真实公开链接，用户点箭头即解析（与手动粘贴同路径）
+  $$('#resource-examples .quick-chip').forEach(function(chip) {
+    chip.addEventListener('click', function() {
+      var input = $(RESOURCE_TARGET.input);
+      input.value = chip.getAttribute('data-example') || '';
+      $(RESOURCE_TARGET.clear).classList.toggle('show', input.value.length > 0);
+      autoResizeInput(input);
+      input.focus();
+    });
+  });
   
   function handleResourceInput(tgt) {
     tgt = tgt || RESOURCE_TARGET;

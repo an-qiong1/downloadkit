@@ -1338,7 +1338,16 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 }
 .login-status.is-success { color: var(--md-on-success-container); background: var(--md-success-container); }
 .login-status.is-warning { color: var(--md-on-warning-container); background: var(--md-warning-container); }
-.login-status.is-error   { color: var(--md-on-error-container);   background: var(--md-error-container); }
+/* 失败态文案（如「检查失败: 无法连接后端」）常很长，窄屏下整段换行、不截断，
+   与订阅页 .sub-meta-status.is-error 同一口径；正常态仍单行省略。 */
+.login-status.is-error {
+  color: var(--md-on-error-container);
+  background: var(--md-error-container);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
 .login-box {
   margin: 0 0 var(--md-space-2);
   padding: var(--md-space-2) 10px;
@@ -4115,6 +4124,48 @@ details[open] #dir-advanced-arrow {
   color: var(--text-tertiary);
   margin-top: var(--md-space-2);
   padding-left: var(--md-space-1);
+}
+
+/* 首屏示例引导（音乐/资源页）：可点的例子，点了直接填入输入框。
+   不是静态说明文字，是「不知道能干嘛」时的一键上手入口。 */
+.quick-examples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--md-space-2);
+  margin-top: var(--md-space-2);
+  padding-left: var(--md-space-1);
+}
+.quick-examples-label {
+  font-size: var(--md-fs-11);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+.quick-chip {
+  appearance: none;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container-low);
+  color: var(--md-on-surface-variant);
+  padding: var(--md-space-1) var(--md-space-3);
+  min-height: 32px;
+  font: var(--md-font-label-sm);
+  font-family: var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--md-motion-short) var(--md-ease-standard),
+              color var(--md-motion-short) var(--md-ease-standard),
+              border-color var(--md-motion-short) var(--md-ease-standard);
+}
+.quick-chip:hover {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: transparent;
+}
+.quick-chip:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
+.quick-examples-tip {
+  font-size: var(--md-fs-11);
+  color: var(--text-tertiary);
 }
 
 /* 内联批量下载按钮 */

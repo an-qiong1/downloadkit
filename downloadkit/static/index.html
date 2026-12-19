@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-<link rel="stylesheet" href="css/main.css?v=20261219a">
+<link rel="stylesheet" href="css/main.css?v=20261219b">
 <link rel="stylesheet" href="css/plugin.css?v=20261218a">
 </head>
 <body>
@@ -86,6 +86,12 @@
             <button class="search-clear" id="music-clear" title="清空"><i data-lucide="x"></i></button>
             <button class="search-btn" id="music-btn" title="搜索"><i data-lucide="arrow-right"></i></button>
           </div>
+          <div class="quick-examples" id="music-examples">
+            <span class="quick-examples-label">试试</span>
+            <button type="button" class="quick-chip" data-example="晴天">晴天</button>
+            <button type="button" class="quick-chip" data-example="孤勇者">孤勇者</button>
+            <button type="button" class="quick-chip" data-example="周杰伦">周杰伦</button>
+          </div>
         </div>
 
         <div id="music-status" class="status-msg" hidden></div>
@@ -138,7 +144,12 @@
               <button class="search-clear" id="resource-clear" title="清空"><i data-lucide="x"></i></button>
               <button class="search-btn" id="resource-btn" title="解析"><i data-lucide="arrow-right"></i></button>
             </div>
-            <div class="resource-hint">单行回车解析一条；多行每行一个链接，自动批量解析</div>
+            <div class="quick-examples" id="resource-examples">
+              <span class="quick-examples-label">试试</span>
+              <button type="button" class="quick-chip" data-example="https://www.douyin.com/video/7712737964660477224">抖音作品</button>
+              <button type="button" class="quick-chip" data-example="https://www.bilibili.com/video/BV1Ut5RzXEka">B站视频</button>
+              <span class="quick-examples-tip">每行一个链接，自动批量解析</span>
+            </div>
           </div>
 
           <div id="resource-status" class="status-msg" hidden></div>
@@ -717,8 +728,8 @@
      新增全局函数加 ui/dk 前缀；被依赖的工具必须在 utils.js 先定义。改 JS 后同步 bump ?v= 缓存戳。 -->
 <script src="js/utils.js?v=20261217o"></script>
 <script src="js/unified.js?v=20261204a"></script>
-<script src="js/music.js?v=20261217o"></script>
-<script src="js/resource.js?v=20261217o"></script>
+<script src="js/music.js?v=20261219a"></script>
+<script src="js/resource.js?v=20261219a"></script>
 <script src="js/files.js?v=20261219a"></script>
 <script src="js/queue.js?v=20261217o"></script>
 <script src="js/settings.js?v=20261218a"></script>
