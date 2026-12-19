@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+### 抖音作品统一归档：作者目录落盘 + 历史目录迁移（2026-12-18 晚，测试补记 2026-12-19）
+
+- **一个作者一个目录**：`downloadkit/batch_adapter.py` 新增 `resolve_author_root(nickname, sec_uid)`（复用 `safe_author_dir`，昵称优先、空昵称回落 `author_<sec_uid前12>`、非法字符清洗与 60 字封顶不变）。`downloadkit/video_service.py` 的 `download_parsed()` 抖音分支在 `out_dir is None` 时传入作者根目录，产物落 `<下载根>/<作者目录>/{videos,images,animated}/`；显式 `out_dir`（如 CLI `-o`）仍优先。
+- **生产调用点统一**：`routes/video.py`（`/api/video/download`、`/api/video/batch-download`）、`subscription_service._enqueue_video`、`cli.py douyin`、`douyin.fetch/download_video` 未显式指定输出时均传作者目录；底层 `douyin.download_content` / `_resolve_out_dir` 默认行为不变。
+- **迁移脚本** `scripts/migrate_author_dirs.py`：默认 dry-run，`--apply` 才执行；`--download-root` / `--db` / `--subscriptions-db` / `--backup-dir` 可覆盖；先用 SQLite backup API 备份 `work_index.db` 与 `subscriptions.db`；同名冲突不覆盖并报告；每移动一个文件同步改写 `aweme_index.paths`（换行分隔多路径）；只删空目录；结束跑 `WorkIndex.verify_all_done()`。本次已执行：`阿延/{videos,images,animated}` 与 `author_MS4wLjABAAAA/videos` 共 54 个文件 / 53.88 MB 并入 `王真乐/`，更新 22 条索引，生成备份 `work_index.db.bak_20261218_192256`、`subscriptions.db.bak_20261218_192256`。
+- **索引外 65 个扁平文件按用户决策归位**（清单/记录存 `工作空间/temp/统一归档-*.txt`）：2 个 `douyin_<id>` 反查作者归 `王真乐/videos/`；6 个与王真乐已有文件字节一致的重复副本归 `王真乐/images/_重复副本_20261218/`；1 个匹配失败索引记录标题的归 `王真乐/images/`；其余 56 个无作者线索归 `未分类/{videos 3, images 41, animated 12}/`。移动前后总文件数/字节一致（124 个 / 90,835,443 B）。
+- **未动**：`animated/_替换前备份_20261118_1555/` 2 个备份 jpg 原位保留；`阿延/animated/` 2 个、`author_MS4wLjABAAAA/videos/` 1 个 `_batch_*.jsonl` 批发清单原位保留；顶层 `videos/`、`images/`、`music/` 已空。
+- **「文件」页与产物定位**：`routes/files.py` 的 `_scan_files_sync` 在原有顶层扁平扫描后，追加扫描顶层作者目录/`未分类` 下 `<分类>/` 媒体文件（返回相对路径 `<顶层目录>/<分类>/<文件名>`，跳过隐藏/`_` 前缀与 `_batch_*.jsonl` 等非媒体文件）；`routes/video.py` 新增 `_locate_result_file` 兼容新旧路径，回填任务 `file_size`/`downloaded_size` 与下载历史 `total_size`。
+- **测试**：新增 `tests/test_author_archive.py`（13 项：`resolve_author_root`、空/危险昵称、`download_parsed` 作者目录/空昵称回落/显式 `out_dir` 优先、`_scan_files_sync`、`_locate_result_file`、迁移 dry-run/apply/冲突/幂等；负控去掉 `download_parsed` 作者目录逻辑时 3 项相关测试失败）。全量 pytest 1936 passed / 6 skipped / 0 failed（89.34s；5 条均为 on_event / httpx 弃用告警）
+- **真机验收（2026-12-19，真实后端 127.0.0.1:8765 + 真实 headless Edge）**：资源解析页粘贴 `https://www.douyin.com/video/7712737964660477224` → 解析 → 点下载 → 按钮「已下载」；产物落新作者目录 `@暴暴龙Bombloong/videos/`（11,268,474 B）；`/api/files` 与「文件」页 UI 均查到该文件；任务 `file_size`/`downloaded_size` 回填 11,268,474。记录：`工作空间/temp/统一归档-真机验收-2026-12-19.json`。
+- **边界**：「文件」页仍按 mtime 平铺，未做按作者分组视图（可选加分项）；作者改名不改已建目录名；`author_MS4wLjABAAAA` 兜底命名规则未改。
+
 ### 日常循环第一批：legacy 弹窗样式统一 + chip 触控区 + 中间宽度走查（2026-12-18 晚）
 
 - **legacy 两套弹窗样式统一（第 3 步遗留）**：收藏页弹窗（`.modal-overlay` / `.modal-box` / `.modal-title` / `.modal-footer`）与全局确认弹窗（`.ui-modal-mask` / `.ui-modal` / …）此前是两套并存的 CSS 壳 —— 行为早已统一（Esc 关闭、遮罩关闭、焦点陷阱、焦点归还），但样式是两样：legacy 弹窗按钮是方角裸 `.btn`，uiConfirm 是胶囊 `.ui-modal-btn`，同一个软件里两种弹窗长相。本轮把 legacy 的壳类名并入 `.ui-modal-*` 规则组（一条规则两处用）并删掉重复规则，legacy 按钮改用 `.ui-modal-btn` / `.ui-modal-ok`；`.modal-footer` 保留一条独立规则只放 `margin-top`。

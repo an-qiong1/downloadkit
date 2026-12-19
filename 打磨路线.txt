@@ -435,3 +435,28 @@
   * 单作品链路拿得到昵称与 sec_uid（content.author / content.author_sec_uid）。
 - 下一步：新窗口按 §6 提示词执行；开工前只需用户拍板方案 A 还是 C（推荐 C：
   目录名用昵称 + 迁移脚本自动认领历史目录）。
+
+========================================================
+统一归档落地（2026-12-18 晚，AI 续写；测试补记 2026-12-19）
+========================================================
+- 方案 C 落地：作者目录名用昵称（王真乐），旧目录由迁移脚本认领合并。
+- 代码：batch_adapter.resolve_author_root；video_service.download_parsed 抖音分支
+  （out_dir 为空时落作者目录）；routes/video.py、subscription_service.py、cli.py、
+  douyin.py 生产调用点传作者目录；显式 out_dir / -o 仍优先。
+- 迁移脚本：scripts/migrate_author_dirs.py（默认 dry-run；--apply 先 SQLite backup、
+  冲突不覆盖、同步 aweme_index.paths、只删空目录、收尾 verify_all_done）。
+  已执行：阿延/ 与 author_MS4wLjABAAAA/ 54 文件 53.88MB 并入 王真乐/，更新 22 条索引；
+  备份 work_index.db.bak_20261218_192256 / subscriptions.db.bak_20261218_192256。
+- 索引外 65 个扁平文件：2 个反查作者 -> 王真乐/videos；6 个与王真乐已有文件字节一致
+  -> 王真乐/images/_重复副本_20261218/；1 个匹配失败索引记录标题 -> 王真乐/images/；
+  56 个无线索 -> 未分类/{videos 3, images 41, animated 12}。
+- 未动：animated/_替换前备份_20261118_1555/ 2 个 jpg；阿延/animated 与
+  author_MS4wLjABAAAA/videos 下 3 个 _batch_*.jsonl；空目录 videos / images / music。
+- 「文件」页可见性：routes/files.py 扫描顶层作者目录 / 未分类的 <分类>/ 媒体文件；
+  routes/video.py 产物大小回填改用 _locate_result_file（兼容新旧路径）。
+- 测试：新增 tests/test_author_archive.py（13 项，含负控与迁移 dry-run/apply/冲突/幂等）；
+  全量 pytest 1936 passed / 6 skipped / 0 failed（89.34s；5 条均为 on_event / httpx 弃用告警）
+- 真机验收（真实后端 + 真实 headless Edge，粘贴抖音链接 7712737964660477224）：
+  解析 -> 下载 -> 按钮「已下载」，产物落新作者目录/videos/（11,268,474 B），
+  /api/files 与文件页 UI 均可见，任务 file_size / downloaded_size 回填一致。
+- 边界：文件页仍按 mtime 平铺不按作者分组；作者改名不改已建目录名。

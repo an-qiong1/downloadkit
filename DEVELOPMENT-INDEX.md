@@ -14,6 +14,7 @@
 | 插件真机闭环 | **2026-12-18 已端到端验通**：真实 Edge 加载真实插件 v0.5.1，B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」，探针 `scripts/probe/plugin_e2e_loop_probe.py` / `plugin_douyin_e2e_probe.py`；抖音真视频首次验通。Edge MV3 无法静默重载，用户自己 Edge 档仍需手动点一次「重新加载」 |
 | 下载引擎 | 沿用 yt-dlp，不自研；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
 | 网易云 MUSIC_U | 源码已改读环境变量 `DLK_MUSIC_U`；旧 token 仍在 Git 历史/公开 GitHub，用户拍板「历史先不管」，**AI 不擅自重写历史**；建议用户本人重新扫码作废旧 token |
+| 抖音作品归档 | 2026-12-18 统一：一个作者一个目录 `<下载根>/<作者目录>/{videos,images,animated}/`（复用 `batch_adapter.safe_author_dir`，昵称优先，空昵称回落 `author_<sec_uid前12>`）；单作品 / 批量 / 订阅 / CLI 全链路一致，显式 `out_dir` / `-o` 仍优先。历史 `阿延/`、`author_MS4wLjABAAAA/` 已由 `scripts/migrate_author_dirs.py`（默认 dry-run）并入 `王真乐/` 并同步 `aweme_index`；索引外 65 个扁平文件按用户决策分别归 `王真乐/`（9）与 `未分类/`（56），备份子目录与 `_batch_*.jsonl` 原位保留。`/api/files` 的「文件」页扫描作者目录 / `未分类` 目录；产物大小回填按新路径定位 |
 
 ### 产品定位（v1.3 决策，2026-12-06 修订）
 
