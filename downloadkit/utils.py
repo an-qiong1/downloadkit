@@ -741,14 +741,19 @@ async def download_file(
             downloaded_size = 0
             mode = 'wb'
 
+        # 取消标志先记下、跳出 with 再处理：Windows 不允许删除仍被 open() 占用的
+        # 文件，若在 with 块内 unlink 会抛 PermissionError，掩盖真正的
+        # CancelException，导致 .tmp 半截文件残留、任务被误记成 failed。
+        # 暂停不删文件（保留 .tmp 供续传），仍可在块内直接抛。
+        cancelled = False
         with open(temp_path, mode) as f:
             async for chunk in resp.aiter_bytes(chunk_size=8192):
                 if task_id:
                     if download_queue.is_paused(task_id):
                         raise PauseException("下载已暂停")
                     if download_queue.is_cancelled(task_id):
-                        temp_path.unlink(missing_ok=True)
-                        raise CancelException("下载已取消")
+                        cancelled = True
+                        break
 
                 f.write(chunk)
                 downloaded_size += len(chunk)
@@ -761,6 +766,11 @@ async def download_file(
                     p = progress_offset + (downloaded_size / total_size) * progress_span
                     download_queue.update_progress(task_id, min(1.0, max(0.0, p)),
                                                   downloaded_size, total_size)
+
+        # 此时 with 已关闭文件句柄，删除 .tmp 不会再撞 Windows 文件占用。
+        if cancelled:
+            temp_path.unlink(missing_ok=True)
+            raise CancelException("下载已取消")
 
     # 处理文件已存在的情况
     if filepath.exists():
