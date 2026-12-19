@@ -1137,9 +1137,11 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   white-space: nowrap;
 }
 
-.eff-live { color: var(--success); }
+/* eff-save：要点「保存」才生效，但保存后立即生效、不用重启。
+   2026-12-19：原「立即生效」(绿) 误导——下载目录/最大并发其实都要保存；
+   历史记录条数原标「需重启」也过时——后端保存时已热更新。三者统一为「保存后生效」(主色)。 */
+.eff-save { color: var(--md-primary); }
 .eff-restart { color: var(--warning); }
-.eff-next { color: var(--warning); }
 
 /* 设置页 → 解答页的内链 */
 .help-link {

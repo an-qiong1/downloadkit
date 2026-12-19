@@ -23,7 +23,9 @@ HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 SETTINGS = HTML.split('id="panel-settings"')[1].split('id="panel-help"')[0]
 HELP = HTML.split('id="panel-help"')[1].split("<!-- Toast容器 -->")[0]
 
-BADGE_KINDS = {"eff-live", "eff-restart", "eff-next"}
+# 2026-12-19：eff-live「立即生效」误导（其实要点保存）、eff-next 早已不用 → 移除；
+# 新增 eff-save「保存后生效」。eff-restart「需重启」保留（文件重名策略/日志级别确实要重启）。
+BADGE_KINDS = {"eff-save", "eff-restart"}
 
 
 # ---------------- 徽标 ----------------
@@ -38,12 +40,12 @@ def test_badges_all_use_one_class():
         assert kinds <= BADGE_KINDS, f"徽标 {text} 用了未定义的修饰类 {cls}"
 
     texts = {t for _, t in badges}
-    assert texts <= {"立即生效", "需重启", "下次启动生效"}, f"出现新徽标文案：{texts}"
+    assert texts <= {"保存后生效", "需重启", "立即生效", "下次启动生效"}, f"出现新徽标文案：{texts}"
 
-    # 2026-12-07 三级菜单重构：托盘行的「下次启动生效」收进 ⓘ data-tip，
-    # 徽标只剩「立即生效 / 需重启」两种语义，但那句提示本身不能丢
+    # 2026-12-19：下载目录/最大并发/历史记录条数改「保存后生效」(eff-save)，
+    # 文件重名策略/日志级别仍是「需重启」(eff-restart)。托盘「下次启动生效」收在 data-tip。
     present = {t for _, t in badges}
-    assert present == {"立即生效", "需重启"}, present
+    assert present == {"保存后生效", "需重启"}, present
     assert "下次启动生效" in SETTINGS, "托盘的「下次启动生效」提示丢了"
 
 
