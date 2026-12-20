@@ -295,6 +295,8 @@ def test_open_extensions_page_opens_browser_with_no_window_flag(tmp_path, monkey
     exe.write_bytes(b"MZ")
     calls = []
     monkeypatch.setattr(pi, "_find_browser_exe", lambda name: exe)
+    # UIA 地址栏导航是真实浏览器交互，单测里打成桩，只验证启动参数
+    monkeypatch.setattr(pi, "_navigate_browser_to", lambda p, u: False)
     monkeypatch.setattr(pi.subprocess, "Popen",
                         lambda args, **kw: calls.append((args, kw)))
 
@@ -302,20 +304,20 @@ def test_open_extensions_page_opens_browser_with_no_window_flag(tmp_path, monkey
     assert edge["ok"] is True and edge["url"] == "edge://extensions/"
     assert edge["browser"] == "edge"
     args, kw = calls[-1]
-    assert args == [str(exe), "edge://extensions/"]
+    assert args == [str(exe), "--new-window", "edge://extensions/"]
     assert kw.get("creationflags") == CREATE_NO_WINDOW
     assert not any("--load-extension" in str(a) for a in args)
 
     chrome = pi.open_extensions_page("chrome")
     assert chrome["ok"] is True and chrome["url"] == "chrome://extensions/"
     args, kw = calls[-1]
-    assert args == [str(exe), "chrome://extensions/"]
+    assert args == [str(exe), "--new-window", "chrome://extensions/"]
     assert kw.get("creationflags") == CREATE_NO_WINDOW
 
     # auto 按首选浏览器分流；没有可用浏览器时明确提示，不静默失败
     monkeypatch.setattr(pi, "_preferred_browser", lambda: "chrome")
     pi.open_extensions_page("auto")
-    assert calls[-1][0][1] == "chrome://extensions/"
+    assert calls[-1][0][2] == "chrome://extensions/"
     monkeypatch.setattr(pi, "_preferred_browser", lambda: None)
     none = pi.open_extensions_page("auto")
     assert none["ok"] is False and "edge://extensions" in none["message"]
@@ -376,18 +378,22 @@ def test_settings_about_plugin_card_and_script_contract():
     plugin_css = (STATIC / "css" / "plugin.css").read_text(encoding="utf-8")
 
     assert 'href="css/plugin.css?v=' in html, "设置页没引用独立 plugin.css"
+    # 2026-12-20 起插件卡片是独立「浏览器插件」分类，不再塞在「关于」里
+    plugin_view = html.split('data-settings-view="plugin"')[1].split("</section>")[0]
     about = html.split('data-settings-view="about"')[1].split("</section>")[0]
-    assert 'id="plugin-card"' in about, "关于页缺浏览器插件卡片"
+    assert 'id="plugin-card"' in plugin_view, "插件分类页缺浏览器插件卡片"
+    assert 'id="plugin-card"' not in about, "插件卡片应从「关于」迁出"
+    assert 'data-settings-section="plugin"' in html, "设置导航缺「浏览器插件」分类"
     for _id in ("plugin-source-version", "plugin-installed-version",
                 "plugin-host-status", "plugin-browsers", "plugin-install-path",
                 "plugin-registry-status", "plugin-status-message",
                 "plugin-prepare-btn", "plugin-copy-path-btn", "plugin-open-dir-btn",
                 "plugin-refresh-btn", "plugin-open-edge-btn", "plugin-open-chrome-btn",
                 "plugin-guide"):
-        assert f'id="{_id}"' in about, f"关于页缺 #{_id}"
+        assert f'id="{_id}"' in plugin_view, f"插件分类页缺 #{_id}"
     for text in ("加载解压缩的扩展", "重新加载", "开发人员模式", "edge://extensions",
                  "chrome://extensions"):
-        assert text in about, f"插件引导缺「{text}」"
+        assert text in plugin_view, f"插件引导缺「{text}」"
     for endpoint in ("/api/plugin/status", "/api/plugin/prepare",
                      "/api/plugin/open-dir", "/api/plugin/open-extensions"):
         assert endpoint in js, f"settings.js 没接 {endpoint}"

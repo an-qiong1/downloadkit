@@ -186,9 +186,10 @@ async ([url]) => {
         // 早先这里带了「已登录: 」前缀，界面上就出现
         // 「已登录：已登录: 安琼」这种重复文案。
         if (logged) {
+            // 与其他平台统一：只报「昵称」，不再把 uid 数字拼进状态栏。
+            // 没有昵称时回落到 unique_id（抖音号），都没有就显示「已登录账号」。
             return {ok: true, logged_in: true,
-                    msg: (u.nickname || u.unique_id || '(无名)')
-                             + ' / uid=' + (u.uid || '?')};
+                    msg: u.nickname || u.unique_id || '已登录账号'};
         }
         return {ok: true, logged_in: false,
                 msg: '抖音返回 status_code=' + j.status_code + '（未登录）'};

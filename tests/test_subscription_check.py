@@ -51,7 +51,7 @@ def env(tmp_path, monkeypatch):
     def fake_browser():
         return holder["browser"]
 
-    async def fake_enqueue(aweme_id, sec_uid, nickname):
+    async def fake_enqueue(aweme_id, sec_uid, nickname, **kwargs):
         holder["enqueued"].append(aweme_id)
         return True, f"sub_{sec_uid[:12]}_{aweme_id}", ""
 
@@ -204,7 +204,7 @@ async def test_enqueue_failure_leaves_work_unseen(env, monkeypatch):
     store.add_creator(SEC, "x")
     await svc.check_creator(SEC)
 
-    async def failing_enqueue(aweme_id, sec_uid, nickname):
+    async def failing_enqueue(aweme_id, sec_uid, nickname, **kwargs):
         return False, "", "队列满了"
 
     monkeypatch.setattr(svc, "_enqueue_video", failing_enqueue)

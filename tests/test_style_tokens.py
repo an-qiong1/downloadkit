@@ -130,7 +130,7 @@ def test_settings_first_screen_collapsed_by_default():
     ③ 被取代的旧折叠结构（details.adv / account-card）不许复活。
     """
     sections = re.findall(r'data-settings-section="([a-z]+)"', HTML)
-    assert sections == ["general", "account", "proxy", "about"], sections
+    assert sections == ["general", "account", "proxy", "plugin", "about"], sections
 
     views = re.findall(r'<section class="settings-view([^"]*)" data-settings-view="([a-z]+)"', HTML)
     active = [name for cls, name in views if "is-active" in cls]

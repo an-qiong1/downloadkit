@@ -199,6 +199,19 @@ async def api_subscriptions_detail(sec_uid: str, limit: int = 50):
         raise HTTPException(500, f"读取详情失败：{e}")
 
 
+@router.post("/api/subscriptions/{sec_uid}/open-folder")
+async def api_subscriptions_open_folder(sec_uid: str):
+    """在资源管理器里打开该作者的下载目录"""
+    from downloadkit.subscription_service import open_creator_folder
+    try:
+        return open_creator_folder(sec_uid)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    except Exception as e:
+        logger.error(f"打开下载目录失败: {e}", exc_info=True)
+        raise HTTPException(500, f"打开下载目录失败：{e}")
+
+
 class PreviewCreatorRequest(BaseModel):
     url: str
     max_scrolls: int = 3

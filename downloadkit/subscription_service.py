@@ -63,6 +63,32 @@ def _to_int(value) -> int:
         return 0
 
 
+# 平台识别：粘贴的链接落在哪个平台。
+# B站只认 space 主页 / b23.tv 短链；YouTube 认 @handle/channel/c/user 频道页；
+# 其他一律按抖音走老逻辑。
+_BILI_HINTS = ("space.bilibili.com", "bilibili.com/space", "b23.tv")
+_YT_HINTS = ("youtube.com", "youtu.be")
+
+
+def detect_platform(url: str) -> str:
+    """从粘贴内容里识别平台：bilibili / youtube / douyin。"""
+    text = (url or "").lower()
+    if any(h in text for h in _BILI_HINTS):
+        return "bilibili"
+    if any(h in text for h in _YT_HINTS):
+        return "youtube"
+    return "douyin"
+
+
+def _work_link(platform: str, work_id: str) -> str:
+    """作品页链接（前端预览面板和任务 URL 都用它）。"""
+    if platform == "bilibili":
+        return f"https://www.bilibili.com/video/{work_id}"
+    if platform == "youtube":
+        return f"https://www.youtube.com/watch?v={work_id}"
+    return f"https://www.douyin.com/video/{work_id}"
+
+
 class LoginRequired(Exception):
     """需要先登录抖音"""
 
@@ -171,6 +197,13 @@ async def add_subscription(url: str, fetch_profile: bool = True) -> dict:
         ValueError: 链接认不出
         LoginRequired: 需要登录
     """
+    platform = detect_platform(url)
+
+    if platform == "bilibili":
+        return await _add_bilibili(url)
+    if platform == "youtube":
+        return await _add_youtube(url)
+
     sec_uid = await _resolve_sec_uid(url)
 
     existing = store.get_creator(sec_uid)
@@ -196,6 +229,71 @@ async def add_subscription(url: str, fetch_profile: bool = True) -> dict:
     return rec
 
 
+async def _add_bilibili(url: str) -> dict:
+    """订阅一个 B站 UP 主。
+
+    B站不需要登录、没有抖音那种风控，全程走官方 JSON 接口：
+    card 拿昵称头像，wbi arc/search 拿最近投稿。基线水位线用
+    pubdate（发布时间戳），bvid 不是数字不能当排序键。
+    """
+    from . import bilibili_space as bspace
+
+    text = (url or "").strip()
+    mid = bspace.extract_mid(text)
+    if not mid:
+        mid = await bspace.resolve_mid_from_short(text)
+    if not mid:
+        raise ValueError(
+            "认不出这个链接。请复制 UP 主空间链接，"
+            "长这样：https://space.bilibili.com/1234567"
+        )
+
+    existing = store.get_creator(mid)
+    if existing:
+        return existing
+
+    info = await bspace.fetch_creator(mid, max_scrolls=0)
+    home_url = f"https://space.bilibili.com/{mid}"
+    rec = store.add_creator(mid, info.nickname, info.avatar, home_url,
+                            platform="bilibili")
+    rec["works_count"] = 0
+    logger.info(f"订阅 B站 UP主 {info.nickname or mid}")
+    return rec
+
+
+async def _add_youtube(url: str) -> dict:
+    """订阅一个 YouTube 频道。
+
+    走 yt-dlp flat 提取（不下载媒体），需要能访问 YouTube
+    （没配代理就走直连）。订阅时只拿频道名和最近投稿列表，
+    不建基线 —— 基线留给首次检查，和抖音语义一致。
+    """
+    from . import youtube_channel as ytc
+
+    channel_url = ytc.extract_channel(url)
+    if not channel_url:
+        raise ValueError(
+            "认不出这个链接。请复制频道主页链接，长这样："
+            "https://www.youtube.com/@handle 或 "
+            "https://www.youtube.com/channel/UCxxxx"
+        )
+
+    info = await ytc.fetch_channel(channel_url, pages=1)
+    # 频道稳定 ID 优先当主键；拿不到（handle 解析失败）退回原 URL
+    uid = info.channel_id or channel_url
+    existing = store.get_creator(uid)
+    if existing:
+        return existing
+
+    home_url = (f"https://www.youtube.com/channel/{info.channel_id}"
+                if info.channel_id.startswith("UC") else channel_url)
+    rec = store.add_creator(uid, info.nickname, "", home_url,
+                            platform="youtube")
+    rec["works_count"] = 0
+    logger.info(f"订阅 YouTube 频道 {info.nickname or uid}")
+    return rec
+
+
 async def refresh_creator_avatar(sec_uid: str) -> str:
     """只补抓头像/昵称，不抓作品、不建基线、不入队。
 
@@ -217,6 +315,28 @@ async def refresh_creator_avatar(sec_uid: str) -> str:
     rec = store.get_creator(sec_uid)
     if not rec:
         raise ValueError("没有订阅这个创作者")
+
+    platform = rec.get("platform") or "douyin"
+    if platform == "bilibili":
+        # B站不碰浏览器，直接 card 接口补资料
+        from . import bilibili_space as bspace
+        binfo = await bspace.fetch_creator(sec_uid, max_scrolls=0)
+        avatar = binfo.avatar or ""
+        nickname = binfo.nickname or rec["nickname"]
+        if avatar or (nickname and nickname != rec["nickname"]):
+            store.add_creator(sec_uid, nickname, avatar or rec["avatar"],
+                              rec["home_url"], platform=platform)
+        return avatar
+
+    if platform == "youtube":
+        # YouTube 没有单独的头像接口，只顺手补昵称
+        from . import youtube_channel as ytc
+        yinfo = await ytc.fetch_channel(rec["sec_uid"], pages=1)
+        nickname = yinfo.nickname or rec["nickname"]
+        if nickname and nickname != rec["nickname"]:
+            store.add_creator(sec_uid, nickname, rec["avatar"],
+                              rec["home_url"], platform=platform)
+        return ""
 
     await _require_login()
     browser = _browser()
@@ -272,6 +392,29 @@ async def get_creator_detail(sec_uid: str, limit: int = 50) -> dict:
         "creator": rec,
         "works": store.list_seen_works(sec_uid, limit=limit),
     }
+
+
+def open_creator_folder(sec_uid: str) -> dict:
+    """在资源管理器里打开该作者的下载目录。
+
+    目录解析与下载链路同一套（resolve_author_root_smart）：
+    先按 sec_uid 认领旧目录，认不到按昵称算。目录还不存在时
+    （订阅了但从没下过）退而打开下载根，不凭空建文件夹。
+    """
+    rec = store.get_creator(sec_uid)
+    if not rec:
+        raise ValueError("没有订阅这个创作者")
+    from .batch_adapter import resolve_author_root_smart
+    from .shell_integration import open_in_explorer
+
+    target = resolve_author_root_smart(sec_uid, rec.get("nickname") or "")
+    if not target.exists():
+        fallback = target.parent
+        if not fallback.exists():
+            return {"ok": False,
+                    "message": f"下载目录还不存在：{target}"}
+        target = fallback
+    return open_in_explorer(str(target))
 
 
 # ==================================================================
@@ -336,7 +479,10 @@ def _budget(max_new: int, used: int = 0) -> int:
 
 async def _apply_backfill(rec: dict, video_ids: list[str], watermark: str,
                           budget: int, nickname: str = "",
-                          scope: str = "", scope_param: str = "") -> dict:
+                          scope: str = "", scope_param: str = "",
+                          order_keys: Optional[dict] = None,
+                          titles: Optional[dict] = None,
+                          platform: str = "douyin") -> dict:
     """按下载范围补下水位线之下的历史作品（P2-1）。
 
     与增量检查共用一套防重复：候选由 store.list_backfill_candidates
@@ -357,6 +503,9 @@ async def _apply_backfill(rec: dict, video_ids: list[str], watermark: str,
         scope: 临时覆盖下载范围（P2-3 手动「检查全部更新」的策略），
             空 = 用 rec 里各创作者自己设的。**不落库**，只影响本轮
         scope_param: 配合 scope=backfill_n 的 N；空 = 用 rec 的
+        order_keys: 作品 ID → 排序键（抖音不用传，B站传 pubdate）
+        titles: 作品 ID → 标题（B站接口直接给，抖音老链路留空）
+        platform: 平台标识，决定作品页链接和下载函数
 
     Returns:
         {"backfilled": 本轮入队数, "left": 按范围还差几个, "task_ids": [...]}
@@ -367,7 +516,8 @@ async def _apply_backfill(rec: dict, video_ids: list[str], watermark: str,
     if scope == "only_new":
         return {"backfilled": 0, "left": 0, "task_ids": []}
 
-    candidates = store.list_backfill_candidates(sec_uid, video_ids, watermark)
+    candidates = store.list_backfill_candidates(
+        sec_uid, video_ids, watermark, order_keys=order_keys)
     if not candidates:
         return {"backfilled": 0, "left": 0, "task_ids": []}
 
@@ -394,14 +544,18 @@ async def _apply_backfill(rec: dict, video_ids: list[str], watermark: str,
     task_ids = []
     for aweme_id in to_queue:
         ok, task_id, err = await _enqueue_video(
-            aweme_id, sec_uid, nickname or rec.get("nickname") or ""
+            aweme_id, sec_uid, nickname or rec.get("nickname") or "",
+            platform=platform, title=titles.get(aweme_id, "") if titles else "",
         )
         if ok:
             backfilled += 1
             task_ids.append(task_id)
             # 与增量同一条铁律：先入队成功，才标记已下
             store.mark_works_seen(
-                sec_uid, [{"aweme_id": aweme_id, "task_id": task_id}]
+                sec_uid,
+                [{"aweme_id": aweme_id,
+                  "title": titles.get(aweme_id, "") if titles else "",
+                  "task_id": task_id}],
             )
         else:
             logger.warning(f"补下作品 {aweme_id} 入队失败: {err}")
@@ -456,19 +610,46 @@ async def check_creator(
             "fetched": 0, "new_count": 0, "queued": 0, "download": False,
         }
 
-    await _require_login()
-    browser = _browser()
-    info = await browser.fetch_creator(sec_uid, max_scrolls=max_scrolls)
-    fetched = len(info.video_ids)
+    # ---- 平台分流：抓作品列表统一成 video_ids / 排序键 / 标题 ----
+    # 抖音：走浏览器抓主页，aweme_id 本身单调递增当排序键；
+    # B站：走官方 JSON 接口（免登录无风控），bvid 不是数字，
+    #      排序键用 pubdate 时间戳，标题接口直接给。
+    platform = rec.get("platform") or "douyin"
+    titles: dict = {}
+    order_keys: Optional[dict] = None
+    if platform == "bilibili":
+        from . import bilibili_space as bspace
+        binfo = await bspace.fetch_creator(sec_uid, max_scrolls=max_scrolls)
+        video_ids = binfo.video_ids
+        nickname_now = binfo.nickname
+        avatar_now = binfo.avatar
+        order_keys = {w.bvid: str(w.pubdate) for w in binfo.works}
+        titles = {w.bvid: w.title for w in binfo.works}
+    elif platform == "youtube":
+        from . import youtube_channel as ytc
+        yinfo = await ytc.fetch_channel(sec_uid, pages=max_scrolls)
+        video_ids = yinfo.video_ids
+        nickname_now = yinfo.nickname
+        avatar_now = yinfo.avatar
+        order_keys = {w.video_id: str(w.timestamp) for w in yinfo.works}
+        titles = {w.video_id: w.title for w in yinfo.works}
+    else:
+        await _require_login()
+        browser = _browser()
+        info = await browser.fetch_creator(sec_uid, max_scrolls=max_scrolls)
+        video_ids = info.video_ids
+        nickname_now = info.nickname
+        avatar_now = info.avatar
+    fetched = len(video_ids)
 
     # 昵称/头像顺手补上（订阅时用 fetch_profile=false 加的多半是空的）
-    if info.nickname and info.nickname != rec["nickname"]:
-        store.add_creator(sec_uid, info.nickname, info.avatar or rec["avatar"],
-                          rec["home_url"])
+    if nickname_now and nickname_now != rec["nickname"]:
+        store.add_creator(sec_uid, nickname_now, avatar_now or rec["avatar"],
+                          rec["home_url"], platform=platform)
 
     # ---- 首次检查：建基线，不回补 ----
     if not rec["last_checked"]:
-        if not info.video_ids:
+        if not video_ids:
             # 一个都没抓到，基线不能建立在空数据上，
             # 否则水位线是空的，下次会把所有存量作品当新作品下载
             raise ValueError(
@@ -476,21 +657,24 @@ async def check_creator(
                 "没有建立基线，请稍后重试"
             )
 
-        # 水位线 = 基线时最新那条作品的 ID，只写一次，之后不再更新
-        watermark = max(info.video_ids, key=lambda a: _to_int(a))
+        # 水位线 = 基线时最新那条作品的排序键，只写一次，之后不再更新。
+        # 存的是排序键本身（抖音=aweme_id，B站=pubdate），不是作品 ID ——
+        # bvid 不是数字，存它会让水位线比较永远失效。
+        watermark = str(max(
+            _to_int((order_keys or {}).get(a, a)) for a in video_ids))
         store.set_creator_baseline(sec_uid, watermark)
         marked = store.mark_works_seen(
             sec_uid,
-            [{"aweme_id": a, "title": ""} for a in info.video_ids],
+            [{"aweme_id": a, "title": titles.get(a, "")} for a in video_ids],
         )
         store.mark_creator_checked(sec_uid, last_found="")
         logger.info(
-            f"创作者 {info.nickname or sec_uid} 建立基线："
+            f"创作者 {nickname_now or sec_uid} 建立基线："
             f"标记 {marked} 个存量作品为已见，不下载；水位线={watermark}"
         )
         result = {
             "sec_uid": sec_uid,
-            "nickname": info.nickname or rec["nickname"],
+            "nickname": nickname_now or rec["nickname"],
             "baselined": True,
             "fetched": fetched,
             "marked_as_seen": marked,
@@ -510,9 +694,10 @@ async def check_creator(
         # 只在 download=True 时补；download=False 是「看看有没有更新」的探针。
         if download:
             bf = await _apply_backfill(
-                rec, info.video_ids, watermark, budget=_budget(max_new),
-                nickname=info.nickname or rec["nickname"],
+                rec, video_ids, watermark, budget=_budget(max_new),
+                nickname=nickname_now or rec["nickname"],
                 scope=scope, scope_param=scope_param,
+                order_keys=order_keys, titles=titles, platform=platform,
             )
             if bf["backfilled"] or bf["left"]:
                 result["queued"] = bf["backfilled"]
@@ -538,17 +723,18 @@ async def check_creator(
     # 兼容升级前就存在的订阅：有 last_checked 但水位线是空的。
     # 这时先拿本次抓到的最大 ID 补一条保守水位线（宁可严不能松，
     # 严了只是这轮不下载，松了会把老视频下下来），下一轮开始正常。
-    if not (rec.get("baseline_max_id") or "") and info.video_ids:
-        watermark = max(info.video_ids, key=lambda a: _to_int(a))
+    if not (rec.get("baseline_max_id") or "") and video_ids:
+        watermark = str(max(
+            _to_int((order_keys or {}).get(a, a)) for a in video_ids))
         store.set_creator_baseline(sec_uid, watermark)
         store.mark_creator_checked(sec_uid, last_found="")
         logger.info(
-            f"创作者 {info.nickname or sec_uid} 补建基线水位线={watermark}，本轮不下载"
+            f"创作者 {nickname_now or sec_uid} 补建基线水位线={watermark}，本轮不下载"
         )
         store.mark_creator_result(sec_uid, "补建基线水位线，本轮不下载")
         return {
             "sec_uid": sec_uid,
-            "nickname": info.nickname or rec["nickname"],
+            "nickname": nickname_now or rec["nickname"],
             "baselined": True,
             "fetched": fetched,
             "marked_as_seen": 0,
@@ -562,22 +748,23 @@ async def check_creator(
             ),
         }
 
-    fresh, drift = store.split_new_vs_drift(sec_uid, info.video_ids)
+    fresh, drift = store.split_new_vs_drift(sec_uid, video_ids,
+                                            order_keys=order_keys)
     if drift:
         # 滑窗漂移进来的老作品：标记已见但不下载。
         # 不标记的话每次都重新判定，纯属浪费；标记了还能让「已发现」计数准确。
         store.mark_works_seen(
             sec_uid,
-            [{"aweme_id": a, "title": ""} for a in drift],
+            [{"aweme_id": a, "title": titles.get(a, "")} for a in drift],
         )
         logger.info(
-            f"创作者 {info.nickname or sec_uid}："
+            f"创作者 {nickname_now or sec_uid}："
             f"{len(drift)} 个滑窗漂移的老作品被水位线拦下（不下载）"
         )
 
     result = {
         "sec_uid": sec_uid,
-        "nickname": info.nickname or rec["nickname"],
+        "nickname": nickname_now or rec["nickname"],
         "baselined": False,
         "fetched": fetched,
         "new_count": len(fresh),
@@ -616,7 +803,8 @@ async def check_creator(
 
         for aweme_id in to_queue:
             ok, task_id, err = await _enqueue_video(
-                aweme_id, sec_uid, info.nickname or rec["nickname"]
+                aweme_id, sec_uid, nickname_now or rec["nickname"],
+                platform=platform, title=titles.get(aweme_id, ""),
             )
             if ok:
                 fresh_queued += 1
@@ -624,17 +812,21 @@ async def check_creator(
                 result["task_ids"].append(task_id)
                 # 只有真的入队了才标记已见
                 store.mark_works_seen(
-                    sec_uid, [{"aweme_id": aweme_id, "task_id": task_id}]
+                    sec_uid,
+                    [{"aweme_id": aweme_id,
+                      "title": titles.get(aweme_id, ""),
+                      "task_id": task_id}],
                 )
             else:
                 logger.warning(f"作品 {aweme_id} 入队失败: {err}")
 
     # ---- 范围补下（P2-1）：增量吃完配额，余量轮到历史作品 ----
     bf = await _apply_backfill(
-        rec, info.video_ids, rec.get("baseline_max_id") or "",
+        rec, video_ids, rec.get("baseline_max_id") or "",
         budget=_budget(max_new, fresh_slots),
-        nickname=info.nickname or rec["nickname"],
+        nickname=nickname_now or rec["nickname"],
         scope=scope, scope_param=scope_param,
+        order_keys=order_keys, titles=titles, platform=platform,
     )
     if bf["backfilled"]:
         result["queued"] += bf["backfilled"]
@@ -738,23 +930,40 @@ async def check_all(download: bool = True, max_new: int = DEFAULT_MAX_NEW,
     }
 
 
-async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str):
-    """把一个作品塞进下载队列
-
-    下载走 fetch_content + download_content，和界面上的「资源解析」
-    完全同一套逻辑（实测 86MB 1080P 71 秒那条路径）。
-
-    Returns:
-        (是否成功, task_id, 错误信息)
-    """
-    from .download_queue import download_queue
-
-    url = f"https://www.douyin.com/video/{aweme_id}"
+def _subscription_task_id(sec_uid: str, aweme_id: str) -> str:
     task_id = f"sub_{sec_uid[:12]}_{aweme_id}"
+    return task_id
 
-    # 已在队列里就别重复加
-    if task_id in download_queue.active_tasks:
-        return False, task_id, "任务已在队列中"
+
+def _make_subscription_download_func(aweme_id: str, sec_uid: str, nickname: str,
+                                     platform: str = "douyin"):
+    """构造订阅作品下载函数（订阅入队与队列重启恢复共用）。"""
+    url = _work_link(platform, aweme_id)
+    task_id = _subscription_task_id(sec_uid, aweme_id)
+
+    async def _run_bilibili(task):
+        from pathlib import Path as _P
+
+        from .bilibili import fetch_and_download
+        from .batch_adapter import resolve_author_root_smart
+
+        # B站订阅也按作者目录归档，和抖音同一套 resolve_author_root_smart
+        out_root = resolve_author_root_smart(sec_uid, nickname)
+        fp = await fetch_and_download(url, _P(out_root))
+        task.filename = fp.name if fp else f"{aweme_id}.mp4"
+        return [fp.name] if fp else []
+
+    async def _run_youtube(task):
+        from pathlib import Path as _P
+
+        from .youtube import fetch_and_download
+        from .batch_adapter import resolve_author_root_smart
+
+        # YouTube 同样按作者目录归档；代理在 youtube 模块内部处理
+        out_root = resolve_author_root_smart(sec_uid, nickname)
+        fp = await fetch_and_download(url, _P(out_root))
+        task.filename = fp.name if fp else f"{aweme_id}.mp4"
+        return [fp.name] if fp else []
 
     async def _run(task):
         from .douyin import download_content, fetch_content
@@ -774,13 +983,47 @@ async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str):
         task.filename = names[0] if names else f"{aweme_id}.mp4"
         return names
 
+    if platform == "bilibili":
+        return _run_bilibili
+    if platform == "youtube":
+        return _run_youtube
+    return _run
+
+
+async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str,
+                         platform: str = "douyin", title: str = ""):
+    """把一个作品塞进下载队列
+
+    下载走 fetch_content + download_content，和界面上的「资源解析」
+    完全同一套逻辑（实测 86MB 1080P 71 秒那条路径）。
+
+    Returns:
+        (是否成功, task_id, 错误信息)
+    """
+    from .download_queue import download_queue
+
+    url = _work_link(platform, aweme_id)
+    task_id = _subscription_task_id(sec_uid, aweme_id)
+
+    # 已在队列里就别重复加
+    if task_id in download_queue.active_tasks:
+        return False, task_id, "任务已在队列中"
+
     try:
         await download_queue.add_task(
             task_id=task_id,
             url=url,
-            platform="douyin",
-            title=f"[订阅] {nickname}",
-            download_func=_run,
+            platform=platform,
+            title=f"[订阅] {nickname}" + (f" · {title[:30]}" if title else ""),
+            download_func=_make_subscription_download_func(
+                aweme_id, sec_uid, nickname, platform=platform),
+            task_kind="subscription_video",
+            payload={
+                "aweme_id": aweme_id,
+                "sec_uid": sec_uid,
+                "nickname": nickname,
+                "platform": platform,
+            },
         )
     except Exception as e:
         return False, "", str(e)

@@ -59,6 +59,21 @@
       if ($('#setting-close-to-tray')) {
         $('#setting-close-to-tray').checked = gen.close_to_tray === true;
       }
+      // 启动时是否自动恢复下载队列（默认开启）
+      if ($('#setting-queue-resume-on-start')) {
+        $('#setting-queue-resume-on-start').checked = gen.queue_resume_on_start !== false;
+      }
+      // 启动时是否自动检查更新（默认开启）
+      if ($('#setting-auto-check-update')) {
+        $('#setting-auto-check-update').checked = gen.auto_check_update !== false;
+      }
+      // 剪贴板感知 / 系统右键（默认开启）
+      if ($('#setting-clipboard-watch')) {
+        $('#setting-clipboard-watch').checked = gen.clipboard_watch !== false;
+      }
+      if ($('#setting-system-context-menu')) {
+        $('#setting-system-context-menu').checked = gen.system_context_menu !== false;
+      }
 
       // 开机自启动写的是注册表、不在 config.toml 里，得单独查一次
       loadAutostartStatus();
@@ -346,7 +361,11 @@
       rename_strategy: $('#setting-rename-strategy').value || 'skip',
       motion_photo_default: $('#setting-motion-photo-default').checked,
       history_max_records: parseInt($('#setting-history-max-records').value) || 1000,
-      close_to_tray: $('#setting-close-to-tray') ? $('#setting-close-to-tray').checked : false
+      close_to_tray: $('#setting-close-to-tray') ? $('#setting-close-to-tray').checked : false,
+      queue_resume_on_start: $('#setting-queue-resume-on-start') ? $('#setting-queue-resume-on-start').checked : true,
+      auto_check_update: $('#setting-auto-check-update') ? $('#setting-auto-check-update').checked : true,
+      clipboard_watch: $('#setting-clipboard-watch') ? $('#setting-clipboard-watch').checked : true,
+      system_context_menu: $('#setting-system-context-menu') ? $('#setting-system-context-menu').checked : true
     };
     
     // Proxy（三态：mode 是唯一真值；旧 enabled 字段不再写入，
@@ -391,7 +410,7 @@
     }))) return;
     
     var defaults = {
-      general: { download_dir: 'downloads', download_dir_music: '', download_dir_video: '', download_dir_animated: '', download_dir_images: '', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false },
+      general: { download_dir: 'downloads', download_dir_music: '', download_dir_video: '', download_dir_animated: '', download_dir_images: '', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false, queue_resume_on_start: true, auto_check_update: true, clipboard_watch: true, system_context_menu: true },
       proxy: { mode: 'system', global: '', youtube: '', douyin: '', bilibili: '', xiaohongshu: '' }
       // 不含 cookie 段：界面已经没有 Cookie 输入框，重置后没法再手动填。
       // 把登录态一起清掉等于「点一下恢复默认就得重新扫码登录」，
@@ -601,7 +620,7 @@
     });
   }
 
-  // ========== 浏览器插件（关于页）==========
+  // ========== 浏览器插件（独立分类页）==========
   // 后端 /api/plugin/*：prepare 释放内置扩展 + 安装 Native Host + 写 HKCU；
   // 浏览器不允许静默加载本地 MV3 扩展，最后「加载解压缩的扩展 / 重新加载」必须由用户手动确认。
   var pluginState = null;
@@ -665,8 +684,18 @@
       pathEl.title = st.extension_dir || '';
     }
     if (msgEl) {
-      msgEl.textContent = st.message || (st.ready ? '插件与 Native Host 已就绪' : '尚未准备完成');
-      setTextTone(msgEl, st.ready ? 'success' : 'warning');
+      if (st.connected) {
+        var browserMap = { edge: 'Edge', chrome: 'Chrome', firefox: 'Firefox', opera: 'Opera', browser: '浏览器' };
+        var connNames = Object.keys(st.connections || {}).map(function(k) {
+          return browserMap[k] || k;
+        }).join('、');
+        var connVer = st.connected_version ? (' v' + st.connected_version) : '';
+        msgEl.textContent = '已连接：' + (connNames || '浏览器') + connVer + '（插件已在浏览器中启用）';
+        setTextTone(msgEl, 'success');
+      } else {
+        msgEl.textContent = st.message || (st.ready ? '插件与 Native Host 已就绪' : '尚未准备完成');
+        setTextTone(msgEl, st.ready ? 'success' : 'warning');
+      }
     }
   }
 
@@ -683,6 +712,7 @@
       return null;
     });
   }
+  window.dkRefreshPluginCard = loadPluginStatus;
 
   function fallbackCopyPluginText(text, onOk, onFail) {
     var ta = document.createElement('textarea');

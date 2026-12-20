@@ -25,6 +25,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from downloadkit.utils import CREATE_NO_WINDOW
@@ -34,12 +35,26 @@ HOST_NAME = "com.downloadkit.bridge"
 ALLOWED_ORIGIN = f"chrome-extension://{EXT_ID}/"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+# ── 商店上架配置（对齐 MDM 的「打开浏览器就能确认添加」）────────────────────
+# 只有扩展真正上架到 Chrome Web Store / Edge Add-ons 后，这里填商店分配的 32 位
+# 扩展 ID（a-p），浏览器才会认 registry 里的外部安装条目并在启动时弹出添加确认。
+# 也可以用环境变量 DOWNLOADKIT_STORE_ID / DOWNLOADKIT_EDGE_STORE_ID 临时覆盖。
+STORE_ID = ""
+EDGE_STORE_ID = ""
+STORE_UPDATE_URL_CHROME = "https://clients2.google.com/service/update2/crx"
+STORE_UPDATE_URL_EDGE = "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
+EXTERNAL_EXTENSION_SPECS = (
+    ("chrome", r"Software\Google\Chrome\Extensions", STORE_UPDATE_URL_CHROME),
+    ("edge", r"Software\Microsoft\Edge\Extensions", STORE_UPDATE_URL_EDGE),
+)
+
 REGISTRY_PATHS = (
     r"Software\Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge",
     r"Software\Microsoft\Edge\NativeMessagingHosts\com.downloadkit.bridge",
 )
 BROWSER_URLS = {"edge": "edge://extensions/", "chrome": "chrome://extensions/"}
 BROWSER_LABELS = {"edge": "Microsoft Edge", "chrome": "Google Chrome"}
+BROWSER_PROCESS = {"edge": "msedge", "chrome": "chrome"}
 REQUIRED_MANIFEST_FIELDS = (
     "manifest_version", "name", "version", "background", "action", "host_permissions",
 )
@@ -49,8 +64,214 @@ class PluginSetupError(Exception):
     """插件准备失败（文案直接展示给用户）。"""
 
 
+# Chromium 的安全加固会把外部进程命令行里的 edge:// / chrome:// 内部页地址
+# 直接丢掉（实测冷启动、--single-argument、microsoft-edge: 协议、PostMessage
+# 直发顶层窗口四种全被拦，只开出一个新标签页）。实测唯一可靠的后台办法
+# 是走 UIA：给地址栏（Value 模式）直接写入地址 → 等下拉建议出现 →
+# Invoke 与地址匹配的建议条目，浏览器即跳到该内部页。
+# 用 PowerShell 的 System.Windows.Automation 完成，不留常驻进程。
+_NAVIGATE_PS = r"""
+param([string]$ProcessName, [string]$Url)
+$ErrorActionPreference = 'Stop'
+try {
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+} catch {
+    Write-Output 'NO_UIA'; exit
+}
+
+# 1) 找浏览器主窗口（最多等 15 秒，浏览器可能还在启动）
+$hwnd = [IntPtr]::Zero
+$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Date) -lt $deadline) {
+    $proc = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne 0 } |
+        Select-Object -First 1
+    if ($proc) { $hwnd = $proc.MainWindowHandle; break }
+    Start-Sleep -Milliseconds 400
+}
+if ($hwnd -eq [IntPtr]::Zero) { Write-Output 'NO_WINDOW'; exit }
+
+$win = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+if (-not $win) { Write-Output 'NO_WINDOW'; exit }
+
+# 2) 找地址栏：主窗口下带 Value 模式的 Edit，中英文文案都匹配
+$cond = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Edit)
+$omni = $null
+foreach ($ed in $win.FindAll(
+        [System.Windows.Automation.TreeScope]::Descendants, $cond)) {
+    $name = $ed.Current.Name
+    if ($name -match '地址|Address') { $omni = $ed; break }
+}
+if (-not $omni) { Write-Output 'NO_OMNIBOX'; exit }
+
+$value = $omni.GetCurrentPattern(
+    [System.Windows.Automation.ValuePattern]::Pattern)
+$value.SetValue('')
+Start-Sleep -Milliseconds 300
+$value.SetValue($Url)
+
+# 3) 下拉建议里找与地址匹配、可 Invoke 的条目（「已打开」切换条也算命中）。
+#    建议列表偶发延迟出现，轮询最多约 4 秒。
+$liCond = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::ListItem)
+$core = $Url -replace '^(\w+)://', ''
+$pick = $null
+for ($round = 0; $round -lt 8 -and -not $pick; $round++) {
+    Start-Sleep -Milliseconds 500
+    $items = $win.FindAll(
+        [System.Windows.Automation.TreeScope]::Descendants, $liCond)
+    # 两轮挑选：先找「切换到已打开标签页」或 URL 开头的条目，
+    # 再退而求其次；含「搜索/Search」的是 Bing 兜底建议，绝不选。
+    $best = $null
+    $fallback = $null
+    foreach ($it in $items) {
+        $name = $it.Current.Name
+        if (-not $name) { continue }
+        # 条目名不稳定：有时是「edge://extensions」，有时是
+        # 「edge://extensions 当前已打开…」。统一按小写、去尾斜杠后比对。
+        $low = $name.ToLower()
+        if (-not ($low.StartsWith($Url.ToLower()) -or
+                  $low.StartsWith($core.ToLower()))) { continue }
+        if ($low -match '搜索|search') { continue }  # Bing 兜底建议，绝不选
+        $norm = $low.TrimEnd('/')
+        if ($norm -match '已打开|switch to tab' -or
+            $norm -eq ($Url.ToLower().TrimEnd('/')) -or
+            $norm -eq ($core.ToLower().TrimEnd('/'))) {
+            if (-not $best) { $best = $it }
+        } elseif (-not $fallback) {
+            $fallback = $it
+        }
+    }
+    if ($best) { $pick = $best } elseif ($fallback) { $pick = $fallback }
+}
+if ($pick) {
+    try {
+        $pick.GetCurrentPattern(
+            [System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Write-Output 'OK'
+        exit
+    } catch { }
+}
+Write-Output 'NO_SUGGESTION'
+"""
+
+
+def _navigate_browser_to(process: str, url: str) -> bool:
+    """激活浏览器窗口并用地址栏导航到内部页。失败只降级，不抛错。"""
+    if not _is_windows():
+        return False
+    # 参数必须走 -File：powershell -Command 会把 -ProcessName 一起吞进命令文本
+    script_path = ""
+    try:
+        fd, script_path = tempfile.mkstemp(suffix=".ps1", prefix="dknav_")
+        # PS 5.1 无 BOM 按 ANSI 读，中文文案必须带 BOM（utf-8-sig）
+        with os.fdopen(fd, "w", encoding="utf-8-sig") as f:
+            f.write(_NAVIGATE_PS)
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-File", script_path, "-ProcessName", process, "-Url", url],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=45,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        return "OK" in (proc.stdout or "")
+    except Exception:
+        return False
+    finally:
+        try:
+            if script_path:
+                os.unlink(script_path)
+        except OSError:
+            pass
+
+
 def _is_windows() -> bool:
     return sys.platform.startswith("win")
+
+
+def _valid_extension_id(value: str) -> bool:
+    return bool(value) and len(value) == 32 and all("a" <= ch <= "p" for ch in value)
+
+
+def _configured_store_ids() -> dict[str, str]:
+    """返回已配置的商店扩展 ID（chrome=CWS，edge=Edge Add-ons）；无效/未填写为空串。"""
+    chrome_id = (os.environ.get("DOWNLOADKIT_STORE_ID") or STORE_ID or "").strip()
+    edge_id = (os.environ.get("DOWNLOADKIT_EDGE_STORE_ID") or EDGE_STORE_ID or "").strip()
+    return {
+        "chrome": chrome_id if _valid_extension_id(chrome_id) else "",
+        "edge": edge_id if _valid_extension_id(edge_id) else "",
+    }
+
+
+def _allowed_origins() -> list[str]:
+    """Native Host 允许的来源：本地解压版固定 ID + 各商店上架后的 ID。"""
+    ids = [EXT_ID]
+    for value in _configured_store_ids().values():
+        if value and value not in ids:
+            ids.append(value)
+    return [f"chrome-extension://{item}/" for item in ids]
+
+
+def _store_page_url(browser: str) -> str | None:
+    """返回商店详情页；未上架或未配置 ID 时返回 None（退回扩展管理页）。"""
+    stores = _configured_store_ids()
+    if browser == "chrome":
+        if stores["chrome"]:
+            return f"https://chromewebstore.google.com/detail/downloadkit/{stores['chrome']}"
+        return None
+    if browser == "edge":
+        if stores["edge"]:
+            return f"https://microsoftedge.microsoft.com/addons/detail/{stores['edge']}"
+        if stores["chrome"]:
+            # Edge 允许其他商店扩展后，可直接从 Chrome Web Store 安装
+            return f"https://chromewebstore.google.com/detail/downloadkit/{stores['chrome']}"
+        return None
+    return None
+
+
+def _connected_marker_path() -> Path:
+    """Native Host 在扩展启动握手时写入的连接标记文件。"""
+    return Path.home() / ".downloadkit" / "plugin_connected.json"
+
+
+def _connected_state() -> dict:
+    """读取插件连接标记：只有扩展真的在浏览器里运行并发过 hello 才算 connected。"""
+    out = {
+        "connected": False,
+        "connections": {},
+        "connected_browsers": [],
+        "connected_version": None,
+        "latest_browser": None,
+    }
+    try:
+        data = json.loads(_connected_marker_path().read_text(encoding="utf-8"))
+    except Exception:
+        return out
+    if not isinstance(data, dict):
+        return out
+    connections = data.get("connections")
+    if not isinstance(connections, dict):
+        return out
+    cleaned: dict[str, dict] = {}
+    for name, info in connections.items():
+        if not isinstance(info, dict):
+            continue
+        cleaned[str(name)] = {
+            "version": str(info.get("version") or "").strip(),
+            "connected_at": str(info.get("connected_at") or "").strip(),
+        }
+    out["connections"] = cleaned
+    out["connected_browsers"] = sorted(cleaned.keys())
+    out["connected"] = bool(cleaned)
+    if cleaned:
+        latest_name, latest = max(cleaned.items(), key=lambda kv: kv[1].get("connected_at") or "")
+        out["latest_browser"] = latest_name
+        out["connected_version"] = latest.get("version") or None
+    return out
 
 
 def default_install_root() -> Path:
@@ -279,7 +500,7 @@ def _host_manifest_obj(host_exe: Path) -> dict:
         "description": "DownloadKit background service launcher",
         "path": str(host_exe),
         "type": "stdio",
-        "allowed_origins": [ALLOWED_ORIGIN],
+        "allowed_origins": _allowed_origins(),
     }
 
 
@@ -293,7 +514,7 @@ def _host_manifest_ok(manifest_path: Path, host_exe: Path) -> bool:
     if data.get("name") != HOST_NAME or data.get("type") != "stdio":
         return False
     origins = data.get("allowed_origins")
-    if origins != [ALLOWED_ORIGIN]:
+    if origins != _allowed_origins():
         return False
     raw_path = data.get("path")
     if not isinstance(raw_path, str) or not raw_path:
@@ -351,6 +572,61 @@ def _registry_status(manifest_path: Path, manifest_ok: bool) -> dict:
         out["paths"][name] = stored
         if manifest_ok and os.path.normcase(os.path.abspath(stored)) == target:
             out[name] = True
+    return out
+
+
+def _write_external_extension_entries() -> list[str]:
+    """若配置了商店 ID，写 HKCU 外部扩展条目让浏览器启动时自动提示安装。
+
+    对齐 MDM（crates/nmhost/src/main.rs）：Chrome 读取
+    HKCU\\Software\\Google\\Chrome\\Extensions\\<商店ID> 的 update_url，
+    只对已在 Chrome Web Store 上架的扩展生效；未上架 / 未配置 ID 时不写。
+    """
+    if not _is_windows():
+        return []
+    import winreg
+
+    stores = _configured_store_ids()
+    written: list[str] = []
+    for name, rel_base, update_url in EXTERNAL_EXTENSION_SPECS:
+        store_id = stores.get(name, "")
+        if not store_id:
+            continue
+        rel = f"{rel_base}\\{store_id}"
+        try:
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rel, 0,
+                                    winreg.KEY_SET_VALUE) as key:
+                winreg.SetValueEx(key, "update_url", 0, winreg.REG_SZ, update_url)
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rel) as key:
+                stored, _ = winreg.QueryValueEx(key, "update_url")
+        except OSError as exc:
+            raise PluginSetupError(f"写入浏览器外部扩展注册失败 HKCU\\{rel}: {exc}")
+        if stored != update_url:
+            raise PluginSetupError(f"浏览器外部扩展注册校验失败 HKCU\\{rel}: {stored}")
+        written.append(rel)
+    return written
+
+
+def _external_extension_status(store_ids: dict[str, str] | None = None) -> dict:
+    out = {"available": _is_windows(), "chrome": False, "edge": False, "paths": {}}
+    if not _is_windows():
+        return out
+    import winreg
+
+    stores = store_ids or _configured_store_ids()
+    for name, rel_base, expected_url in EXTERNAL_EXTENSION_SPECS:
+        store_id = stores.get(name, "")
+        if not store_id:
+            continue
+        rel = f"{rel_base}\\{store_id}"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rel) as key:
+                stored, _ = winreg.QueryValueEx(key, "update_url")
+        except OSError:
+            continue
+        if isinstance(stored, str) and stored.strip().lower() == expected_url.lower():
+            out[name] = True
+            out["paths"][name] = rel
     return out
 
 
@@ -421,7 +697,7 @@ def _preferred_browser() -> str | None:
 
 
 def open_extensions_page(browser: str = "") -> dict:
-    """尝试打开 Edge / Chrome 的扩展管理页；不会静默加载扩展。"""
+    """打开浏览器的商店详情页（已上架）或扩展管理页（未上架时的手动加载兜底）。"""
     name = (browser or "").strip().lower()
     if name in ("", "auto", "default"):
         preferred = _preferred_browser()
@@ -434,19 +710,31 @@ def open_extensions_page(browser: str = "") -> dict:
     if name not in BROWSER_URLS:
         return {"ok": False, "browser": name, "url": "",
                 "message": f"不支持的浏览器: {browser}"}
-    url = BROWSER_URLS[name]
+    store_url = _store_page_url(name)
+    url = store_url or BROWSER_URLS[name]
+    mode = "store" if store_url else "extensions"
     label = BROWSER_LABELS[name]
     exe = _find_browser_exe(name)
     if exe is None:
         return {"ok": False, "browser": name, "url": url,
                 "message": f"未找到 {label}，请手动打开 {url}"}
     try:
-        subprocess.Popen([str(exe), url], creationflags=CREATE_NO_WINDOW)
+        subprocess.Popen([str(exe), "--new-window", url], creationflags=CREATE_NO_WINDOW)
     except Exception as exc:
         return {"ok": False, "browser": name, "url": url,
                 "message": f"启动 {label} 失败：{exc}"}
+    # 命令行传内部页地址会被 Chromium 安全加固丢弃（实测），补一步地址栏导航。
+    navigated = False
+    if mode == "extensions":
+        navigated = _navigate_browser_to(BROWSER_PROCESS[name], url)
+    if store_url:
+        message = f"已打开 {label} 商店页，点「添加扩展 / 获取」并确认即可"
+    elif navigated:
+        message = f"已打开 {label} 扩展页（{url}）"
+    else:
+        message = (f"{label} 已打开，但没能自动跳转，请在地址栏输入 {url} 后回车")
     return {"ok": True, "browser": name, "url": url, "path": str(exe),
-            "message": f"已打开 {label} 扩展页（{url}）"}
+            "mode": mode, "navigated": navigated, "message": message}
 
 
 def open_plugin_dir(install_root: str | Path | None = None) -> dict:
@@ -501,6 +789,9 @@ def get_status(install_root: str | Path | None = None) -> dict:
         "edge": _find_browser_exe("edge") is not None,
         "chrome": _find_browser_exe("chrome") is not None,
     }
+    connected = _connected_state()
+    store_ids = _configured_store_ids()
+    external_registry = _external_extension_status(store_ids)
 
     issues: list[str] = []
     if source_version is None:
@@ -543,6 +834,20 @@ def get_status(install_root: str | Path | None = None) -> dict:
         "registry": registry,
         "browsers": browsers,
         "preferred_browser": _preferred_browser(),
+        "connected": connected["connected"],
+        "connected_browsers": connected["connected_browsers"],
+        "connected_version": connected["connected_version"],
+        "latest_browser": connected["latest_browser"],
+        "connections": connected["connections"],
+        "store_listed": bool(store_ids["chrome"] or store_ids["edge"]),
+        "store": {
+            "listed": bool(store_ids["chrome"] or store_ids["edge"]),
+            "chrome_id": store_ids["chrome"],
+            "edge_id": store_ids["edge"],
+            "chrome_page": _store_page_url("chrome") or "",
+            "edge_page": _store_page_url("edge") or "",
+            "external_registry": external_registry,
+        },
         "issues": issues,
         "message": "插件与 Native Host 已就绪" if ready else "；".join(issues),
     }
@@ -590,16 +895,21 @@ def prepare_plugin(install_root: str | Path | None = None,
     if not _host_manifest_ok(host_manifest, host_dest):
         raise PluginSetupError("native host 清单写入后校验失败")
 
+    external_registered: list[str] = []
     if write_registry:
         _write_registry_entries(host_manifest)
+        external_registered = _write_external_extension_entries()
 
     status = get_status(root)
     status["ok"] = True
     status["prepared"] = True
     status["copied_files"] = copied
+    status["external_registered"] = external_registered
     if write_registry:
         status["message"] = (
             f"插件 v{version} 已准备完成（{copied} 个文件），Native Host 与浏览器注册已更新")
+        if external_registered:
+            status["message"] += "；已注册商店外部安装，重启浏览器会自动提示确认添加"
     else:
         status["message"] = (
             f"插件 v{version} 已准备完成（{copied} 个文件），Native Host 已安装（未写注册表）")

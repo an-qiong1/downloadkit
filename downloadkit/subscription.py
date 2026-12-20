@@ -119,6 +119,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
             "ALTER TABLE creators ADD COLUMN last_result "
             "TEXT NOT NULL DEFAULT ''"
         )
+    # 2026-12-20 多平台订阅：douyin（默认，老数据不动） / bilibili / youtube
+    if "platform" not in cols:
+        conn.execute(
+            "ALTER TABLE creators ADD COLUMN platform "
+            "TEXT NOT NULL DEFAULT 'douyin'"
+        )
 
 
 # 下载范围取值。
@@ -132,14 +138,15 @@ SCOPES = ("only_new", "backfill_n", "all")
 # ==================================================================
 
 def add_creator(sec_uid: str, nickname: str = "", avatar: str = "",
-                home_url: str = "") -> dict:
+                home_url: str = "", platform: str = "douyin") -> dict:
     """订阅一个创作者。已存在则更新资料，不报错。
 
     Args:
-        sec_uid: 抖音创作者唯一 ID
+        sec_uid: 创作者唯一 ID（抖音 sec_uid / B站 mid / YouTube 频道 ID）
         nickname: 昵称
         avatar: 头像 URL
         home_url: 主页地址
+        platform: 平台标识 douyin / bilibili / youtube
 
     Returns:
         订阅记录 dict
@@ -153,14 +160,16 @@ def add_creator(sec_uid: str, nickname: str = "", avatar: str = "",
         conn = _get_db()
         conn.execute(
             """
-            INSERT INTO creators (sec_uid, nickname, avatar, home_url, created_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO creators (sec_uid, nickname, avatar, home_url,
+                                  created_at, platform)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(sec_uid) DO UPDATE SET
                 nickname = excluded.nickname,
                 avatar   = excluded.avatar,
                 home_url = excluded.home_url
             """,
-            (sec_uid, nickname or "", avatar or "", home_url or "", _now()),
+            (sec_uid, nickname or "", avatar or "", home_url or "", _now(),
+             platform or "douyin"),
         )
         conn.commit()
         row = conn.execute(
@@ -289,7 +298,8 @@ def set_creator_scope(sec_uid: str, scope: str, param: str = "") -> dict:
 
 
 def list_backfill_candidates(sec_uid: str, aweme_ids: list[str],
-                             watermark: str) -> list[str]:
+                             watermark: str,
+                             order_keys: Optional[dict] = None) -> list[str]:
     """范围补下的候选：水位线之下、还没入队下载过的作品。
 
     判「下没下过」用的是 seen_works.task_id：
@@ -302,14 +312,16 @@ def list_backfill_candidates(sec_uid: str, aweme_ids: list[str],
         sec_uid: 创作者 ID
         aweme_ids: 本次抓到的作品 ID（保持信息流顺序，通常已按 ID 降序）
         watermark: 基线水位线，只补它之下的历史作品
+        order_keys: 可选，作品 ID → 排序键映射（B站/YouTube 用时间戳）
 
     Returns:
-        候选 ID 列表，按数值降序（最新的排最前）
+        候选 ID 列表，按排序键数值降序（最新的排最前）
     """
     if not aweme_ids or not watermark:
         return []
 
     unique = list(dict.fromkeys(a for a in aweme_ids if a))
+    keys = order_keys or {}
     try:
         wm = int(watermark)
     except (TypeError, ValueError):
@@ -321,7 +333,7 @@ def list_backfill_candidates(sec_uid: str, aweme_ids: list[str],
     # 时会和数值序打架（'9' > '10'）。解析不了的排到末尾，随后被跳过。
     def _by_num(a: str) -> int:
         try:
-            return int(a)
+            return int(keys.get(a, a))
         except (TypeError, ValueError):
             return -1
 
@@ -343,7 +355,7 @@ def list_backfill_candidates(sec_uid: str, aweme_ids: list[str],
     out = []
     for a in unique:
         try:
-            if int(a) > wm:
+            if int(keys.get(a, a)) > wm:
                 continue          # 水位线之上是增量的活，不归补下管
         except (TypeError, ValueError):
             continue              # ID 解析不了的不碰
@@ -496,15 +508,19 @@ def set_creator_baseline(sec_uid: str, max_aweme_id: str) -> bool:
         return cur.rowcount > 0
 
 
-def split_new_vs_drift(sec_uid: str, aweme_ids: list[str]) -> tuple[list, list]:
+def split_new_vs_drift(sec_uid: str, aweme_ids: list[str],
+                       order_keys: Optional[dict] = None) -> tuple[list, list]:
     """把抓到的作品分成「真新」和「滑窗漂移进来的老作品」。
 
-    真新 = 从没见过 且 ID > 基线水位线   → 进下载队列
-    漂移 = 从没见过 且 ID <= 基线水位线  → 标记已见但绝不下载
+    真新 = 从没见过 且 排序键 > 基线水位线   → 进下载队列
+    漂移 = 从没见过 且 排序键 <= 基线水位线  → 标记已见但绝不下载
 
     Args:
         sec_uid: 创作者 ID
         aweme_ids: 本次抓到的作品 ID（保持信息流顺序）
+        order_keys: 可选，作品 ID → 排序键（数字字符串）映射。
+            抖音 aweme_id 本身就是单调递增的数字，不用传；
+            B站/YouTube 用发布时间戳当排序键（bvid/视频 ID 不是数字）。
 
     Returns:
         (真新列表, 漂移列表)
@@ -513,6 +529,7 @@ def split_new_vs_drift(sec_uid: str, aweme_ids: list[str]) -> tuple[list, list]:
         return [], []
 
     unique = list(dict.fromkeys(a for a in aweme_ids if a))
+    keys = order_keys or {}
 
     with _db_lock:
         _init_db()
@@ -540,9 +557,14 @@ def split_new_vs_drift(sec_uid: str, aweme_ids: list[str]) -> tuple[list, list]:
         # 此时宁可全部当新作品（跟旧行为一致），也不要误吞。
         return unknown, []
 
+    def _key(a: str) -> str:
+        # 排序键优先：外部给了映射就用映射值；没给说明平台本身就是
+        # 单调数字 ID（抖音），直接用 ID。
+        return keys.get(a, a)
+
     def _big(a: str) -> bool:
         try:
-            return int(a) > int(watermark)
+            return int(_key(a)) > int(watermark)
         except (TypeError, ValueError):
             return False
 

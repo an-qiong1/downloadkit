@@ -1,0 +1,709 @@
+# -*- coding: utf-8 -*-
+"""自动更新（M2）。
+
+流程：
+  1. check_for_update() 请求 GitHub Releases latest（可用环境变量覆盖地址）
+     读取版本号、更新说明与资产，比较语义化版本。
+  2. 打包版（PyInstaller frozen）可 start_download() 后台下载 exe 到
+     %LOCALAPPDATA%/DownloadKit/updates/，校验大小 / SHA256 / PE 头。
+  3. install_update() 写一个 PowerShell 替换脚本并拉起：等当前进程退出后
+     备份旧 exe 为 .old，用新版替换当前 exe 路径（保留快捷方式/自启路径），
+     再启动新版。
+  4. 源码运行仅提示有新版本并可打开发布页，绝不改写仓库文件。
+
+GitHub 仓库尚无 Release（接口 404）时按「暂无已发布版本」处理，不报错打扰。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+import httpx
+
+from .proxy import get_proxy_for_platform
+from .utils import load_config
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_UPDATE_API = "https://api.github.com/repos/an-qiong1/downloadkit/releases/latest"
+DEFAULT_RELEASE_PAGE = "https://github.com/an-qiong1/downloadkit/releases/latest"
+DOWNLOAD_CHUNK_SIZE = 64 * 1024
+DOWNLOAD_CONNECT_TIMEOUT = 15.0
+DOWNLOAD_READ_TIMEOUT = 60.0
+
+
+class UpdateError(Exception):
+    """自动更新失败（文案可直接给用户看）。"""
+
+
+class UpdateNotFound(UpdateError):
+    """发布源暂未提供可用版本（例如仓库还没有 Release）。"""
+
+
+# ------------------------------------------------------------------
+# 状态（内存态，随进程）
+# ------------------------------------------------------------------
+
+_STATE_LOCK = threading.RLock()
+_DOWNLOAD_CANCEL = threading.Event()
+_DOWNLOAD_THREAD: threading.Thread | None = None
+
+_STATE: dict = {
+    "status": "idle",          # idle / checking / up_to_date / available / downloading / downloaded / installing / error
+    "current_version": "",
+    "latest_version": "",
+    "release_name": "",
+    "release_notes": "",
+    "release_url": DEFAULT_RELEASE_PAGE,
+    "published_at": "",
+    "asset_name": "",
+    "asset_url": "",
+    "asset_size": 0,
+    "asset_sha256": "",
+    "downloaded_path": "",
+    "downloaded_version": "",
+    "downloaded_bytes": 0,
+    "progress": 0.0,
+    "update_available": False,
+    "can_self_update": False,
+    "frozen": False,
+    "edition": "full",
+    "error": "",
+    "message": "",
+    "last_checked": 0.0,
+}
+
+
+def is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def _project_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def _build_info_path() -> Path:
+    if is_frozen():
+        return Path(sys.executable).resolve().parent / "BUILD_INFO.json"
+    return _project_root() / "BUILD_INFO.json"
+
+
+def read_build_info() -> dict:
+    try:
+        data = json.loads(_build_info_path().read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def current_edition() -> str:
+    """构建版本：full（完整版）/ lite（轻量版）。源码态按 full 处理。"""
+    env = (os.environ.get("DOWNLOADKIT_EDITION") or "").strip().lower()
+    if env in ("full", "lite"):
+        return env
+    if is_frozen():
+        info = read_build_info()
+        edition = str(info.get("edition") or "").strip().lower()
+        if edition in ("full", "lite"):
+            return edition
+    return "full"
+
+
+def get_current_version() -> str:
+    """当前版本号：打包态读 exe 旁 BUILD_INFO；源码态读 pyproject.toml。"""
+    if is_frozen():
+        info = read_build_info()
+        if info.get("version"):
+            return str(info["version"]).strip()
+    else:
+        pyproject = _project_root() / "pyproject.toml"
+        try:
+            import tomllib
+
+            with open(pyproject, "rb") as f:
+                version = str(tomllib.load(f).get("project", {}).get("version") or "").strip()
+            if version:
+                return version
+        except Exception:
+            pass
+    info = read_build_info()
+    if info.get("version"):
+        return str(info["version"]).strip()
+    try:
+        from . import __version__  # type: ignore
+
+        return str(__version__)
+    except Exception:
+        return "0.0.0"
+
+
+def get_version_info() -> dict:
+    info = read_build_info()
+    return {
+        "version": get_current_version(),
+        "commit": str(info.get("commit") or "unknown"),
+        "build_time": str(info.get("build_time") or "unknown"),
+        "edition": current_edition(),
+        "frozen": is_frozen(),
+    }
+
+
+# ------------------------------------------------------------------
+# 版本比较
+# ------------------------------------------------------------------
+
+def parse_version(text: str) -> tuple[tuple[int, ...], int] | None:
+    """解析版本号为 (数字段, 预发布标记)；无法解析返回 None。"""
+    raw = str(text or "").strip().lstrip("vV")
+    match = re.match(r"^(\d+(?:\.\d+)*)(?:[-+._]?(.*))?$", raw)
+    if not match:
+        return None
+    nums = tuple(int(part) for part in match.group(1).split("."))
+    while len(nums) < 3:
+        nums += (0,)
+    suffix = (match.group(2) or "").strip()
+    # 预发布（rc/beta/alpha）排在同号正式版之前；纯数字构建后缀按正式版处理
+    is_prerelease = 0 if suffix else 1
+    if suffix and re.match(r"^(alpha|beta|rc|pre|dev)", suffix, re.IGNORECASE):
+        is_prerelease = 0
+    return nums, is_prerelease
+
+
+def is_newer_version(latest: str, current: str) -> bool:
+    parsed_latest = parse_version(latest)
+    parsed_current = parse_version(current)
+    if parsed_latest is None or parsed_current is None:
+        return False
+    return parsed_latest > parsed_current
+
+
+# ------------------------------------------------------------------
+# 状态快照
+# ------------------------------------------------------------------
+
+def _updates_dir() -> Path:
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        return Path(local) / "DownloadKit" / "updates"
+    if sys.platform.startswith("win"):
+        return Path.home() / "AppData" / "Local" / "DownloadKit" / "updates"
+    return Path.home() / ".local" / "share" / "DownloadKit" / "updates"
+
+
+def _update_api_url() -> str:
+    return (os.environ.get("DOWNLOADKIT_UPDATE_API") or DEFAULT_UPDATE_API).strip()
+
+
+def _release_page_url() -> str:
+    return (os.environ.get("DOWNLOADKIT_RELEASE_PAGE") or DEFAULT_RELEASE_PAGE).strip()
+
+
+def _proxy_for_update(config: dict | None = None) -> str | None:
+    try:
+        return get_proxy_for_platform("update", config if config is not None else load_config())
+    except Exception:
+        return None
+
+
+def get_status_snapshot() -> dict:
+    with _STATE_LOCK:
+        state = dict(_STATE)
+    state["current_version"] = get_current_version()
+    state["frozen"] = is_frozen()
+    state["edition"] = current_edition()
+    state["can_self_update"] = bool(state.get("update_available") and state.get("asset_url") and state.get("frozen"))
+    # 下载缓存文件被手动删除后同步清掉下载态，避免安装时才发现文件没了
+    downloaded = state.get("downloaded_path") or ""
+    if state.get("status") == "downloaded" and downloaded and not Path(downloaded).is_file():
+        with _STATE_LOCK:
+            _STATE.update({"status": "available" if _STATE.get("update_available") else "idle",
+                           "downloaded_path": "", "downloaded_version": "",
+                           "progress": 0.0, "downloaded_bytes": 0,
+                           "message": "更新缓存文件不存在，请重新下载"})
+        state = dict(_STATE)
+    state["can_self_update"] = bool(state.get("update_available") and state.get("asset_url") and state.get("frozen"))
+    return state
+
+
+def _set_state(**updates) -> None:
+    with _STATE_LOCK:
+        _STATE.update(updates)
+
+
+def reset_state_for_tests() -> None:  # pragma: no cover - 供后续 M5 单测隔离用
+    with _STATE_LOCK:
+        _STATE.update({
+            "status": "idle", "latest_version": "", "release_name": "", "release_notes": "",
+            "release_url": _release_page_url(), "published_at": "", "asset_name": "",
+            "asset_url": "", "asset_size": 0, "asset_sha256": "", "downloaded_path": "",
+            "downloaded_version": "", "downloaded_bytes": 0, "progress": 0.0,
+            "update_available": False, "can_self_update": False, "error": "",
+            "message": "", "last_checked": 0.0,
+        })
+    _DOWNLOAD_CANCEL.clear()
+
+
+# ------------------------------------------------------------------
+# 检查更新
+# ------------------------------------------------------------------
+
+def _http_client(timeout: float | httpx.Timeout, proxy: str | None) -> httpx.Client:
+    kwargs = {"timeout": timeout, "follow_redirects": True}
+    if proxy:
+        kwargs["proxy"] = proxy
+    return httpx.Client(**kwargs)
+
+
+def fetch_latest_release(api_url: str | None = None, timeout: float = 10.0,
+                         proxy: str | None = None) -> dict:
+    """请求 GitHub Releases latest，返回 release JSON；异常转成 UpdateError。"""
+    url = api_url or _update_api_url()
+    headers = {
+        "User-Agent": f"DownloadKit-Updater/{get_current_version()}",
+        "Accept": "application/vnd.github+json",
+    }
+    try:
+        with _http_client(timeout, proxy) as client:
+            resp = client.get(url, headers=headers)
+    except httpx.TimeoutException as exc:
+        raise UpdateError("检查更新超时，请检查网络或代理设置") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise UpdateError(f"检查更新失败：{exc}") from exc
+    if resp.status_code == 404:
+        raise UpdateNotFound("暂未找到已发布的版本")
+    if resp.status_code in (403, 429):
+        raise UpdateError("更新源访问受限（可能是请求过频），请稍后再试")
+    if resp.status_code != 200:
+        raise UpdateError(f"检查更新失败（HTTP {resp.status_code}）")
+    try:
+        data = resp.json()
+    except Exception as exc:  # noqa: BLE001
+        raise UpdateError("更新接口返回格式异常") from exc
+    if not isinstance(data, dict):
+        raise UpdateError("更新接口返回格式异常")
+    return data
+
+
+def _pick_exe_asset(assets: list, version: str, edition: str) -> dict | None:
+    candidates = []
+    for asset in assets or []:
+        if not isinstance(asset, dict):
+            continue
+        name = str(asset.get("name") or "")
+        if not name.lower().endswith(".exe"):
+            continue
+        candidates.append(asset)
+    if not candidates:
+        return None
+
+    def score(asset: dict) -> int:
+        name = str(asset.get("name") or "").lower()
+        points = 0
+        if version.lower() in name:
+            points += 4
+        is_lite = "lite" in name or "轻量" in name
+        if edition == "lite":
+            points += 3 if is_lite else 0
+        else:
+            points += 2 if not is_lite else 0
+        return points
+
+    candidates.sort(key=score, reverse=True)
+    return candidates[0]
+
+
+def _find_sha256_from_release_assets(assets: list, target_name: str,
+                                      proxy: str | None = None) -> str:
+    """从 release 附件里找 <asset>.sha256 或 SHA256SUMS.txt 中的哈希。"""
+    if not target_name:
+        return ""
+    checksum_assets: list[dict] = []
+    for asset in assets or []:
+        if not isinstance(asset, dict):
+            continue
+        name = str(asset.get("name") or "")
+        low = name.lower()
+        if low == f"{target_name}.sha256".lower() or low in ("sha256sums.txt", "checksums.txt", "sha256sums"):
+            checksum_assets.append(asset)
+    for asset in checksum_assets:
+        url = str(asset.get("url") or "")
+        if not url:
+            continue
+        try:
+            with _http_client(10.0, proxy) as client:
+                resp = client.get(url)
+            if resp.status_code != 200:
+                continue
+            text = resp.text
+        except Exception:
+            continue
+        # <sha256>  <filename> 或单独一行哈希
+        for line in text.splitlines():
+            low_line = line.strip().lower()
+            if not low_line:
+                continue
+            if target_name.lower() in low_line or len(checksum_assets) == 1:
+                match = re.search(r"\b([a-fA-F0-9]{64})\b", line)
+                if match:
+                    return match.group(1).lower()
+    return ""
+
+
+def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
+    """检查最新版本并更新状态；不会抛出网络错误（写进 state.error）。"""
+    with _STATE_LOCK:
+        if _STATE.get("status") in ("checking", "downloading", "installing"):
+            return get_status_snapshot()
+        _STATE.update({"status": "checking", "error": "", "message": "正在检查更新…"})
+    current = get_current_version()
+    proxy = _proxy_for_update(config)
+    try:
+        release = fetch_latest_release(timeout=timeout, proxy=proxy)
+    except UpdateNotFound:
+        _set_state(status="up_to_date", update_available=False, latest_version="",
+                   release_name="", release_notes="", published_at="",
+                   asset_name="", asset_url="", asset_size=0, asset_sha256="",
+                   can_self_update=False, error="", last_checked=time.time(),
+                   message="暂未找到已发布的版本（发布页暂为空）")
+        return get_status_snapshot()
+    except UpdateError as exc:
+        _set_state(status="error", error=str(exc), message=str(exc), last_checked=time.time())
+        return get_status_snapshot()
+    except Exception as exc:  # noqa: BLE001
+        _set_state(status="error", error=f"检查更新失败：{exc}",
+                   message=f"检查更新失败：{exc}", last_checked=time.time())
+        return get_status_snapshot()
+
+    latest_version = str(release.get("tag_name") or release.get("name") or "").strip()
+    if latest_version.lower().startswith("v"):
+        latest_version = latest_version[1:]
+    if not latest_version:
+        _set_state(status="error", error="发布信息缺少版本号", message="发布信息缺少版本号",
+                   last_checked=time.time())
+        return get_status_snapshot()
+
+    newer = is_newer_version(latest_version, current)
+    assets = release.get("assets") if isinstance(release.get("assets"), list) else []
+    edition = current_edition()
+    exe_asset = _pick_exe_asset(assets, latest_version, edition)
+    asset_name = str(exe_asset.get("name") or "") if exe_asset else ""
+    asset_url = str(exe_asset.get("browser_download_url") or exe_asset.get("url") or "") if exe_asset else ""
+    try:
+        asset_size = int(exe_asset.get("size") or 0) if exe_asset else 0
+    except (TypeError, ValueError):
+        asset_size = 0
+    asset_sha256 = _find_sha256_from_release_assets(assets, asset_name, proxy=proxy) if asset_name else ""
+    release_url = str(release.get("html_url") or "") or _release_page_url()
+
+    with _STATE_LOCK:
+        old_downloaded = (
+            _STATE.get("status") == "downloaded"
+            and _STATE.get("downloaded_version") == latest_version
+            and _STATE.get("downloaded_path")
+            and Path(str(_STATE.get("downloaded_path"))).is_file()
+        )
+        updates = {
+            "latest_version": latest_version,
+            "release_name": str(release.get("name") or f"v{latest_version}"),
+            "release_notes": str(release.get("body") or ""),
+            "release_url": release_url,
+            "published_at": str(release.get("published_at") or ""),
+            "asset_name": asset_name,
+            "asset_url": asset_url,
+            "asset_size": asset_size,
+            "asset_sha256": asset_sha256,
+            "update_available": newer,
+            "can_self_update": bool(newer and asset_url and is_frozen()),
+            "error": "",
+            "last_checked": time.time(),
+        }
+        if newer:
+            updates["status"] = "downloaded" if old_downloaded else "available"
+            updates["message"] = (
+                f"新版本 v{latest_version} 已下载，可重启更新" if old_downloaded
+                else f"发现新版本 v{latest_version}（当前 v{current}）"
+            )
+        else:
+            updates["status"] = "up_to_date"
+            updates["message"] = f"当前已是最新版本 v{current}"
+            updates["downloaded_path"] = ""
+            updates["downloaded_version"] = ""
+            updates["progress"] = 0.0
+            updates["downloaded_bytes"] = 0
+        if not old_downloaded:
+            updates["downloaded_path"] = ""
+            updates["downloaded_version"] = ""
+            updates["progress"] = 0.0
+            updates["downloaded_bytes"] = 0
+        _STATE.update(updates)
+    return get_status_snapshot()
+
+
+# ------------------------------------------------------------------
+# 下载更新
+# ------------------------------------------------------------------
+
+def start_download(api_url: str | None = None, timeout: float = 10.0) -> dict:
+    """开始后台下载新版 exe；仅打包态允许。返回最新状态快照。"""
+    global _DOWNLOAD_THREAD
+    if not is_frozen():
+        raise UpdateError("源码运行模式不支持自动下载替换，请打开发布页手动下载")
+    with _STATE_LOCK:
+        current_status = _STATE.get("status")
+        if current_status == "downloading":
+            return get_status_snapshot()
+        if current_status == "installing":
+            raise UpdateError("正在安装更新，请稍候")
+    if not _STATE.get("update_available") or not _STATE.get("asset_url"):
+        snapshot = check_for_update(timeout=timeout)
+        if not snapshot.get("update_available"):
+            if snapshot.get("status") == "error":
+                raise UpdateError(snapshot.get("error") or "检查更新失败")
+            raise UpdateError("当前没有可下载的新版本")
+    with _STATE_LOCK:
+        asset_url = str(_STATE.get("asset_url") or "")
+        asset_name = str(_STATE.get("asset_name") or "")
+        asset_size = int(_STATE.get("asset_size") or 0)
+        asset_sha256 = str(_STATE.get("asset_sha256") or "")
+        latest_version = str(_STATE.get("latest_version") or "")
+        if not asset_url:
+            raise UpdateError("发布页没有提供可下载的 exe 安装包")
+        safe_name = os.path.basename(asset_name) or f"downloadkit_v{latest_version}.exe"
+        if not safe_name.lower().endswith(".exe"):
+            safe_name += ".exe"
+        updates_dir = _updates_dir()
+        target = updates_dir / safe_name
+        tmp = updates_dir / (safe_name + ".part")
+        _DOWNLOAD_CANCEL.clear()
+        _STATE.update({
+            "status": "downloading",
+            "progress": 0.0,
+            "downloaded_bytes": 0,
+            "downloaded_path": "",
+            "downloaded_version": "",
+            "error": "",
+            "message": f"正在下载新版本 v{latest_version}…",
+        })
+    proxy = _proxy_for_update()
+    _DOWNLOAD_THREAD = threading.Thread(
+        target=_download_worker,
+        args=(asset_url, target, tmp, asset_size, asset_sha256, proxy),
+        daemon=True,
+        name="downloadkit-update",
+    )
+    _DOWNLOAD_THREAD.start()
+    return get_status_snapshot()
+
+
+def _download_worker(asset_url: str, target: Path, tmp: Path, expected_size: int,
+                     expected_sha256: str, proxy: str | None) -> None:
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if tmp.exists():
+            tmp.unlink()
+        downloaded = 0
+        timeout = httpx.Timeout(DOWNLOAD_READ_TIMEOUT, connect=DOWNLOAD_CONNECT_TIMEOUT)
+        headers = {"User-Agent": f"DownloadKit-Updater/{get_current_version()}"}
+        with _http_client(timeout, proxy) as client:
+            with client.stream("GET", asset_url, headers=headers) as resp:
+                if resp.status_code != 200:
+                    raise UpdateError(f"下载更新失败（HTTP {resp.status_code}）")
+                content_length = resp.headers.get("content-length")
+                total = expected_size
+                if not total and content_length and content_length.isdigit():
+                    total = int(content_length)
+                with open(tmp, "wb") as handle:
+                    for chunk in resp.iter_bytes(chunk_size=DOWNLOAD_CHUNK_SIZE):
+                        if _DOWNLOAD_CANCEL.is_set():
+                            handle.close()
+                            try:
+                                tmp.unlink(missing_ok=True)
+                            except OSError:
+                                pass
+                            _set_state(status="available", progress=0.0, downloaded_bytes=0,
+                                       message="已取消下载", error="")
+                            return
+                        if not chunk:
+                            continue
+                        handle.write(chunk)
+                        downloaded += len(chunk)
+                        progress = (downloaded / total) if total > 0 else 0.0
+                        _set_state(downloaded_bytes=downloaded, progress=min(progress, 0.99))
+        if _DOWNLOAD_CANCEL.is_set():
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            _set_state(status="available", progress=0.0, downloaded_bytes=0,
+                       message="已取消下载", error="")
+            return
+        if expected_size > 0 and downloaded != expected_size:
+            raise UpdateError(f"更新包大小不一致（期望 {expected_size}，实际 {downloaded}），已取消安装")
+        if expected_sha256:
+            digest = hashlib.sha256()
+            with open(tmp, "rb") as handle:
+                for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            actual = digest.hexdigest().lower()
+            if actual != expected_sha256.lower():
+                raise UpdateError("更新包校验失败（SHA256 不匹配），已删除下载文件")
+        else:
+            actual = ""
+        with open(tmp, "rb") as handle:
+            if handle.read(2) != b"MZ":
+                raise UpdateError("下载的更新包不是有效的 Windows 程序，已删除")
+        os.replace(tmp, target)
+        with _STATE_LOCK:
+            _STATE.update({
+                "status": "downloaded",
+                "progress": 1.0,
+                "downloaded_bytes": downloaded,
+                "downloaded_path": str(target),
+                "downloaded_version": str(_STATE.get("latest_version") or ""),
+                "asset_sha256": expected_sha256 or actual,
+                "error": "",
+                "message": "新版本已下载，点击「重启并更新」完成升级",
+            })
+    except UpdateError as exc:
+        _cleanup_tmp(tmp)
+        _set_state(status="error", error=str(exc), message=str(exc))
+    except Exception as exc:  # noqa: BLE001
+        _cleanup_tmp(tmp)
+        _set_state(status="error", error=f"下载更新失败：{exc}", message=f"下载更新失败：{exc}")
+
+
+def _cleanup_tmp(tmp: Path) -> None:
+    try:
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def cancel_download() -> dict:
+    if _STATE.get("status") == "downloading":
+        _DOWNLOAD_CANCEL.set()
+        _set_state(message="正在取消下载…")
+    return get_status_snapshot()
+
+
+def wait_download(timeout: float = 5.0) -> dict:  # pragma: no cover - 供后续测试/脚本轮询
+    thread = _DOWNLOAD_THREAD
+    if thread is not None:
+        thread.join(timeout=timeout)
+    return get_status_snapshot()
+
+
+# ------------------------------------------------------------------
+# 安装更新
+# ------------------------------------------------------------------
+
+def _ps_quote(text: str) -> str:
+    return "'" + str(text).replace("'", "''") + "'"
+
+
+def build_apply_script(exe_path: str, new_path: str, old_pid: int) -> str:
+    """生成等待旧进程退出→备份→替换→重启的 PowerShell 脚本。"""
+    return "\n".join([
+        "$ErrorActionPreference = 'SilentlyContinue'",
+        f"$oldPid = {int(old_pid)}",
+        "try { Wait-Process -Id $oldPid -Timeout 30 -ErrorAction SilentlyContinue } catch {}",
+        "Start-Sleep -Milliseconds 800",
+        f"$exe = {_ps_quote(exe_path)}",
+        f"$new = {_ps_quote(new_path)}",
+        "$backup = \"$exe.old\"",
+        "if (Test-Path -LiteralPath $exe) { Copy-Item -LiteralPath $exe -Destination $backup -Force -ErrorAction SilentlyContinue }",
+        "$ok = $false",
+        "for ($i = 0; $i -lt 20; $i++) {",
+        "  try {",
+        "    Copy-Item -LiteralPath $new -Destination $exe -Force -ErrorAction Stop",
+        "    $ok = $true",
+        "    break",
+        "  } catch { Start-Sleep -Milliseconds 700 }",
+        "}",
+        "if ($ok) {",
+        "  Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue",
+        "  Start-Process -FilePath $exe",
+        "  exit 0",
+        "}",
+        "if (-not (Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $backup)) {",
+        "  Copy-Item -LiteralPath $backup -Destination $exe -Force -ErrorAction SilentlyContinue",
+        "  Start-Process -FilePath $exe",
+        "}",
+        "exit 1",
+        "",
+    ])
+
+
+def install_update(downloaded_path: str | None = None) -> dict:
+    """启动替换脚本；当前进程的退出由路由层背景任务触发。"""
+    if not is_frozen():
+        raise UpdateError("源码运行模式不支持自动替换，请打开发布页手动下载")
+    with _STATE_LOCK:
+        if _STATE.get("status") == "installing":
+            return get_status_snapshot()
+        src = str(downloaded_path or _STATE.get("downloaded_path") or "")
+        expected_sha = str(_STATE.get("asset_sha256") or "")
+    if not src or not Path(src).is_file():
+        raise UpdateError("更新包尚未下载或文件已丢失，请重新下载")
+    new_exe = Path(src).resolve()
+    current_exe = Path(sys.executable).resolve()
+    if new_exe == current_exe:
+        raise UpdateError("更新包路径与当前程序相同，无法替换")
+    if expected_sha:
+        digest = hashlib.sha256()
+        with open(new_exe, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest().lower() != expected_sha.lower():
+            raise UpdateError("更新包校验失败，请重新下载")
+    with open(new_exe, "rb") as handle:
+        if handle.read(2) != b"MZ":
+            raise UpdateError("更新包不是有效的 Windows 程序")
+
+    script_dir = _updates_dir()
+    script_dir.mkdir(parents=True, exist_ok=True)
+    script_path = script_dir / f"apply_update_{os.getpid()}.ps1"
+    script_text = build_apply_script(str(current_exe), str(new_exe), os.getpid())
+    script_path.write_text(script_text, encoding="utf-8-sig", newline="\r\n")
+    try:
+        subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-WindowStyle", "Hidden", "-File", str(script_path)],
+            cwd=str(script_dir),
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+            close_fds=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise UpdateError(f"启动更新程序失败：{exc}") from exc
+    with _STATE_LOCK:
+        _STATE.update({
+            "status": "installing",
+            "message": "正在替换程序并重启…",
+            "error": "",
+        })
+    result = get_status_snapshot()
+    result["ok"] = True
+    result["script_path"] = str(script_path)
+    return result
+
+
+def open_release_page(url: str | None = None) -> dict:
+    target = str(url or _STATE.get("release_url") or _release_page_url())
+    try:
+        opened = bool(webbrowser.open(target))
+    except Exception:
+        opened = False
+    if not opened:
+        return {"ok": False, "url": target, "message": f"无法自动打开浏览器，请手动访问：{target}"}
+    return {"ok": True, "url": target, "message": "已打开新版本发布页"}

@@ -9,7 +9,9 @@
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
 <link rel="stylesheet" href="css/main.css?v=20261219f">
-<link rel="stylesheet" href="css/plugin.css?v=20261218a">
+<link rel="stylesheet" href="css/plugin.css?v=20261220a">
+<link rel="stylesheet" href="css/update.css?v=20261220b">
+<link rel="stylesheet" href="css/interactions.css?v=20261220a">
 </head>
 <body>
 
@@ -39,13 +41,13 @@
         <i data-lucide="users" class="nav-icon"></i>
         <span>创作者订阅</span>
       </a>
-      <a class="nav-item" data-tab="downloads">
-        <i data-lucide="download" class="nav-icon"></i>
-        <span>下载</span>
-      </a>
       <a class="nav-item" data-tab="collections">
         <i data-lucide="heart" class="nav-icon"></i>
         <span>我的歌单</span>
+      </a>
+      <a class="nav-item" data-tab="downloads">
+        <i data-lucide="download" class="nav-icon"></i>
+        <span>下载</span>
       </a>
       <a class="nav-item" data-tab="settings">
         <i data-lucide="settings" class="nav-icon"></i>
@@ -90,12 +92,6 @@
             <input class="search-input" id="music-input" type="text" placeholder="搜索歌名，或粘贴音乐/歌单链接" autocomplete="off">
             <button class="search-clear" id="music-clear" title="清空"><i data-lucide="x"></i></button>
             <button class="search-btn" id="music-btn" title="搜索"><i data-lucide="arrow-right"></i></button>
-          </div>
-          <div class="quick-examples" id="music-examples">
-            <span class="quick-examples-label">试试</span>
-            <button type="button" class="quick-chip" data-example="晴天">晴天</button>
-            <button type="button" class="quick-chip" data-example="孤勇者">孤勇者</button>
-            <button type="button" class="quick-chip" data-example="周杰伦">周杰伦</button>
           </div>
         </div>
 
@@ -149,9 +145,6 @@
               <button class="search-btn" id="resource-btn" title="解析"><i data-lucide="arrow-right"></i></button>
             </div>
             <div class="quick-examples" id="resource-examples">
-              <span class="quick-examples-label">试试</span>
-              <button type="button" class="quick-chip" data-example="https://www.douyin.com/video/7712737964660477224">抖音作品</button>
-              <button type="button" class="quick-chip" data-example="https://www.bilibili.com/video/BV1Ut5RzXEka">B站视频</button>
               <span class="quick-examples-tip">每行一个链接，自动批量解析</span>
             </div>
           </div>
@@ -166,7 +159,7 @@
         <div class="panel-fill subscription-page">
           <div id="sub-stats" class="sub-stats-bar" aria-live="polite"></div>
           <div class="card sub-add-card"><span class="sub-add-icon" aria-hidden="true"><i data-lucide="plus"></i></span>
-            <input class="search-input" id="sub-url" type="text" aria-label="创作者主页链接" placeholder="粘贴抖音创作者主页链接…">
+            <input class="search-input" id="sub-url" type="text" aria-label="创作者主页链接" placeholder="粘贴抖音 / B站 / YouTube 创作者主页链接…">
             <button class="btn btn-primary" id="sub-add-btn"><i data-lucide="plus"></i>添加订阅</button>
             <button class="btn btn-secondary" id="sub-preview-btn" title="先看看能抓到什么，不入库"><i data-lucide="eye"></i>预览</button><div id="sub-msg" class="status-msg" hidden></div>
           </div>
@@ -292,6 +285,9 @@
             <button type="button" class="settings-nav-item" data-settings-section="proxy">
               <i data-lucide="globe"></i><span>网络代理</span>
             </button>
+            <button type="button" class="settings-nav-item" data-settings-section="plugin">
+              <i data-lucide="puzzle"></i><span>浏览器插件</span>
+            </button>
             <button type="button" class="settings-nav-item" data-settings-section="about">
               <i data-lucide="info"></i><span>关于</span>
             </button>
@@ -411,6 +407,26 @@
                   <input type="checkbox" class="switch" id="setting-close-to-tray">
                   <span class="tip" tabindex="0" data-tip="常驻后台，订阅检查不中断；下次启动生效"></span>
                 </div>
+                <div class="f-switch">
+                  <label for="setting-queue-resume-on-start">启动时自动恢复下载队列</label>
+                  <input type="checkbox" class="switch" id="setting-queue-resume-on-start">
+                  <span class="tip" tabindex="0" data-tip="开启：重启后自动继续未完成任务；关闭：恢复为暂停状态，由你手动点恢复"></span>
+                </div>
+                <div class="f-switch">
+                  <label for="setting-auto-check-update">启动时自动检查更新</label>
+                  <input type="checkbox" class="switch" id="setting-auto-check-update">
+                  <span class="tip" tabindex="0" data-tip="启动几秒后后台检查一次新版本；只提示，不会自动安装"></span>
+                </div>
+                <div class="f-switch">
+                  <label for="setting-clipboard-watch">识别剪贴板里的媒体链接</label>
+                  <input type="checkbox" class="switch" id="setting-clipboard-watch">
+                  <span class="tip" tabindex="0" data-tip="复制抖音/B站/音乐等链接后右下角轻提示，点「立即下载」才解析；不记录无关文本"></span>
+                </div>
+                <div class="f-switch">
+                  <label for="setting-system-context-menu">资源管理器右键菜单</label>
+                  <input type="checkbox" class="switch" id="setting-system-context-menu">
+                  <span class="tip" tabindex="0" data-tip="文件/文件夹/桌面空白处右键出现 DownloadKit 入口；仅当前用户注册表，关闭即清理"></span>
+                </div>
               </div>
             </section>
 
@@ -503,23 +519,11 @@
               </div>
             </section>
 
-            <!-- ===== 关于 ===== -->
-            <section class="settings-view" data-settings-view="about">
+            <!-- ===== 浏览器插件（独立分类，2026-12-20 从「关于」迁出） ===== -->
+            <section class="settings-view" data-settings-view="plugin">
               <div class="settings-view-head">
-                <h2>关于</h2>
+                <h2>浏览器插件</h2>
               </div>
-              <div class="setting-group">
-                <div class="about-row">
-                  <i data-lucide="download" class="about-logo"></i>
-                  <div>
-                    <div class="about-name">DownloadKit <span id="setting-version">v0.9.0</span></div>
-                    <div class="about-desc">程序在本机运行，下载内容只保存在你设置的目录里。</div>
-                    <div class="about-desc build-info" id="about-build-info">构建信息加载中…</div>
-                  </div>
-                </div>
-                <button class="btn btn-secondary" id="open-help"><i data-lucide="circle-help"></i>常见问题与解答</button>
-              </div>
-
               <div class="setting-group plugin-card" id="plugin-card">
                 <h4 class="setting-group-title"><i data-lucide="puzzle"></i>浏览器插件</h4>
                 <p class="plugin-intro">桌面版可一键释放内置插件并安装 Native Host / 注册表，然后引导到 Edge 或 Chrome 完成最后的手动确认（浏览器不允许程序静默安装本地扩展）。</p>
@@ -552,6 +556,7 @@
                 <div class="plugin-status-message text-muted" id="plugin-status-message">正在检测插件状态…</div>
                 <div class="plugin-actions">
                   <button type="button" class="btn btn-primary" id="plugin-prepare-btn"><i data-lucide="refresh-cw"></i>一键准备/更新插件</button>
+                  <button type="button" class="btn btn-secondary" id="plugin-onboard-btn"><i data-lucide="puzzle"></i>打开添加引导</button>
                   <button type="button" class="btn btn-secondary" id="plugin-copy-path-btn"><i data-lucide="copy"></i>复制插件路径</button>
                   <button type="button" class="btn btn-secondary" id="plugin-open-dir-btn"><i data-lucide="folder-open"></i>打开插件目录</button>
                   <button type="button" class="btn btn-secondary" id="plugin-refresh-btn"><i data-lucide="refresh-cw"></i>刷新状态</button>
@@ -570,6 +575,75 @@
                   </ol>
                 </div>
               </div>
+            </section>
+
+            <!-- ===== 关于 ===== -->
+            <section class="settings-view" data-settings-view="about">
+              <div class="settings-view-head">
+                <h2>关于</h2>
+              </div>
+              <div class="setting-group">
+                <div class="about-row">
+                  <i data-lucide="download" class="about-logo"></i>
+                  <div>
+                    <div class="about-name">DownloadKit <span id="setting-version">v0.9.0</span></div>
+                    <div class="about-desc">程序在本机运行，下载内容只保存在你设置的目录里。</div>
+                    <div class="about-desc build-info" id="about-build-info">构建信息加载中…</div>
+                  </div>
+                </div>
+                <button class="btn btn-secondary" id="open-help"><i data-lucide="circle-help"></i>常见问题与解答</button>
+              </div>
+
+              <div class="setting-group update-card" id="update-card">
+                <h4 class="setting-group-title"><i data-lucide="refresh-cw"></i>软件更新</h4>
+                <div class="update-box" id="update-box">
+                  <div class="update-head">
+                    <span class="update-current" id="update-current">正在读取版本…</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="update-check-btn"><i data-lucide="refresh-cw"></i>检查更新</button>
+                  </div>
+                  <div class="update-status" id="update-status" role="status" aria-live="polite">点击「检查更新」看看有没有新版本。</div>
+                  <div class="update-progress" id="update-progress" hidden>
+                    <div class="update-progress-bar"><div class="update-progress-fill" id="update-progress-fill"></div></div>
+                    <span class="update-progress-text" id="update-progress-text"></span>
+                  </div>
+                  <div class="update-actions" id="update-actions" hidden>
+                    <button type="button" class="btn btn-primary btn-sm" id="update-action-btn" hidden></button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="update-release-btn" hidden><i data-lucide="external-link"></i>打开发布页</button>
+                  </div>
+                  <details class="update-notes" id="update-notes" hidden>
+                    <summary>查看更新说明</summary>
+                    <pre class="update-notes-text" id="update-notes-text"></pre>
+                  </details>
+                </div>
+              </div>
+
+              <div class="setting-group tools-card" id="tools-card">
+                <h4 class="setting-group-title"><i data-lucide="wrench"></i>媒体工具（ffmpeg）</h4>
+                <p class="tools-intro">用于合并 B站/YouTube 音视频、音频转码与实况照片处理。轻量版不随包附带，首次需要时会先询问再按需下载（约 114 MB），不会静默下载大文件。</p>
+                <div class="tools-status-box">
+                  <div class="tools-status-line">
+                    <span class="tools-label">当前状态</span>
+                    <span class="ffmpeg-value" id="ffmpeg-status-text">检测中…</span>
+                  </div>
+                  <div class="tools-path-row">
+                    <span class="tools-label">程序路径</span>
+                    <code class="plugin-path" id="ffmpeg-path-text">—</code>
+                  </div>
+                  <div class="update-progress" id="ffmpeg-progress" hidden>
+                    <div class="update-progress-bar"><div class="update-progress-fill" id="ffmpeg-progress-fill"></div></div>
+                    <span class="update-progress-text" id="ffmpeg-progress-text"></span>
+                  </div>
+                  <div class="tools-actions">
+                    <button type="button" class="btn btn-primary btn-sm" id="ffmpeg-download-btn"><i data-lucide="download"></i><span>一键下载 ffmpeg</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="ffmpeg-cancel-btn" hidden>取消下载</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="ffmpeg-select-btn"><i data-lucide="folder-open"></i><span>选择本地 ffmpeg…</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="ffmpeg-refresh-btn"><i data-lucide="refresh-cw"></i><span>重新检测</span></button>
+                  </div>
+                  <div class="tools-hint" id="ffmpeg-hint"></div>
+                </div>
+              </div>
+
+
             </section>
 
             <div class="settings-actions">
@@ -643,7 +717,7 @@
                 <h4>常见问题</h4>
                 <dl class="help-faq">
                   <dt>刚装好，需要先配什么吗？</dt>
-                  <dd>不用。默认值开箱即用：搜索、粘贴链接解析、下载全都直接能跑。设置页分「通用 / 账号登录 / 网络代理 / 关于」四类，日常只用「通用」（下载目录、重名策略、并发数、开机自启），不碰其他分类也不影响使用。</dd>
+                  <dd>不用。默认值开箱即用：搜索、粘贴链接解析、下载全都直接能跑。设置页分「通用 / 账号登录 / 网络代理 / 浏览器插件 / 关于」五类，日常只用「通用」（下载目录、重名策略、并发数、开机自启），不碰其他分类也不影响使用。</dd>
 
                   <dt>下载的文件找不到了？</dt>
                   <dd>设置 → 通用，「下载」组第一行就是总目录，旁边「打开」可以直接打开；想知道每个分类落到哪，看下方「存放位置」。</dd>
@@ -724,6 +798,48 @@
   </main>
 </div>
 
+<!-- 浏览器插件开机引导（未连接插件且未选择“不再提示”时自动弹出） -->
+<div class="plugin-onboarding-mask" id="plugin-onboarding" hidden role="dialog" aria-modal="true" aria-labelledby="plugin-onboarding-title" aria-describedby="plugin-onboarding-desc">
+  <div class="plugin-onboarding-dialog">
+    <button type="button" class="plugin-onboarding-close" id="plugin-onboarding-close-btn" aria-label="稍后再说" title="稍后再说"><i data-lucide="x"></i></button>
+    <div class="plugin-onboarding-icon" aria-hidden="true"><i data-lucide="puzzle"></i></div>
+    <h3 class="plugin-onboarding-title" id="plugin-onboarding-title">添加浏览器插件，下载更顺手</h3>
+    <p class="plugin-onboarding-desc" id="plugin-onboarding-desc">装好后，在 Edge / Chrome 打开抖音等网页，就能一键识别并交给 DownloadKit 下载。</p>
+
+    <div class="plugin-onboarding-status" id="plugin-onboarding-status" role="status" aria-live="polite">正在检测插件状态…</div>
+
+    <div class="plugin-onboarding-actions">
+      <button type="button" class="btn btn-primary plugin-onboarding-primary" id="plugin-onboarding-primary-btn"><i data-lucide="download"></i><span id="plugin-onboarding-primary-label">一键准备并打开浏览器</span></button>
+      <button type="button" class="btn btn-secondary btn-sm" id="plugin-onboarding-recheck-btn"><i data-lucide="refresh-cw"></i>重新检测</button>
+    </div>
+    <div class="plugin-onboarding-browsers" id="plugin-onboarding-browsers" hidden>
+      <span class="plugin-onboarding-browsers-label">也可指定浏览器：</span>
+      <button type="button" class="btn btn-secondary btn-sm" id="plugin-onboarding-edge-btn" data-browser="edge"><i data-lucide="external-link"></i>用 Edge 打开</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="plugin-onboarding-chrome-btn" data-browser="chrome"><i data-lucide="external-link"></i>用 Chrome 打开</button>
+    </div>
+
+    <div class="plugin-onboarding-path-row" id="plugin-onboarding-path-row" hidden>
+      <span class="plugin-onboarding-path-label">插件目录（点上方按钮会自动复制）</span>
+      <code class="plugin-path" id="plugin-onboarding-path"></code>
+    </div>
+
+    <div class="plugin-guide plugin-onboarding-guide" id="plugin-onboarding-guide">
+      <div class="plugin-guide-title" id="plugin-onboarding-guide-title">在浏览器里手动确认（仅首次需要）</div>
+      <ol class="plugin-guide-list" id="plugin-onboarding-guide-list">
+        <li>点上方按钮，软件会自动准备插件、复制插件目录并打开扩展页。</li>
+        <li>打开页面右上角的「开发人员模式」。</li>
+        <li>首次点「加载解压缩的扩展」，选择上方已复制的插件目录；已装过旧版就点「重新加载」。</li>
+        <li>插件启用后会自动连接，这里的状态会变成「已连接」。</li>
+      </ol>
+    </div>
+
+    <div class="plugin-onboarding-foot">
+      <button type="button" class="plugin-onboarding-link" id="plugin-onboarding-later-btn">稍后再说</button>
+      <button type="button" class="plugin-onboarding-link" id="plugin-onboarding-never-btn">不再提示</button>
+    </div>
+  </div>
+</div>
+
 <!-- Toast容器 -->
 <div class="toast-container" id="toast-container" role="status" aria-live="polite"></div>
 
@@ -731,20 +847,24 @@
      新增全局函数加 ui/dk 前缀；被依赖的工具必须在 utils.js 先定义。改 JS 后同步 bump ?v= 缓存戳。 -->
 <script src="js/utils.js?v=20261217o"></script>
 <script src="js/unified.js?v=20261204a"></script>
-<script src="js/music.js?v=20261219a"></script>
-<script src="js/resource.js?v=20261219a"></script>
+<script src="js/music.js?v=20261220b"></script>
+<script src="js/resource.js?v=20261220b"></script>
 <script src="js/files.js?v=20261219b"></script>
-<script src="js/queue.js?v=20261217o"></script>
-<script src="js/settings.js?v=20261218a"></script>
-<script src="js/douyin-login.js?v=20261220a"></script>
-<script src="js/bilibili-login.js?v=20261217o"></script>
+<script src="js/queue.js?v=20261220a"></script>
+<script src="js/settings.js?v=20261220d"></script>
+<script src="js/douyin-login.js?v=20261220b"></script>
+<script src="js/bilibili-login.js?v=20261217p"></script>
 <script src="js/netease-login.js?v=20261217h"></script>
 <script src="js/kugou-login.js?v=20261217h"></script>
 <script src="js/audio-player.js?v=20261208a"></script>
 <script src="js/subscriptions.js?v=20261220a"></script>
-<script src="js/collections.js?v=20261218a"></script>
+<script src="js/collections.js?v=20261220b"></script>
 <script src="js/help.js?v=20261217h"></script>
 <script src="js/login-summary-cache.js?v=20261209a"></script>
+<script src="js/plugin-onboarding.js?v=20261220a"></script>
+<script src="js/update.js?v=20261220a"></script>
+<script src="js/clipboard-shell.js?v=20261220a"></script>
+<script src="js/ffmpeg-tools.js?v=20261220a"></script>
 <script src="js/app.js?v=20261220a"></script>
 </body>
 </html>

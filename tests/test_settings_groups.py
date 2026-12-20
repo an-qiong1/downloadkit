@@ -36,7 +36,7 @@ STATIC = ROOT / "downloadkit" / "static"
 HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 
 # 左侧分类（顺序固定）与「通用」页内的组卡片顺序
-SECTIONS = ["general", "account", "proxy", "about"]
+SECTIONS = ["general", "account", "proxy", "plugin", "about"]
 GENERAL_GROUPS = ["下载", "存放位置", "下载行为", "启动行为"]
 
 # 首屏必须露出的项（开箱即用：不展开高级也能改完就走）

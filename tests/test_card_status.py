@@ -74,7 +74,7 @@ def env(tmp_path, monkeypatch):
     def fake_browser():
         return holder["browser"]
 
-    async def fake_enqueue(aweme_id, sec_uid, nickname):
+    async def fake_enqueue(aweme_id, sec_uid, nickname, **kwargs):
         holder["enqueued"].append(aweme_id)
         return True, f"sub_{sec_uid[:12]}", ""
 

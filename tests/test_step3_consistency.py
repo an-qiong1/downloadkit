@@ -20,7 +20,7 @@ def _read(name):
 
 
 def test_js_inline_styles_only_dynamic_numeric_values_remain():
-    """只允许 7 处动态数值：进度宽度3、输入框高度2、右键菜单坐标2。"""
+    """只允许动态数值：进度宽度（含更新/ffmpeg 进度条）、输入框高度、右键菜单坐标。"""
     pat = re.compile(r'style\s*=\s*[\x22\x27]|\.style\.[A-Za-z]+|setProperty\(|style\.cssText')
     found = {}
     for p in sorted(JS.glob("*.js")):
@@ -32,6 +32,7 @@ def test_js_inline_styles_only_dynamic_numeric_values_remain():
             found[p.name] = hits
     assert {k: len(v) for k, v in found.items()} == {
         "music.js": 1, "queue.js": 2, "resource.js": 2, "utils.js": 2,
+        "update.js": 1, "ffmpeg-tools.js": 1,
     }, found
     flat = "\n".join(line for hits in found.values() for _, line in hits)
     assert "style.width" in flat or ".style.width" in flat
@@ -109,7 +110,10 @@ def test_subscriptions_no_inline_styles_and_feedback_never_renders_tags():
     # 只有 renderPoller 的 box.innerHTML 等 HTML 路径还能有 <br>；showMsg 一律纯文本换行
     msg_lines = [l.strip() for l in js.splitlines() if "showMsg(" in l]
     assert not any("<b>" in l or "<br>" in l or "</b>" in l for l in msg_lines), msg_lines
-    assert "showMsg('已发现 ' + works.length + ' 个作品\\n' + lines.join('\\n'), 'ok');" in js
+    # 2026-12-20 已发现作品改为卡片内预览面板，不再用 showMsg 弹 ID 列表
+    assert "showMsg('已发现 ' + works.length" not in js
+    assert "function toggleWorks(" in js and "function renderWorks(" in js
+    assert "data-act=\"open-folder\"" in js.replace("'", '"') or 'data-act="open-folder"' in js
     assert "#sub-msg { white-space: pre-line; }" in CSS
     # 头像 tone 用类，不再写 CSS 变量 style
     assert "sub-avatar tone-' + tone" in js

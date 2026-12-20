@@ -40,3 +40,6 @@ def _sanitize_no_proxy_env() -> None:
 
 
 _sanitize_no_proxy_env()
+
+# 包级版本号兜底：updater 在缺 BUILD_INFO.json 的环境下 import 这个
+__version__ = "0.9.0"

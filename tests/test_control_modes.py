@@ -38,8 +38,10 @@ def test_three_modes_present_with_expected_counts():
     assert len(re.findall(r'class="f-label"', SETTINGS)) == 10, "标签在上的控件数量变了"
     assert len(re.findall(r'class="f-row"', SETTINGS)) == 4, \
         "下拉右对齐应为 4 处（重名策略、最大并发、日志级别、历史条数）"
-    assert len(re.findall(r'class="f-switch"', SETTINGS)) == 3, \
-        "开关行应为 3 处（开机自启、实况照片、关闭到托盘；代理仍走三态 radio）"
+    # 2026-12-20 实数：开关行 7 处（实况照片 + 启动行为 6 项：自启/托盘/
+    # 恢复队列/自动检查更新/剪贴板监听/右键菜单），后续加开关记得同步这里。
+    assert len(re.findall(r'class="f-switch"', SETTINGS)) == 7, \
+        "开关行应为 7 处（实况照片、开机自启、托盘、恢复队列、检查更新、剪贴板、右键菜单）"
     assert len(re.findall(r'class="search-input f-num"', SETTINGS)) == 2, \
         "数字输入应为 2 处（并发、历史）"
 
@@ -93,8 +95,9 @@ def test_f_row_is_label_left_control_right():
 def test_switch_rows_are_labelled():
     """开关行的 label 必须 for 到控件（点文字也能切，也方便读屏）"""
     rows = re.findall(r'<div class="f-switch">(.*?)</div>', SETTINGS, re.S)
-    # P3-1 后代理区的「启用代理」开关换成三态 radio，不再是 f-switch 行
-    assert len(rows) == 3
+    # P3-1 后代理区的「启用代理」开关换成三态 radio，不再是 f-switch 行；
+    # 2026-12-20 实数 7（见 test_three_modes_present_with_expected_counts 注释）
+    assert len(rows) == 7
     for row in rows:
         m = re.search(r'<label for="([^"]+)"', row)
         assert row, "开关行是空的"

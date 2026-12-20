@@ -140,6 +140,11 @@
   function creatorCard(c) {
     var paused = !c.enabled;
     var nick = escHtml(c.nickname || '(未获取昵称)');
+    var platform = c.platform || 'douyin';
+    var platChip = platform === 'bilibili'
+      ? '<span class="sub-platform-chip is-bili" title="B站订阅">B站</span>'
+      : (platform === 'youtube'
+        ? '<span class="sub-platform-chip is-yt" title="YouTube 订阅">YouTube</span>' : '');
     var avatar = avatarMarkup(c);
     var title = c.home_url
       ? '<a class="sub-card-title" href="' + escAttr(c.home_url) + '" target="_blank" rel="noopener" title="打开主页">' + nick + '<i data-lucide="external-link" class="sub-ext-icon"></i></a>'
@@ -147,16 +152,18 @@
     var avatarFix = c.avatar ? '' : '<button class="sub-avatar-fix" data-act="refresh" data-sec="' + escAttr(c.sec_uid) + '" title="抓取头像"><i data-lucide="camera"></i></button>';
     var meta = ['<span class="sub-meta-item"><i data-lucide="film"></i>作品 ' + (c.works_count || 0) + '</span>',
       '<span class="sub-meta-item"><i data-lucide="clock-3"></i>上次检查 ' + escHtml(fmtWhen(c.last_attempt || c.last_checked)) + '</span>', statusSpan(c)].filter(Boolean).join('');
-    return '<div class="sub-card' + (paused ? ' is-paused' : '') + '" data-sec="' + escAttr(c.sec_uid) + '" data-enabled="' + (c.enabled ? '1' : '0') + '">' +
+    return '<div class="sub-card' + (paused ? ' is-paused' : '') + '" data-sec="' + escAttr(c.sec_uid) + '" data-platform="' + escAttr(platform) + '" data-enabled="' + (c.enabled ? '1' : '0') + '">' +
       '<div class="sub-card-avatar">' + avatar + avatarFix + '</div><div class="sub-card-body"><div class="sub-card-main">' +
-      '<div class="sub-card-head">' + title + (paused ? '<span class="sub-paused-chip">已暂停</span>' : '') + '</div>' +
+      '<div class="sub-card-head">' + title + platChip + (paused ? '<span class="sub-paused-chip">已暂停</span>' : '') + '</div>' +
       '<div class="sub-card-meta">' + meta + '</div><div class="sub-card-range"><span class="sub-range-label">下载范围</span>' +
       '<span class="sub-scope-cell"><i data-lucide="list-filter"></i>' + scopeSelect(c) + '</span></div></div></div>' +
       '<div class="sub-card-actions">' + (paused ? '' : '<button class="btn btn-tonal btn-xs" data-act="check" data-sec="' + escAttr(c.sec_uid) + '"><i data-lucide="refresh-cw"></i>检查更新</button>') +
       '<details class="sub-more"><summary aria-label="更多操作" title="更多操作"><i data-lucide="ellipsis"></i></summary><div class="sub-more-menu">' +
       '<button class="sub-more-item" data-act="toggle" data-sec="' + escAttr(c.sec_uid) + '" data-enabled="' + (c.enabled ? 1 : 0) + '"><i data-lucide="' + (paused ? 'play' : 'pause') + '"></i>' + (paused ? '恢复订阅' : '暂停订阅') + '</button>' +
       '<button class="sub-more-item" data-act="detail" data-sec="' + escAttr(c.sec_uid) + '"><i data-lucide="list-video"></i>已发现作品</button>' +
-      '<button class="sub-more-item is-danger" data-act="remove" data-sec="' + escAttr(c.sec_uid) + '"><i data-lucide="trash-2"></i>删除订阅</button></div></details></div></div>';
+      '<button class="sub-more-item is-danger" data-act="remove" data-sec="' + escAttr(c.sec_uid) + '"><i data-lucide="trash-2"></i>删除订阅</button></div></details></div>' +
+      // 已发现作品预览面板：点「已发现作品」展开，卡片内直接看，不再弹 ID 列表
+      '<div class="sub-works" data-sec="' + escAttr(c.sec_uid) + '" hidden></div></div>';
   }
 
 
@@ -607,26 +614,70 @@
       return;
     }
 
-    if (act === 'detail') {
+    if (act === 'detail') { toggleWorks(sec); return; }
+
+    if (act === 'open-folder') {
       btn.disabled = true;
-      api(API + '/' + encodeURIComponent(sec) + '?limit=20')
-        .then(function (d) {
-          var works = d.works || [];
-          if (!works.length) {
-            showMsg('这位创作者还没有发现过新作品。' +
-              '（自动检查新作品的功能还在开发中）', 'busy');
-            return;
-          }
-          var lines = works.map(function (w) {
-            return '· ' + (w.title || w.aweme_id);
-          });
-          showMsg('已发现 ' + works.length + ' 个作品\n' + lines.join('\n'), 'ok');
+      api(API + '/' + encodeURIComponent(sec) + '/open-folder', { method: 'POST' })
+        .then(function (r) {
+          if (r && r.ok) toast(r.message || '已打开下载文件夹', 'success');
+          else showMsg((r && r.message) || '打开失败', 'error');
         })
-        .catch(function (err) {
-          showMsg(err.message || String(err), 'error');
-        })
+        .catch(function (err) { showMsg(err.message || String(err), 'error'); })
         .finally(function () { btn.disabled = false; });
+      return;
     }
+  }
+
+  // ---------- 已发现作品：卡片内预览（2026-12-20，替代弹 ID 列表） ----------
+
+  function toggleWorks(sec) {
+    var card = document.querySelector('.sub-card[data-sec="' + sec + '"]');
+    var panel = card && card.querySelector('.sub-works');
+    if (!panel) return;
+    if (!panel.hidden) { panel.hidden = true; return; }   // 再点一次收起
+    panel.hidden = false;
+    var platform = (card.dataset.platform) || 'douyin';
+    panel.innerHTML = '<div class="sub-works-loading">正在读取已发现作品…</div>';
+    api(API + '/' + encodeURIComponent(sec) + '?limit=30')
+      .then(function (d) { renderWorks(panel, d.works || [], platform); })
+      .catch(function (err) {
+        panel.innerHTML = '<div class="sub-works-loading is-error">' +
+          escHtml(err.message || String(err)) + '</div>';
+      });
+  }
+
+  function workLink(platform, id) {
+    return platform === 'bilibili'
+      ? 'https://www.bilibili.com/video/' + escAttr(id)
+      : (platform === 'youtube'
+        ? 'https://www.youtube.com/watch?v=' + escAttr(id)
+        : 'https://www.douyin.com/video/' + escAttr(id));
+  }
+
+  function renderWorks(panel, works, platform) {
+    var head = '<div class="sub-works-head"><span>已发现作品 ' + works.length + ' 个</span>' +
+      '<button class="btn btn-secondary btn-xs" data-act="open-folder" data-sec="' +
+      escAttr(panel.dataset.sec || '') + '"><i data-lucide="folder-open"></i>打开下载文件夹</button></div>';
+    if (!works.length) {
+      panel.innerHTML = head +
+        '<div class="sub-works-loading">还没有发现过作品。点上面的「检查更新」抓一次主页试试。</div>';
+      if (window.lucide) lucide.createIcons({ root: panel });
+      return;
+    }
+    var rows = works.map(function (w) {
+      var done = !!(w.task_id);
+      var title = w.title || w.aweme_id;
+      var day = (w.found_at || '').slice(0, 10);
+      return '<a class="sub-work-row" href="' + workLink(platform, w.aweme_id) +
+        '" target="_blank" rel="noopener" title="打开作品页">' +
+        '<span class="sub-work-title">' + escHtml(title) + '</span>' +
+        '<span class="sub-work-date">' + escHtml(day) + '</span>' +
+        '<span class="sub-work-state' + (done ? ' is-done' : '') + '">' +
+        (done ? '已下载' : '未下载') + '</span></a>';
+    }).join('');
+    panel.innerHTML = head + '<div class="sub-works-list">' + rows + '</div>';
+    if (window.lucide) lucide.createIcons({ root: panel });
   }
 
   // ---------- 下载范围：保存与回滚（P2-1） ----------
