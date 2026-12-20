@@ -178,7 +178,7 @@ def test_four_naming_sites_use_builder():
 
 def test_browser_meta_extracts_publish_time():
     from downloadkit import douyin_browser
-    src = Path(douyin_browser.__file__).read_text(encoding="utf-8")
+    src = (Path(douyin_browser.__file__).parent / "_browser.py").read_text(encoding="utf-8")
     assert "发布时间" in src, "页面元数据提取没抓发布日期"
     assert "pubDate" in src
 

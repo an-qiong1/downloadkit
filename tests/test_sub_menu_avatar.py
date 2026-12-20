@@ -23,7 +23,7 @@ STATIC = ROOT / "downloadkit" / "static"
 JS = (STATIC / "js" / "subscriptions.js").read_text(encoding="utf-8")
 CSS = (STATIC / "css" / "main.css").read_text(encoding="utf-8")
 HTML = (STATIC / "index.html").read_text(encoding="utf-8")
-BROWSER = (ROOT / "downloadkit" / "douyin_browser.py").read_text(encoding="utf-8")
+BROWSER = (ROOT / "downloadkit" / "douyin_browser" / "_browser.py").read_text(encoding="utf-8")
 
 
 def test_scope_select_enhanced_to_md3_menu():

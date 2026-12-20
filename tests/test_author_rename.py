@@ -59,7 +59,7 @@ def test_find_claimed_skips_category_dirs(monkeypatch, tmp_path):
 
 def test_creator_meta_js_never_uses_document_title():
     """抓取昵称的 JS 不取 document.title，避免把「王真乐的抖音」当网名"""
-    src = (ROOT / "downloadkit" / "douyin_browser.py").read_text(encoding="utf-8")
+    src = (ROOT / "downloadkit" / "douyin_browser" / "_browser.py").read_text(encoding="utf-8")
     # 定位函数定义（async def _extract_creator_meta），不是调用处
     start = src.index("async def _extract_creator_meta")
     block = src[start:start + 3500]

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "downloadkit" / "static"
 QUEUE = (STATIC / "js" / "queue.js").read_text(encoding="utf-8")
 DOUYIN = (ROOT / "downloadkit" / "douyin.py").read_text(encoding="utf-8")
-BROWSER = (ROOT / "downloadkit" / "douyin_browser.py").read_text(encoding="utf-8")
+BROWSER = (ROOT / "downloadkit" / "douyin_browser" / "_browser.py").read_text(encoding="utf-8")
 
 
 def test_chunk_size_adaptive():
