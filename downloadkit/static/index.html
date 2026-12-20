@@ -74,6 +74,12 @@
 
     <!-- 内容区 -->
     <div class="content">
+      <!-- 订阅登录态失效全局预警（app.js 轮询 /api/subscriptions/poller 控制，不动 main.css） -->
+      <div id="sub-login-alert" class="status-msg error" role="alert" hidden>
+        <span id="sub-login-alert-text">抖音登录态已失效，订阅检查已暂停，重新扫码后会自动重试。</span>
+        <button type="button" class="btn btn-tonal btn-sm" id="sub-login-alert-btn">去重新扫码</button>
+      </div>
+
       <!-- 音乐下载面板 -->
       <div class="tab-panel active" id="panel-music">
         <!-- 统一入口已并入下方搜索框：贴链接自动识别（音乐就地解析，
@@ -730,15 +736,15 @@
 <script src="js/files.js?v=20261219b"></script>
 <script src="js/queue.js?v=20261217o"></script>
 <script src="js/settings.js?v=20261218a"></script>
-<script src="js/douyin-login.js?v=20261217o"></script>
+<script src="js/douyin-login.js?v=20261220a"></script>
 <script src="js/bilibili-login.js?v=20261217o"></script>
 <script src="js/netease-login.js?v=20261217h"></script>
 <script src="js/kugou-login.js?v=20261217h"></script>
 <script src="js/audio-player.js?v=20261208a"></script>
-<script src="js/subscriptions.js?v=20261217p"></script>
+<script src="js/subscriptions.js?v=20261220a"></script>
 <script src="js/collections.js?v=20261218a"></script>
 <script src="js/help.js?v=20261217h"></script>
 <script src="js/login-summary-cache.js?v=20261209a"></script>
-<script src="js/app.js?v=20261217o"></script>
+<script src="js/app.js?v=20261220a"></script>
 </body>
 </html>

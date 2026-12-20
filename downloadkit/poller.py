@@ -145,6 +145,7 @@ _state = {
 round_lock = asyncio.Lock()
 
 _task: Optional[asyncio.Task] = None
+_retry_task: Optional[asyncio.Task] = None
 
 
 def is_round_running() -> bool:
@@ -159,6 +160,10 @@ def reset_for_enable() -> None:
     因为上次关程序前触发的风控退避还挂在状态里。
     退避只该对「当前这次运行期间真实发生的失败」生效。
     """
+    global _retry_task
+    if _retry_task is not None and not _retry_task.done():
+        _retry_task.cancel()
+    _retry_task = None
     _state["consecutive_failures"] = 0
     _state["backoff_until"] = ""
     _state["needs_login"] = False
@@ -203,6 +208,7 @@ def status() -> dict:
         "consecutive_failures": _state["consecutive_failures"],
         "backoff_until": _state["backoff_until"],
         "needs_login": _state["needs_login"],
+        "retry_pending": bool(_retry_task is not None and not _retry_task.done()),
         "next_run_at": _state.get("next_run_at", ""),
         "interval_range": {"min": MIN_INTERVAL, "max": MAX_INTERVAL},
         "creators_enabled": len(store.list_creators(enabled_only=True)),
@@ -304,7 +310,76 @@ async def run_round(manual: bool = False, download: bool = True,
             _state["running"] = False
 
     _record_round(result, cfg=cfg)
+    # check_all 的返回值只有统计字段，没有给用户看的一句话；托盘等调用方
+    # 读的是顶层 message（run.py:check_subscription_update），这里补上摘要，
+    # 否则登录失效/风控时托盘只会笼统报「检查完成」。
+    if not result.get("message"):
+        result["message"] = (_state.get("last_result") or {}).get("message", "")
     return result
+
+
+def on_login_success() -> bool:
+    """扫码登录成功：清掉失效标记，并在登录任务收尾后立即重试上一轮。
+
+    只在上一轮确实因登录失效中断（needs_login=True）且有启用中的订阅时
+    安排一次手动轮次；已有重试任务在跑时不重复安排。返回是否安排了重试。
+    """
+    global _retry_task
+    if not _state.get("needs_login"):
+        return False
+
+    _state["needs_login"] = False
+    try:
+        if not store.list_creators(enabled_only=True):
+            return False
+    except Exception as e:
+        logger.warning(f"登录恢复后读取订阅失败，跳过自动重试: {e}")
+        return False
+
+    if _retry_task is not None and not _retry_task.done():
+        return False
+    try:
+        _retry_task = asyncio.create_task(_retry_after_login())
+    except RuntimeError as e:
+        logger.warning(f"登录恢复后无法安排自动重试（无事件循环）: {e}")
+        return False
+    logger.info("登录已恢复，安排立即重试订阅检查")
+    return True
+
+
+async def _retry_after_login() -> None:
+    """等登录流程释放浏览器后，自动补跑一轮订阅检查。"""
+    global _retry_task
+    current = asyncio.current_task()
+    try:
+        from .douyin import is_login_running
+
+        # 登录成功分支还在 _run_login 里收尾（扣掉 _login_task 需要等它返回），
+        # 此时直接 run_round 会被「登录窗口打开中」保护跳过，先等它结束。
+        for _ in range(100):            # 最多等 10 秒，避免无限等待
+            if not is_login_running():
+                break
+            await asyncio.sleep(0.1)
+
+        result = await run_round(manual=True)
+        if result.get("skipped"):
+            logger.info(
+                f"登录后自动重试被跳过: {result.get('reason')} "
+                f"{result.get('message', '')}"
+            )
+        else:
+            logger.info(
+                f"登录后自动重试完成: 新作品 {result.get('new_found', 0)}，"
+                f"入队 {result.get('queued', 0)}，"
+                f"登录失效={bool(result.get('needs_login'))}"
+            )
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        logger.error(f"登录后自动重试失败: {e}", exc_info=True)
+    finally:
+        if _retry_task is current:
+            _retry_task = None
 
 
 def _record_round(result: dict, cfg: dict) -> None:
@@ -500,7 +575,10 @@ def start() -> None:
 
 async def stop() -> None:
     """停掉后台调度器（服务关闭时调用）"""
-    global _task
+    global _task, _retry_task
+    if _retry_task is not None and not _retry_task.done():
+        _retry_task.cancel()
+    _retry_task = None
     if _task is None:
         return
     _task.cancel()

@@ -140,8 +140,10 @@ def test_already_logged_is_ok_not_409():
     # server.py 只在 ok=False 时转 409
     assert re.search(r'if not result\.get\("ok"\):\s*\n\s*return JSONResponse\(status_code=409',
                      SERVER), "409 判定条件变了"
-    body = _start_login_body()
-    seg = body[body.find("already_logged"):body.find("already_logged") + 400]
+    body = _start_login_code()
+    idx = body.find('probe.get("logged_in")')
+    assert idx != -1, "找不到已登录分支"
+    seg = body[idx:idx + 400]
     assert '"ok": True' in seg or "'ok': True" in seg, \
         "already_logged 分支没带 ok=True，会被当成拒绝"
 
@@ -200,3 +202,45 @@ def test_scan_deadline_is_not_leaked_to_frontend():
     snap = DOUYIN.split("def _login_snapshot")[1].split("\ndef ")[0]
     assert "scan_deadline_mono" in snap, \
         "快照没过滤 scan_deadline_mono，前端会多收到一个无意义的浮点数"
+
+
+# ---------------- 扫码成功后自动重试订阅 ----------------
+
+def test_split_package_imports_poller_from_parent():
+    """douyin 拆成包后 poller 在上一级；from . import poller 会直接 ImportError"""
+    assert "from . import poller" not in DOUYIN, \
+        "残留拆包前的相对导入，点扫码登录会 ImportError"
+    assert "from .. import poller" in DOUYIN
+
+
+def _run_login_code() -> str:
+    body = DOUYIN.split("async def _run_login")[1].split("\nasync def ")[0]
+    return re.sub(r"#[^\n]*", "", body)
+
+
+def test_login_success_notifies_poller_to_retry():
+    """登录成功后通知 poller：清失效标记并自动补跑一轮"""
+    helper = DOUYIN.split("def _notify_login_restored")[1].split("\nasync def ")[0]
+    assert "from .. import poller" in helper, "通知函数没引用上一级的 poller"
+    assert "poller.on_login_success()" in helper
+    assert "except Exception" in helper, "通知失败必须兜底，不能把登录改判失败"
+
+    code = _run_login_code()
+    assert code.count("_notify_login_restored()") == 1, \
+        "登录成功通知必须且只能在成功分支出现一次"
+    success_pos = code.find("status=_state.LOGIN_SUCCESS")
+    notify_pos = code.find("_notify_login_restored()")
+    assert success_pos != -1 and notify_pos != -1
+    assert success_pos < notify_pos, "通知没放在登录成功状态更新之后"
+    ret_pos = code.find("return", success_pos)
+    assert notify_pos < ret_pos, "通知放在 return 之后，永远执行不到"
+
+
+def test_already_logged_also_notifies_poller_to_retry():
+    """已是登录态时也顺带清失效标记：否则扫不了码、预警又一直挂着"""
+    body = _start_login_code()
+    idx = body.find('probe.get("logged_in")')
+    assert idx != -1
+    seg = body[idx:idx + 400]
+    assert "_notify_login_restored()" in seg, \
+        "already_logged 分支没通知 poller，失效标记会卡住"

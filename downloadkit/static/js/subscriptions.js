@@ -244,11 +244,23 @@
     // 否则 stepper 读到的是上一次的值（间隔会卡在 15 而不是服务端的 60）。
     syncAllEnhance();
 
+    if (typeof window.dkApplySubLoginAlert === 'function') {
+      window.dkApplySubLoginAlert(p);
+    }
+
     if (!box) return;
-    if (!p.enabled) {
+    if (!p.enabled && !p.needs_login) {
       box.hidden = true;
       box.className = 'status-msg';
       box.innerHTML = '';
+      return;
+    }
+
+    if (!p.enabled && p.needs_login) {
+      box.className = 'status-msg error';
+      box.hidden = false;
+      box.innerHTML = '登录已失效，请到「设置 → 账号登录」重新扫码；扫码成功后会自动重试上一轮检查 ' +
+        '<button type="button" class="btn btn-tonal btn-sm" data-act="go-login">去重新扫码</button>';
       return;
     }
 
@@ -275,8 +287,9 @@
     }
 
     if (p.needs_login) {
-      lines.push('登录已失效，请到「设置 → 账号登录」重新扫码，' +
-                 '否则不会再自动检查');
+      lines.push('登录已失效，请到「设置 → 账号登录」重新扫码；' +
+                 '扫码成功后会自动重试上一轮检查 ' +
+                 '<button type="button" class="btn btn-tonal btn-sm" data-act="go-login">去重新扫码</button>');
     }
 
     if (inBackoff) {
@@ -1112,6 +1125,13 @@
         if (e.key === 'Enter') addSubscription();
       });
     }
+
+    var box = el('sub-poller-status');
+    if (box) box.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest ? e.target.closest('button[data-act="go-login"]') : null;
+      if (!t) return;
+      if (typeof window.__goToDouyinLogin === 'function') window.__goToDouyinLogin();
+    });
 
     // 自动检查开关
     var pt = el('sub-poller-toggle');

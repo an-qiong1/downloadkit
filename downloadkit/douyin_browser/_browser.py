@@ -949,14 +949,14 @@ class DouyinBrowser:
                     # 2026-10-20 审查 P1-8：chunk 循环无暂停/取消检查点
                     # 用户点暂停要等整片下完（单视频直接完成）。每块下载前检查。
                     if task_id:
-                        from .download_queue import download_queue
+                        from ..download_queue import download_queue
                         if download_queue.is_cancelled(task_id):
-                            from .exceptions import CancelException
+                            from ..exceptions import CancelException
                             raise CancelException(f"抖音浏览器下载已取消: {task_id}")
                         while download_queue.is_paused(task_id):
                             await asyncio.sleep(0.3)
                             if download_queue.is_cancelled(task_id):
-                                from .exceptions import CancelException
+                                from ..exceptions import CancelException
                                 raise CancelException(f"抖音浏览器下载已取消: {task_id}")
 
                     end = min(start + chunk_size - 1, item.size - 1)

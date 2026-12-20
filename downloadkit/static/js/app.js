@@ -211,6 +211,64 @@
   // 而且进来时得把移动端侧边栏收起 —— 这两个能力只在本 IIFE 里。
   window.__switchTab = switchTab;
   window.__closeSidebar = closeSidebar;
+
+  // 一键跳到「设置 → 账号登录」重新扫码抖音（全局预警条 / 订阅页复用）
+  function goToDouyinLogin() {
+    switchTab('settings');
+    switchSettingsSection('account');
+    var btn = document.getElementById('dy-login-btn');
+    if (btn && !btn.disabled) setTimeout(function() { btn.focus(); }, 60);
+  }
+  window.__goToDouyinLogin = goToDouyinLogin;
+
+  // ========== 订阅登录态失效全局预警 ==========
+  // 自动轮询在后台跑，若登录态过期用户不在订阅页就看不到失败。
+  // 这里定期读 /api/subscriptions/poller，仅在 needs_login 由 false→true 时 toast 一次，
+  // 提示条复用现有 .status-msg.error / .btn（不改 main.css）。
+  (function initSubLoginAlert() {
+    var alertEl = document.getElementById('sub-login-alert');
+    var alertText = document.getElementById('sub-login-alert-text');
+    var alertBtn = document.getElementById('sub-login-alert-btn');
+    var POLL_MS = 30000;
+    var lastNeedsLogin = false;
+
+    if (alertBtn) {
+      alertBtn.addEventListener('click', goToDouyinLogin);
+    }
+
+    function applySubLoginAlert(p) {
+      if (!alertEl) return;
+      var expired = !!(p && p.needs_login);
+      alertEl.hidden = !expired;
+      if (expired) {
+        if (alertText) {
+          alertText.textContent = '抖音登录态已失效，订阅检查已暂停，重新扫码后会自动重试。';
+        }
+        if (!lastNeedsLogin && typeof toast === 'function') {
+          toast('抖音登录态已失效，请重新扫码（扫码后自动重试订阅检查）', 'error');
+        }
+      }
+      lastNeedsLogin = expired;
+    }
+
+    function refreshSubLoginAlert() {
+      if (!alertEl) return Promise.resolve();
+      return api('/api/subscriptions/poller').then(applySubLoginAlert).catch(function() {
+        // 后端暂不可达时不打扰用户
+      });
+    }
+
+    window.dkApplySubLoginAlert = applySubLoginAlert;
+    window.dkRefreshSubLoginAlert = refreshSubLoginAlert;
+
+    if (alertEl) {
+      refreshSubLoginAlert();
+      setInterval(refreshSubLoginAlert, POLL_MS);
+      document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') refreshSubLoginAlert();
+      });
+    }
+  })();
   
   $('#menu-btn').addEventListener('click', openSidebar);
   $('#sidebar-overlay').addEventListener('click', closeSidebar);

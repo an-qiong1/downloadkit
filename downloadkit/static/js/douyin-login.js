@@ -94,6 +94,10 @@
         setStatus(loggedInText(d.detail), 'var(--success)');
         setBox('');
         toast('抖音登录成功', 'success');
+        if (typeof window.dkRefreshSubLoginAlert === 'function') {
+          window.dkRefreshSubLoginAlert();
+          setTimeout(window.dkRefreshSubLoginAlert, 1500);
+        }
       } else if (d.status === 'timeout') {
         setButtons('idle');
         setStatus('登录超时', 'var(--error)');
@@ -148,6 +152,9 @@
         setStatus(loggedInText(d.detail), 'var(--success)');
         setBox('当前已是登录状态。如需换账号，先点「退出登录」再扫码。');
         toast('当前已登录：' + (d.detail || ''), 'info');
+        if (typeof window.dkRefreshSubLoginAlert === 'function') {
+          window.dkRefreshSubLoginAlert();
+        }
         return;
       }
       if (!d.ok) {

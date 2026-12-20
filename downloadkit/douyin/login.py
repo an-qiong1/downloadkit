@@ -79,6 +79,18 @@ async def douyin_login_status() -> dict:
     return result
 
 
+def _notify_login_restored() -> None:
+    """登录态已恢复：通知订阅轮询清失效标记并自动补跑一轮。
+
+    通知失败不能影响登录结果（poller 只做状态/调度，不抛业务异常）。
+    """
+    try:
+        from .. import poller
+        poller.on_login_success()
+    except Exception as e:
+        logger.warning(f"[Login] 通知订阅重试失败（不影响登录）: {e}")
+
+
 async def douyin_start_login(timeout: int = 300) -> dict:
     """
     启动抖音扫码登录（转后台任务，立即返回，不阻塞接口）
@@ -106,7 +118,7 @@ async def douyin_start_login(timeout: int = 300) -> dict:
     # 同一个 Chromium profile。检查和下面的状态更新之间没有 await，
     # 所以轮询那边「检查登录状态 → 置 running」这段同样无 await，
     # 两边不会在同一个事件循环里互相穿过。
-    from . import poller
+    from .. import poller
     if poller.is_round_running():
         return {
             "ok": False,
@@ -128,6 +140,8 @@ async def douyin_start_login(timeout: int = 300) -> dict:
     try:
         probe = await douyin_login_status()
         if probe.get("logged_in"):
+            # 已经是登录态：若订阅轮询还挂着失效标记，顺带恢复并补跑
+            _notify_login_restored()
             return {
                 "ok": True,
                 "already_logged": True,
@@ -262,6 +276,8 @@ async def _run_login(timeout: int) -> None:
                     elapsed=elapsed,
                 )
                 logger.info(f"[Login] 抖音登录成功 — {vdetail}（复核 {verify}）")
+                # 登录恢复后通知订阅轮询：清掉失效标记并立即重试上一轮失败检查。
+                _notify_login_restored()
                 return
 
             tick += 1
