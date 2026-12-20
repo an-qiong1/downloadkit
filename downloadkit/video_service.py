@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """视频平台分发共享层：平台识别 + 统一解析 + 统一下载。
 
-供 CLI（cli.py 的 ``parse`` / ``video`` 命令）与脚本调用方使用，避免
+供 CLI（downloadkit.cli 包的 ``parse`` / ``video`` 命令）与脚本调用方使用，避免
 CLI 各自再抄一份平台分发逻辑。
 
 历史：``detect_platform`` 原是 server.py 的本地函数（HTTP 路由用），CLI

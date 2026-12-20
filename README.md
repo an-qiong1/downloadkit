@@ -165,7 +165,12 @@ downloadkit queue open <task_id>       # 打开产物文件并移出列表
 
 ```
 downloadkit/              # 核心 Python 包
-├── cli.py                # CLI 入口（click + rich）
+├── cli/                  # CLI 入口包（click + rich；兼容 API 仍为 downloadkit.cli）
+│   ├── __init__.py       #   包级兼容代理（名字转发到实际实现模块）
+│   ├── _core.py          #   main 入口、共享依赖与 run_async
+│   ├── _music.py / _video.py / _douyin.py / _render.py   # 音乐、视频与下载渲染
+│   ├── _queue.py / _subscribe.py / _files.py / _sniff.py # 队列、订阅、文件、嗅探
+│   └── _bookmarks.py / _settings.py / _collections.py / _history.py  # 其他命令域
 ├── video_service.py      # 视频平台分发共享层（server 与 CLI 共用）
 ├── searcher.py           # 聚合搜索
 ├── downloader.py         # 下载引擎（六级回退、同源断点续传）

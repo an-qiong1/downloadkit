@@ -11,7 +11,7 @@ DownloadKit 是一个多平台资源下载工具，采用前后端分离架构�
 │                      用户界面层                              │
 ├─────────────────────────────────────────────────────────────┤
 │  Web UI (index.html + CSS + JS模块)                         │
-│  CLI (cli.py)                                               │
+│  CLI (cli/ 包)                                              │
 └─────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -87,7 +87,9 @@ DownloadKit 是一个多平台资源下载工具，采用前后端分离架构�
   - `app.js**: 初始化和侧边栏
 
 #### CLI
-- `cli.py`: 命令行入口（click + rich）
+- `cli/` 包（`python -m downloadkit.cli` 或 `downloadkit.cli` 导入，API 不变）：命令行入口（click + rich）
+  - `_core.py`：`main` 命令组与共享依赖；`__init__.py` 把包级属性读写转发到实际实现模块
+  - 其余按命令域拆成 `_music` / `_video` / `_douyin` / `_queue` / `_subscribe` / `_files` / `_sniff` / `_bookmarks` / `_settings` / `_collections` / `_history` / `_render` 子模块
   - `search` / `playlist` / `download` / `douyin`：音乐与视频下载
   - `parse` / `video`：视频平台解析 + 下载（抽共享层 `video_service.py`）
   - `queue …`：队列管理（走 HTTP，服务在跑）

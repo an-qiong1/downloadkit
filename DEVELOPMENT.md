@@ -51,7 +51,7 @@ pytest -q
 downloadkit/
 ├── downloadkit/              # 主包
 │   ├── __init__.py          # 包初始化
-│   ├── cli.py               # CLI 入口（click + rich）
+│   ├── cli/                 # CLI 入口包（click + rich；__init__.py 兼容代理 + 按命令域拆分的 _*.py）
 │   ├── server.py            # Web 后端（FastAPI，64 条路由）
 │   ├── searcher.py          # 聚合搜索
 │   ├── downloader.py        # 下载引擎

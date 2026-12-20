@@ -1,5 +1,5 @@
 """
-验证 server.py 与 cli.py 两条真实入口
+验证 server.py 与 downloadkit.cli 两条真实入口
 """
 import asyncio
 import subprocess

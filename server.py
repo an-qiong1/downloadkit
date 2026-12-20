@@ -285,7 +285,7 @@ app.include_router(collections_router)
 # --- Douyin endpoints ---
 # --- 统一视频解析接口 ---
 # detect_platform 原是本文件的本地函数；2026-10-14 抽到
-# downloadkit/video_service.py 供 CLI（cli.py 的 parse/video 命令）复用。
+# downloadkit/video_service.py 供 CLI（downloadkit.cli 包的 parse/video 命令）复用。
 # HTTP 路由层的平台分发逻辑仍留在本文件（耦合任务队列与下载历史）。
 from downloadkit.video_service import detect_platform
 

@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+### 超大单文件拆分：cli.py → cli/ 包（2026-12-20）
+
+- **cli.py → `downloadkit/cli/` 包**：原 3337 行单文件按命令域拆成 13 个实现模块（`_core` 入口/共享依赖、`_music`、`_video`、`_douyin`、`_queue`、`_subscribe`、`_files`、`_sniff`、`_bookmarks`、`_settings`、`_collections`、`_history`、`_render`），加 `__init__.py` 与 `__main__.py`。
+- **API 不变**：`from downloadkit.cli import main` / `import downloadkit.cli as cli` / `python -m downloadkit.cli` 及 15 个顶层命令、全部参数帮助与版本号不变。包级 `_CliModule` 把 `cli._SERVER`、`cli._queue_api`、`cli.parse_playlist` 等属性读写转发到实际持有它的子模块，测试 monkeypatch 语义与旧单文件一致。
+- **验证**：`scripts/check_module_names.py` OK；新旧 click 命令树结构相等；定向 489 passed；全量 pytest `2002 passed, 7 skipped`。`tests/test_version_sync.py` 版本声明路径同步到 `downloadkit/cli/_core.py`；README / ARCHITECTURE / DEVELOPMENT 等过时 `cli.py` 描述已更新。
+
 ### 订阅作者名显网名 + 改名认领旧目录（2026-12-19）
 
 - **订阅显示网名**：订阅库里 nickname 是「王真乐」，但探针证据显示页面 `<title>` 是「王真乐的抖音」（备注/认证名），而 DOM `h1` / `user-info` / 作品作者全是「阿延」（真实网名）。当前抓取逻辑 `_extract_creator_meta` 用 h1/user-info 抓的是对的「阿延」，库里「王真乐」是历史脏数据。已备份 `subscriptions.db`（`.bak_20261219_180934`）后把该条 nickname 改为「阿延」，真机订阅页现显示「阿延」。新增测试钉死抓取 JS 不取 `document.title`。

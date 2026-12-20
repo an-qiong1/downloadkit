@@ -3,10 +3,10 @@
 """CLI 音乐下载基础命令（search / download / playlist）回归
 
 P5-8：老命令此前无 CLI 测试。
-- search：patch cli.search_all（顶层 import）
+- search：patch cli.search_all（_core 模块全局名，经包级代理落到实际模块）
 - download / playlist：patch cli.parse_playlist + pl_mod.parse_playlist
-  （parse_playlist 在 cli 顶层 import，本地 from .playlist import 得到同一对象，
-   但 patch 后需双端同步才能生效）
+  （parse_playlist 在 _core 模块全局名，download 内另有本地 from ..playlist import，
+   但 patch 后仍需双端同步才能生效）
 - download_song：async 替身
 """
 import asyncio

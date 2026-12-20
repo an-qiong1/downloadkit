@@ -1,6 +1,6 @@
 """
 douyin.py 改造后的端到端测试
-验证：server.py / cli.py 走的公开 API 是否能通过浏览器后端正常工作
+验证：server.py / downloadkit.cli 走的公开 API 是否能通过浏览器后端正常工作
 """
 import asyncio
 import sys
