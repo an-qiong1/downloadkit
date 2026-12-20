@@ -125,7 +125,8 @@ class TestNoteRouting:
 
     def test_no_self_import_in_douyin(self):
         """MediaItem/MotionPhotoPair 就定义在 douyin 模块内，不该自导入。"""
-        src = (Path(douyin.__file__)).read_text(encoding="utf-8")
+        from tests._pkg_src import package_source
+        src = package_source(douyin)
         assert "from .douyin import MediaItem" not in src
 
 

@@ -159,7 +159,8 @@ class TestSignature:
     def test_no_stale_default_dir_strings(self):
         """源码里不该再残留已废弃的 './downloads' 默认值"""
         import downloadkit.douyin as douyin_mod
-        src = Path(douyin_mod.__file__).read_text(encoding="utf-8")
+        from tests._pkg_src import package_source
+        src = package_source(douyin_mod)
         assert 'output_dir: str | Path = "./downloads"' not in src
 
 

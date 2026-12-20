@@ -151,12 +151,14 @@ def test_video_item_has_publish_date():
 
 def test_browser_content_passes_publish_date():
     """浏览器后端 fetch_content 要把 VideoItem.publish_date 带进 DouyinContent"""
-    src = (Path(douyin.__file__)).read_text(encoding="utf-8")
+    from tests._pkg_src import package_source
+    src = package_source(douyin)
     assert 'publish_date=item.publish_date or ""' in src
 
 
 def test_four_naming_sites_use_builder():
-    src = Path(douyin.__file__).read_text(encoding="utf-8")
+    from tests._pkg_src import package_source
+    src = package_source(douyin)
     assert src.count("build_download_base(content)") >= 4, \
         "浏览器视频/旧接口视频/实况/图文四个命名点都要走统一助手"
     # 散落的旧命名拼接不许再当「下载目标名」用；
@@ -185,5 +187,6 @@ def test_browser_meta_extracts_publish_time():
 
 def test_download_content_resolves_rename_strategy():
     """已存在预检（含旧命名兜底）要用真实生效值，不能一路传 None 让各处自己猜"""
-    src = Path(douyin.__file__).read_text(encoding="utf-8")
+    from tests._pkg_src import package_source
+    src = package_source(douyin)
     assert "rename_strategy = cfg.get('general', {}).get('rename_strategy', 'skip')" in src

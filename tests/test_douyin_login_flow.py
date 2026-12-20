@@ -16,8 +16,11 @@
 import re
 from pathlib import Path
 
+from tests._pkg_src import package_source
+from downloadkit import douyin as _douyin_pkg
+
 ROOT = Path(__file__).resolve().parent.parent
-DOUYIN = (ROOT / "downloadkit" / "douyin.py").read_text(encoding="utf-8")
+DOUYIN = package_source(_douyin_pkg)
 JS = (ROOT / "downloadkit" / "static" / "js" / "douyin-login.js").read_text(encoding="utf-8")
 # douyin 登录路由已拆到 downloadkit/routes/login.py
 SERVER = (ROOT / "downloadkit" / "routes" / "login.py").read_text(encoding="utf-8")

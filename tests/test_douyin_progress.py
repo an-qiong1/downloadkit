@@ -13,7 +13,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "downloadkit" / "static"
 QUEUE = (STATIC / "js" / "queue.js").read_text(encoding="utf-8")
-DOUYIN = (ROOT / "downloadkit" / "douyin.py").read_text(encoding="utf-8")
+from tests._pkg_src import package_source
+from downloadkit import douyin as _douyin_pkg
+DOUYIN = package_source(_douyin_pkg)
 BROWSER = (ROOT / "downloadkit" / "douyin_browser" / "_browser.py").read_text(encoding="utf-8")
 
 
