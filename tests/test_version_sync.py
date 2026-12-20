@@ -31,7 +31,7 @@ def _pyproject_version() -> str:
 POINTS = [
     ("pyproject.toml",
      r'^version = "([^"]+)"$', 1),
-    ("downloadkit/cli.py",
+    ("downloadkit/cli/_core.py",
      r'@click\.version_option\(version="([^"]+)"', 1),
     ("downloadkit/static/index.html",
      r'id="setting-version"[^>]*>([^<]+)<', 1),
