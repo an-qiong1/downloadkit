@@ -245,7 +245,7 @@
           alertText.textContent = '抖音登录态已失效，订阅检查已暂停，重新扫码后会自动重试。';
         }
         if (!lastNeedsLogin && typeof toast === 'function') {
-          toast('抖音登录态已失效，请重新扫码（扫码后自动重试订阅检查）', 'error');
+          toast('抖音登录已失效，请重新扫码', 'error');
         }
       }
       lastNeedsLogin = expired;
