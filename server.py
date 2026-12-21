@@ -152,6 +152,9 @@ from downloadkit.routes.system import (
     system_browser_status, system_engines,
 )
 from downloadkit.routes.plugin import router as plugin_router
+from downloadkit.routes.update import router as update_router
+from downloadkit.routes.clipboard_shell import router as clipboard_shell_router
+from downloadkit.routes.tools import router as tools_router
 from downloadkit.routes.music import (
     router as music_router,
     api_search, api_song_info, api_download, api_download_status,
@@ -185,6 +188,48 @@ logger = logging.getLogger(__name__)
 
 
 app = FastAPI(title="DownloadKit", description="Multi-platform resource downloader")
+
+# 自动更新收尾钩子：run.py 创建窗口后注入 window.destroy；直接跑 server.py 时兜底退出进程。
+_exit_hook = None
+
+
+def set_exit_hook(hook):
+    global _exit_hook
+    _exit_hook = hook
+
+
+def request_app_exit():
+    if _exit_hook is not None:
+        try:
+            _exit_hook()
+            return
+        except Exception as e:
+            logger.warning(f"退出钩子执行失败，改为直接退出: {e}")
+    os._exit(0)
+
+# 窗口唤醒钩子：run.py 创建窗口后注入 window.show。二次启动时新进程通过
+# POST /api/window/focus 让已在后台运行的实例把主窗口唤到前台，
+# 替代旧的「已在运行」拦路弹窗（2026-12-20 用户反馈：后台已开时再启动
+# 应直接打开页面，而不是弹窗说不能重复打开）。
+_window_focus_hook = None
+
+
+def set_window_focus_hook(hook):
+    global _window_focus_hook
+    _window_focus_hook = hook
+
+
+def request_window_focus() -> bool:
+    """调用已注册的窗口 show 钩子；没注册或失败返回 False。"""
+    if _window_focus_hook is None:
+        return False
+    try:
+        _window_focus_hook()
+        return True
+    except Exception as e:
+        logger.warning(f"窗口唤醒钩子执行失败: {e}")
+        return False
+
 
 # Add CORS middleware
 app.add_middleware(
@@ -364,6 +409,15 @@ app.include_router(system_router)
 # --- 浏览器插件一键准备路由（/api/plugin/*）---
 app.include_router(plugin_router)
 
+# --- 自动更新路由（/api/update/*，M2）---
+app.include_router(update_router)
+
+# --- 剪贴板感知 / 系统右键路由（/api/clipboard/*、/api/shell/*，M3）---
+app.include_router(clipboard_shell_router)
+
+# --- 媒体工具（ffmpeg 按需下载）路由（/api/tools/ffmpeg/*，M4）---
+app.include_router(tools_router)
+
 
 # ------------------------------------------------------------------
 # 创作者订阅
@@ -432,6 +486,61 @@ async def startup_event():
     except Exception as e:
         logger.warning(f"下载目录迁移失败（不影响启动）: {e}")
 
+    # 下载队列持久化（M1）：启动时恢复上次未完成任务。
+    # 默认自动续跑（general.queue_resume_on_start=True）；关掉则恢复为暂停态。
+    try:
+        # 注意：download_queue 已在模块顶部全局导入。这里绝不能再对它做
+        # 函数内局部 import —— 函数体内任何对该名字的绑定都会让它在整个
+        # 作用域变成局部变量，使上方 set_max_concurrent 那行抛
+        # UnboundLocalError，startup 直接失败（2026-12-20 启动失败根因）。
+        from downloadkit.queue_persistence import default_state_path
+        resume_on_start = bool(
+            (cfg.get("general", {}) or {}).get("queue_resume_on_start", True)
+        )
+        download_queue.set_state_path(default_state_path())
+        restore_summary = download_queue.restore_state(resume_interrupted=resume_on_start)
+        if restore_summary.get("restored"):
+            logger.info(
+                "下载队列已从上次恢复 %s 个任务（自动续跑 %s / 暂停 %s / 待重试 %s）",
+                restore_summary["restored"], restore_summary.get("requeued", 0),
+                restore_summary.get("paused", 0), restore_summary.get("failed", 0),
+            )
+    except Exception as e:
+        logger.warning(f"恢复下载队列失败（不影响启动）: {e}")
+
+    # 自动更新（M2）：延迟后台检查一次，不阻塞启动；源码态只提示不替换。
+    async def _auto_check_update():
+        try:
+            await asyncio.sleep(4)
+            if not bool((cfg.get("general", {}) or {}).get("auto_check_update", True)):
+                return
+            from downloadkit import updater
+            await asyncio.to_thread(updater.check_for_update)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.debug(f"自动检查更新失败（忽略）: {e}")
+
+    _track_task(_auto_check_update(), name="update-auto-check")
+
+    # 剪贴板感知 + 系统右键（M3）：启动监听，按配置同步 HKCU 菜单（幂等）
+    try:
+        from downloadkit import clipboard_monitor as _clipboard_mod
+        from downloadkit import shell_integration as _shell_mod
+        gen = cfg.get("general", {}) or {}
+        _clipboard_mod.clipboard_monitor.set_enabled(bool(gen.get("clipboard_watch", True)))
+        if _shell_mod.is_windows():
+            want_menu = bool(gen.get("system_context_menu", True))
+            menu_state = _shell_mod.get_status()
+            if want_menu:
+                _shell_mod.set_enabled(True)
+            elif menu_state.get("enabled") or any(
+                item.get("registered") for item in (menu_state.get("entries") or {}).values()
+            ):
+                _shell_mod.set_enabled(False)
+    except Exception as e:
+        logger.warning(f"初始化剪贴板感知/系统右键失败（不影响启动）: {e}")
+
     # 注册清理回调，清理 _downloads 字典
     def cleanup_downloads():
         cleaned_ids = download_queue.cleanup_completed()
@@ -467,6 +576,11 @@ async def startup_event():
 @app.on_event("shutdown")
 async def shutdown_event():
     """关闭时释放浏览器资源"""
+    try:
+        from downloadkit import clipboard_monitor as _clipboard_mod
+        _clipboard_mod.clipboard_monitor.stop()
+    except Exception:
+        pass
     # 先 cancel + await 所有登记的后台任务（第三轮审查 P0）：
     # 让下载/探测/预热有机会走各自的 finally 释放浏览器/文件句柄。
     if _BACKGROUND_TASKS:
@@ -503,6 +617,22 @@ async def shutdown_event():
 
 # --- R4 agent 路由已拆到 downloadkit/routes/agent.py ---
 app.include_router(agent_router)
+
+
+# ----------------------------------------------------------------------
+# 窗口唤醒：二次启动的新进程调用它，让已在后台运行的实例把主窗口显示到
+# 前台。必须注册在静态文件 catch-all 挂载之前，否则会被 StaticFiles 吞掉。
+# ----------------------------------------------------------------------
+@app.post("/api/window/focus")
+async def window_focus():
+    return {"ok": request_window_focus()}
+
+
+# service.json 里 health_check 写的是 /health，但此前没有该路由（一直 404），
+# 插件 / DSH 脚本据此探活会误判「服务没开」而重复拉起。补一个极简存活端点。
+@app.get("/health")
+async def health():
+    return {"status": "ok", "pid": os.getpid()}
 
 
 # --- 静态文件兜底：必须放在所有 API 路由之后 ---------------------------

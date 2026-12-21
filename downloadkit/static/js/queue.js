@@ -433,6 +433,13 @@
         // 挂载后再统一渲染一次（收窄到队列容器，覆盖 frag 里未逐行渲染的行）。
         lucide.createIcons({ root: listEl });
       }
+      // M1 队列持久化：启动恢复后轻提示一次（restored_count 为本次启动恢复数）
+      if (data.restored_count > 0 && !window._dkQueueRestoredShown) {
+        window._dkQueueRestoredShown = true;
+        if (typeof toast === 'function') {
+          toast('已从上次退出恢复 ' + data.restored_count + ' 个下载任务', 'info');
+        }
+      }
       return data;  // 供自适应轮询判断是否有活跃任务
     }).catch(function(err) {
       console.error('获取队列状态失败:', err);

@@ -20,7 +20,6 @@ import logging
 import httpx
 
 from downloadkit.video_service import detect_platform
-from downloadkit.batch_adapter import resolve_author_root_smart
 from downloadkit.bilibili import parse_bilibili, download_bilibili_video
 from downloadkit.youtube import parse_youtube, download_youtube_video
 from downloadkit.xiaohongshu import parse_xiaohongshu, download_xhs_content
@@ -253,23 +252,11 @@ async def api_video_parse(req: VideoParseRequest):
         raise HTTPException(400, f"解析失败: {str(e)}")
 
 
-@router.post("/api/video/download")
-async def api_video_download(req: VideoDownloadRequest):
-    """统一视频下载接口"""
+def _make_video_download_func(task_id: str, req: VideoDownloadRequest):
+    """构造单视频下载函数（路由入队与队列重启恢复共用）。"""
     url = req.url
     platform = req.platform or detect_platform(url)
-    
-    if not platform:
-        raise HTTPException(400, "不支持的平台链接")
-    
-    task_id = f"video_{platform}_{int(time.time())}_{id(req)}"
-    _downloads[task_id] = {
-        "status": "downloading", "_updated_at": time.time(), "filename": "", "files": [],
-        "title": f"{platform} - {url[:50]}...",
-        "url": url, "platform": platform,
-        "progress": 0.0, "downloaded_size": 0, "file_size": 0,
-    }
-    
+
     # 定义下载函数，接收 DownloadTask 参数
     async def _download_func(task: DownloadTask):
         try:
@@ -283,7 +270,7 @@ async def api_video_download(req: VideoDownloadRequest):
                 content = await fetch_content(url)
                 filepaths = await download_content(
                     content,
-                    resolve_author_root_smart(content.author_sec_uid, content.author),
+                    None,
                     merge_motion_photo=req.merge_motion_photo,
                     apple_live_photo=req.apple_live_photo,
                     task_id=task_id,
@@ -428,7 +415,27 @@ async def api_video_download(req: VideoDownloadRequest):
                     "file_size": task.file_size,
                 })
             raise
+    return _download_func
+
+
+@router.post("/api/video/download")
+async def api_video_download(req: VideoDownloadRequest):
+    """统一视频下载接口"""
+    url = req.url
+    platform = req.platform or detect_platform(url)
     
+    if not platform:
+        raise HTTPException(400, "不支持的平台链接")
+    
+    task_id = f"video_{platform}_{int(time.time())}_{id(req)}"
+    _downloads[task_id] = {
+        "status": "downloading", "_updated_at": time.time(), "filename": "", "files": [],
+        "title": f"{platform} - {url[:50]}...",
+        "url": url, "platform": platform,
+        "progress": 0.0, "downloaded_size": 0, "file_size": 0,
+    }
+    
+    download_func = _make_video_download_func(task_id, req)
     # 通过队列管理任务
     task_title = f"{platform} - {url[:50]}..."
     await download_queue.add_task(
@@ -436,7 +443,9 @@ async def api_video_download(req: VideoDownloadRequest):
         url=url,
         platform=platform,
         title=task_title,
-        download_func=_download_func
+        download_func=download_func,
+        task_kind="video",
+        payload={"req": req.model_dump()},
     )
     
     return {"task_id": task_id}
@@ -727,48 +736,9 @@ async def api_batch_parse(req: BatchParseRequest):
     return {"results": results}
 
 
-@router.post("/api/video/batch-download")
-async def api_batch_download(req: BatchDownloadRequest):
-    """
-    批量下载视频
-    
-    请求:
-    {
-        "urls": ["https://...", "https://..."],
-        "quality": "best"
-    }
-    """
-    task_id = f"batch_{int(time.time())}_{uuid.uuid4().hex[:8]}"
-    # items（书签导入场景，带命名提示）优先；否则由 urls 构造
-    work_items = req.items if req.items else [BatchItem(url=u) for u in req.urls]
-    # R10 跨页去重（§4.3）：直链流按归一化 host+path 只入队一次——
-    # 书签多页/多集命中同一 m3u8（签名参数不同）的主场景；网页 URL 各自
-    # 解析后才知流地址，不在本层去重。
-    seen_keys: set[str] = set()
-    unique_items: list[BatchItem] = []
-    skipped_dup = 0
-    for it in work_items:
-        u = it.url.strip()
-        if u and is_direct_media_url(u):
-            k = stream_key(u)
-            if k in seen_keys:
-                skipped_dup += 1
-                continue
-            seen_keys.add(k)
-        unique_items.append(it)
-    if skipped_dup:
-        logger.info(f"[Batch] 跨页去重跳过 {skipped_dup} 条重复直链（R10）")
-        work_items = unique_items
-    _downloads[task_id] = {
-        "status": "downloading",
-        "_updated_at": time.time(),
-        "type": "batch",
-        "total": len(work_items),
-        "completed": 0,
-        "failed": 0,
-        "files": []
-    }
-    
+def _make_batch_video_download_func(task_id: str, req: BatchDownloadRequest,
+                                    work_items: list[BatchItem]):
+    """构造批量视频下载函数（路由入队与队列重启恢复共用）。"""
     # 定义下载函数，接收 DownloadTask 参数
     async def _download_func(task: DownloadTask):
         try:
@@ -799,7 +769,7 @@ async def api_batch_download(req: BatchDownloadRequest):
                     
                     if platform == 'douyin':
                         content = await fetch_content(url)
-                        filepaths = await download_content(content, resolve_author_root_smart(content.author_sec_uid, content.author), merge_motion_photo=req.merge_motion_photo, task_id=task_id, rename_strategy=rename_strategy)
+                        filepaths = await download_content(content, None, merge_motion_photo=req.merge_motion_photo, task_id=task_id, rename_strategy=rename_strategy)
                         _downloads[task_id]["files"].extend([fp.name for fp in filepaths])
                     
                     elif platform == 'bilibili':
@@ -871,7 +841,52 @@ async def api_batch_download(req: BatchDownloadRequest):
                 task.error = str(e)
                 _downloads[task_id]["status"] = "failed"
             raise
+    return _download_func
+
+
+@router.post("/api/video/batch-download")
+async def api_batch_download(req: BatchDownloadRequest):
+    """
+    批量下载视频
     
+    请求:
+    {
+        "urls": ["https://...", "https://..."],
+        "quality": "best"
+    }
+    """
+    task_id = f"batch_{int(time.time())}_{uuid.uuid4().hex[:8]}"
+    # items（书签导入场景，带命名提示）优先；否则由 urls 构造
+    work_items = req.items if req.items else [BatchItem(url=u) for u in req.urls]
+    # R10 跨页去重（§4.3）：直链流按归一化 host+path 只入队一次——
+    # 书签多页/多集命中同一 m3u8（签名参数不同）的主场景；网页 URL 各自
+    # 解析后才知流地址，不在本层去重。
+    seen_keys: set[str] = set()
+    unique_items: list[BatchItem] = []
+    skipped_dup = 0
+    for it in work_items:
+        u = it.url.strip()
+        if u and is_direct_media_url(u):
+            k = stream_key(u)
+            if k in seen_keys:
+                skipped_dup += 1
+                continue
+            seen_keys.add(k)
+        unique_items.append(it)
+    if skipped_dup:
+        logger.info(f"[Batch] 跨页去重跳过 {skipped_dup} 条重复直链（R10）")
+        work_items = unique_items
+    _downloads[task_id] = {
+        "status": "downloading",
+        "_updated_at": time.time(),
+        "type": "batch",
+        "total": len(work_items),
+        "completed": 0,
+        "failed": 0,
+        "files": []
+    }
+    
+    download_func = _make_batch_video_download_func(task_id, req, work_items)
     # 通过队列管理任务
     task_title = f"批量下载 {len(work_items)} 个视频"
     await download_queue.add_task(
@@ -879,7 +894,12 @@ async def api_batch_download(req: BatchDownloadRequest):
         url=work_items[0].url if work_items else "",
         platform="batch",
         title=task_title,
-        download_func=_download_func
+        download_func=download_func,
+        task_kind="video_batch",
+        payload={
+            "req": req.model_dump(),
+            "items": [item.model_dump() for item in work_items],
+        },
     )
     
     return {"task_id": task_id}

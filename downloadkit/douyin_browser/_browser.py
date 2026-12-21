@@ -447,6 +447,27 @@ class DouyinBrowser:
                 )
                 links.update(found)
 
+            # 作品封面的 alt 由抖音写成「作者名：标题」；主页头部的昵称
+            # 有时是备注名/认证名，作品作者名才是真实网名。取不到保留 DOM 昵称。
+            # 限定在作品网格内取，避免页脚推荐别人的作品 alt 混进来。
+            # 不能放进滚动循环或 if links —— 订阅/头像刷新走 max_scrolls=0
+            # （不滚动、links 为空），但首屏作品已渲染，一样能拿到作者名。
+            work_author = ""
+            try:
+                work_author = await page.evaluate(r"""() => {
+                    const grid = document.querySelector('[data-e2e="user-post-list"]') || document;
+                    for (const im of grid.querySelectorAll('img[alt]')) {
+                        const a = (im.getAttribute('alt') || '').trim();
+                        const i = a.indexOf('：');
+                        if (i > 0 && i <= 40) return a.slice(0, i).trim();
+                    }
+                    return '';
+                }""")
+            except Exception:
+                work_author = ""
+            if work_author:
+                logger.info(f"创作者 {sec_uid}: 作品作者名 {work_author}（DOM 昵称 {nickname}）")
+
             video_ids = sorted({
                 m.group(1)
                 for m in (VIDEO_ID_RE.search(link) for link in links)
@@ -489,7 +510,7 @@ class DouyinBrowser:
                 logger.info(f"创作者 {nickname or sec_uid}: 提取 {len(video_ids)} 个作品")
             return CreatorInfo(
                 sec_uid=sec_uid,
-                nickname=nickname,
+                nickname=work_author or nickname,
                 avatar=avatar,
                 video_ids=video_ids,
             )

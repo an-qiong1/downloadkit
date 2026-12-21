@@ -19,7 +19,10 @@
 
     To build the optional Inno Setup installer (not built by default),
     run build-installer.ps1 after this script.
+    Only one edition is built: the full, ready-to-use build with ffmpeg/ffprobe
+    bundled. No lite variant — everything is on by default out of the box.
 #>
+param()
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -36,10 +39,10 @@ if (-not (Test-Path $VenvPython0)) { Write-Error "Project .venv not found: $Venv
 $Version = (& $VenvPython0 -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])").Trim()
 if (-not $Version) { Write-Error "Cannot read version from pyproject.toml"; exit 1 }
 $ExeName = "downloadkit_v$Version.exe"
-$ZipName = "DownloadKit_v$Version`_portable.zip"
+$ZipName = "DownloadKit_v${Version}_portable.zip"
 $PortableDirName = "DownloadKit_v$Version"
 
-Write-Host "=== downloadkit Build Script (portable) v$Version ===" -ForegroundColor Cyan
+Write-Host "=== downloadkit Build Script (portable, full) v$Version ===" -ForegroundColor Cyan
 Write-Host "Project dir: $Root" -ForegroundColor Gray
 Write-Host "Outputs: $ExeName / $ZipName" -ForegroundColor Gray
 
@@ -110,6 +113,8 @@ $BuildInfo = [ordered]@{
     version    = $Version
     commit     = $Commit
     build_time = $BuildTime
+    edition    = "full"
+    bundled_ffmpeg = $true
     note       = "由 build-release.ps1 在构建成功后自动写入；commit 取自 git HEAD，勿手工改"
 }
 $BuildInfoJson = $BuildInfo | ConvertTo-Json -Compress
@@ -132,17 +137,25 @@ Copy-Item (Join-Path "dist" $ExeName) $PortableDir -Force
 # 1b) 构建溯源文件随包分发（冻结态从 exe 同目录读取）
 Copy-Item (Join-Path $Root "BUILD_INFO.json") $PortableDir -Force
 
-# 2) ffmpeg / ffprobe 随包——朋友机器不装 ffmpeg 也能合并 B 站音视频、转码音乐
+# 2) ffmpeg / ffprobe：始终随包（完整版开箱即用，无轻量版）
 $BinDir = Join-Path $Root "build\bin"
 $FfmpegSrc = Join-Path $BinDir "ffmpeg.exe"
 $FfprobeSrc = Join-Path $BinDir "ffprobe.exe"
 if (Test-Path $FfmpegSrc) {
     Copy-Item $FfmpegSrc $PortableDir -Force
-    if (Test-Path $FfprobeSrc) { Copy-Item $FfprobeSrc $PortableDir -Force }
     Write-Host "  ffmpeg: included" -ForegroundColor Green
 } else {
     Write-Host "  ffmpeg: NOT found at $FfmpegSrc" -ForegroundColor Red
-    Write-Host "    朋友机器没装 ffmpeg 时 B 站合并/音乐转码会失败。" -ForegroundColor Yellow
+    Write-Host "    完整版必须内置 ffmpeg，否则 B 站合并/音乐转码会失败。" -ForegroundColor Yellow
+    Write-Host "    去 https://www.gyan.dev/ffmpeg/builds/ 下 essentials 版，" -ForegroundColor Yellow
+    Write-Host "    把 ffmpeg.exe + ffprobe.exe 放进 build\bin\ 再重新构建。" -ForegroundColor Yellow
+}
+if (Test-Path $FfprobeSrc) {
+    Copy-Item $FfprobeSrc $PortableDir -Force
+    Write-Host "  ffprobe: included" -ForegroundColor Green
+} else {
+    Write-Host "  ffprobe: NOT found at $FfprobeSrc" -ForegroundColor Red
+    Write-Host "    完整版必须同时内置 ffprobe.exe，否则媒体探测/时长校验会失败。" -ForegroundColor Yellow
     Write-Host "    去 https://www.gyan.dev/ffmpeg/builds/ 下 essentials 版，" -ForegroundColor Yellow
     Write-Host "    把 ffmpeg.exe + ffprobe.exe 放进 build\bin\ 再重新构建。" -ForegroundColor Yellow
 }
@@ -156,19 +169,22 @@ Set-Content -Path (Join-Path $DownloadsDir "下载的文件会保存在这里.tx
 
 # 4) 使用说明 + 免责声明
 $Readme = Join-Path $PortableDir "使用说明.txt"
+$EditionNote = "完整版（已内置 ffmpeg/ffprobe，开箱即用，离线可用）"
 @"
 DownloadKit v$Version 使用说明
 ====================
 1. 双击 $ExeName 启动，托盘出现图标并自动打开操作页面。
 2. 粘贴链接即可下载（抖音 / B站 / 小红书 / YouTube / 网易云 / QQ音乐 等）。
 3. 下载的文件保存在本文件夹的 downloads\ 下。
-4. 抖音 / B站 需要登录时，在设置里扫码或导入浏览器 Cookie。
+    4. 抖音 / B站 需要登录时，在设置里扫码或导入浏览器 Cookie。
 5. 网易云/QQ音乐需登录（MDA）时：在首屏「平台登录 → 网易云」扫码。
    需要机器上已安装「音乐下载助手 MDA」；未装时网易云仅匿名可用。
 6. 开了 VPN/代理不影响抖音/B站/小红书（国内平台直连）；YouTube 走系统代理。
 
 免责声明：本工具仅供个人备份 / 离线观看自己有权访问的内容，
-禁止商用、禁止二次分发、去除水印后转载。平台可能封号，后果自负。
+    禁止商用、禁止二次分发、去除水印后转载。平台可能封号，后果自负。
+
+    本包为：$EditionNote
 "@ | Set-Content -Path $Readme -Encoding UTF8
 
 # 5) 打 zip（带版本号，解压目录也带版本，三者不重名）
@@ -177,6 +193,15 @@ if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
 Compress-Archive -Path "$PortableDir\*" -DestinationPath $ZipPath -CompressionLevel Optimal
 $zipSize = [math]::Round((Get-Item $ZipPath).Length / 1MB, 2)
 Write-Host "  Portable zip: $ZipPath ($zipSize MB)" -ForegroundColor Green
+
+# 6) 输出 SHA256 校验文件（自动更新 M2 下载校验用）
+$HashExe = (Get-FileHash -LiteralPath (Join-Path "dist" $ExeName) -Algorithm SHA256).Hash.ToLower()
+$HashZip = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash.ToLower()
+$Utf8Hash = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path "dist" "$ExeName.sha256"), "$HashExe  $ExeName`n", $Utf8Hash)
+[System.IO.File]::WriteAllText((Join-Path "dist" "$ZipName.sha256"), "$HashZip  $ZipName`n", $Utf8Hash)
+[System.IO.File]::WriteAllText((Join-Path "dist" "SHA256SUMS.txt"), "$HashExe  $ExeName`n$HashZip  $ZipName`n", $Utf8Hash)
+Write-Host "  SHA256: $ExeName.sha256 / SHA256SUMS.txt" -ForegroundColor Green
 
 # === Done ===
 Write-Host ""

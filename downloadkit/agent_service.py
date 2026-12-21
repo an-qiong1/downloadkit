@@ -531,7 +531,8 @@ async def _run_douyin_creator(
             registry.finish(rec.task_id, "failed")
             return
 
-        # 定最终目录：按 sec_uid 认领该作者已在用的目录（改名不新建），认不到才用昵称。
+        # 作者主页批量（按作者维度）仍落作者目录：按 sec_uid 认领旧目录（改名不新建），
+        # 认不到才用昵称；只有「资源解析」的单个/多条直链接走分类文件夹。
         out_root = resolve_author_root_smart(sec_uid, plan.nickname, base_dir=download_root)
         out_root.mkdir(parents=True, exist_ok=True)
 

@@ -1,0 +1,133 @@
+/* 关于页「软件更新」卡片（M2 自动更新）。复用 main.css 的 MD3 设计令牌。 */
+
+.update-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-3);
+}
+
+.update-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--md-space-3);
+  flex-wrap: wrap;
+}
+
+.update-current {
+  font: var(--md-font-body-sm);
+  color: var(--md-on-surface-variant);
+  word-break: break-word;
+}
+
+.update-head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-2);
+}
+
+.update-status {
+  padding: var(--md-space-2) var(--md-space-3);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-container-low);
+  font: var(--md-font-body-sm);
+  line-height: 1.6;
+  color: var(--md-on-surface-variant);
+}
+
+.update-status.is-available {
+  border-color: var(--md-primary);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.update-status.is-success {
+  border-color: var(--md-success);
+  background: var(--md-success-container);
+  color: var(--md-on-success-container);
+}
+
+.update-status.is-error {
+  border-color: var(--md-error);
+  background: var(--md-error-container);
+  color: var(--md-error);
+}
+
+.update-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-3);
+}
+
+.update-progress[hidden],
+.update-actions[hidden],
+.update-notes[hidden],
+.update-actions [hidden] {
+  display: none !important;
+}
+
+.update-progress-bar {
+  flex: 1 1 auto;
+  height: 8px;
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container-high);
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--md-shape-full);
+  background: var(--md-primary);
+  transition: width var(--md-motion-short) var(--md-ease-standard);
+}
+
+.update-progress-text {
+  flex: none;
+  min-width: 92px;
+  text-align: right;
+  font: var(--md-font-label-sm);
+  color: var(--md-on-surface-variant);
+}
+
+.update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--md-space-2);
+}
+
+.update-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-2);
+}
+
+.update-notes {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-sm);
+  padding: var(--md-space-2) var(--md-space-3);
+  background: var(--md-surface-container-low);
+}
+
+.update-notes summary {
+  cursor: pointer;
+  font: var(--md-font-body-sm);
+  color: var(--md-on-surface-variant);
+}
+
+.update-notes-text {
+  margin: var(--md-space-2) 0 0;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: var(--md-fs-12);
+  line-height: 1.6;
+  color: var(--md-on-surface);
+}
+
+/* 2026-12-21：媒体工具（ffmpeg）卡片已移除（完整版内置 ffmpeg，无需 UI），
+   原 .tools-* / .ffmpeg-* 样式整块删除。ffmpeg 运行时兜底逻辑保留在 ffmpeg-tools.js。 */

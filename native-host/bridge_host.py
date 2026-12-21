@@ -21,6 +21,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 # 目录定位：
@@ -196,6 +197,61 @@ def _port_alive(port=None):
         return False
 
 
+def _connected_marker_path():
+    """扩展连接标记文件：~/.downloadkit/plugin_connected.json。"""
+    return Path.home() / ".downloadkit" / "plugin_connected.json"
+
+
+def _detect_browser_name(user_agent=""):
+    """从扩展上报的 UA 粗略识别浏览器（只用于展示和按浏览器记录连接）。"""
+    text = (user_agent or "").lower()
+    if "edg/" in text or "edge/" in text:
+        return "edge"
+    if "opr/" in text:
+        return "opera"
+    if "firefox/" in text:
+        return "firefox"
+    if "chrome/" in text or "chromium/" in text:
+        return "chrome"
+    return "browser"
+
+
+def _record_connected(version="", user_agent=""):
+    """记录一次扩展启动握手；返回识别出的浏览器名。
+
+    文件结构：
+      {"connections": {"edge": {"version": "0.5.2", "connected_at": "...", "ua": "..."}},
+       "updated_at": "..."}
+    与桌面端 /api/plugin/status 共用该文件，用来判断插件是否真的装进了浏览器。
+    """
+    path = _connected_marker_path()
+    browser = _detect_browser_name(user_agent)
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    data = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}
+    connections = data.get("connections")
+    if not isinstance(connections, dict):
+        connections = {}
+    connections[browser] = {
+        "version": str(version or ""),
+        "connected_at": now,
+        "ua": str(user_agent or "")[:300],
+    }
+    data["connections"] = connections
+    data["updated_at"] = now
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return browser
+
+
 def _launch_service():
     """启动 headless 服务（若尚未运行则不重复拉起）；支持源码根/便携版/安装版。"""
     real_port = _service_port()
@@ -248,6 +304,25 @@ def main():
     action = (msg or {}).get("type")
     if action == "ping":
         _write_message({"ok": True, "kind": "ping", "root": str(_ROOT)})
+    elif action == "hello":
+        version = str((msg or {}).get("v") or (msg or {}).get("version") or "")
+        user_agent = str((msg or {}).get("ua") or "")
+        try:
+            browser = _record_connected(version, user_agent)
+            recorded = True
+        except Exception as exc:  # noqa: BLE001
+            browser = ""
+            recorded = False
+            error = str(exc)
+        else:
+            error = ""
+        _write_message({
+            "ok": recorded,
+            "kind": "hello",
+            "browser": browser,
+            "recorded": recorded,
+            **({"error": error} if error else {}),
+        })
     elif action == "launch":
         result = _launch_service()
         _write_message({"ok": result["status"] != "error", **result})

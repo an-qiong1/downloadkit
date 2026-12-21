@@ -20,14 +20,14 @@
   --md-on-primary: #ffffff;
   --md-primary-container: #E8F1FF;
   --md-on-primary-container: #00349E;
-  --md-secondary: #565e71;
+  --md-secondary: #6B7078;
   --md-on-secondary: #ffffff;
-  --md-secondary-container: #dae2f9;
-  --md-on-secondary-container: #131c2b;
-  --md-tertiary: #705574;
+  --md-secondary-container: #F0F1F3;
+  --md-on-secondary-container: #1C1F23;
+  --md-tertiary: #8A8F97;
   --md-on-tertiary: #ffffff;
-  --md-tertiary-container: #fad8fc;
-  --md-on-tertiary-container: #2a1138;
+  --md-tertiary-container: #F5F5F5;
+  --md-on-tertiary-container: #1C1F23;
   --md-error: #D52016;
   --md-on-error: #ffffff;
   --md-error-container: #FFECE8;
@@ -35,23 +35,23 @@
 
   /* ── 表面层级（surface）── */
   --md-surface: #F5F5F5;
-  --md-on-surface: #1a1c1e;
-  --md-surface-variant: #e6e1e6;
-  --md-on-surface-variant: #44474f;
+  --md-on-surface: #1C1F23;
+  --md-surface-variant: #F0F0F0;
+  --md-on-surface-variant: #5F646C;
   --md-surface-container-lowest: #ffffff;
-  --md-surface-container-low: #f4f5f7;
-  --md-surface-container: #ece9ec;
-  --md-surface-container-high: #e6e3e7;
-  --md-surface-container-highest: #e1dde3;
-  --md-inverse-surface: #2f333a;
-  --md-inverse-on-surface: #e4e2f0;
+  --md-surface-container-low: #FAFAFA;
+  --md-surface-container: #F5F5F5;
+  --md-surface-container-high: #F0F0F0;
+  --md-surface-container-highest: #EBEBEB;
+  --md-inverse-surface: #1C1F23;
+  --md-inverse-on-surface: #F9F9F9;
 
   /* ── 轮廓 / 分隔 / 遮罩 ── */
-  --md-outline: #74777f;
-  --md-outline-variant: #c4c6d0;
-  --md-outline-faint: #e2e3e8;
-  --md-text-tertiary: #6b6e76;
-  --md-scrim: rgba(0, 0, 0, 0.32);
+  --md-outline: #A0A4AB;
+  --md-outline-variant: #E0E0E0;
+  --md-outline-faint: #E9E9E9;
+  --md-text-tertiary: #9499A1;
+  --md-scrim: rgba(0, 0, 0, 0.55);
   /* 固定语义：彩色实底/媒体区域在明暗主题下都保持相同对比，不随主题翻转 */
   --md-on-filled: #ffffff;
   --md-qr-surface: #ffffff;
@@ -109,8 +109,8 @@
   --md-motion-instant: 100ms;
   --md-motion-spin-fast: 0.6s;
   --md-motion-spin: 0.8s;
-  --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
-  --md-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+  --md-ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --md-ease-emphasized: cubic-bezier(0.25, 0.1, 0.25, 1);
 
   /* ── 排版刻度 ── */
   --md-font-display: 600 34px/42px var(--font);
@@ -217,36 +217,36 @@
   --md-on-primary: #002A63;
   --md-primary-container: #1E3A5F;
   --md-on-primary-container: #B8D4FF;
-  --md-secondary: #bcc6dc;
+  --md-secondary: #B8BCC4;
   --md-on-secondary: #2a3140;
-  --md-secondary-container: #3d4457;
-  --md-on-secondary-container: #dae2f9;
-  --md-tertiary: #ddb8e8;
+  --md-secondary-container: #35373D;
+  --md-on-secondary-container: #F9F9F9;
+  --md-tertiary: #989DA6;
   --md-on-tertiary: #3f2447;
-  --md-tertiary-container: #58395b;
-  --md-on-tertiary-container: #fad8fc;
+  --md-tertiary-container: #2E3036;
+  --md-on-tertiary-container: #F9F9F9;
   --md-error: #FC725A;
   --md-on-error: #4A1208;
   --md-error-container: #4A201B;
   --md-on-error-container: #FFC4B8;
 
   --md-surface: #16161A;
-  --md-on-surface: #e6e2ec;
-  --md-surface-variant: #44474f;
-  --md-on-surface-variant: #c4c6d0;
-  --md-surface-container-lowest: #141618;
-  --md-surface-container-low: #1f2124;
-  --md-surface-container: #26282c;
-  --md-surface-container-high: #303236;
-  --md-surface-container-highest: #3a3d41;
-  --md-inverse-surface: #e6e2ec;
-  --md-inverse-on-surface: #2f333a;
+  --md-on-surface: #F9F9F9;
+  --md-surface-variant: #2E3036;
+  --md-on-surface-variant: #A8ABB3;
+  --md-surface-container-lowest: #232429;
+  --md-surface-container-low: #2B2D33;
+  --md-surface-container: #2E3036;
+  --md-surface-container-high: #36383F;
+  --md-surface-container-highest: #3E4047;
+  --md-inverse-surface: #F9F9F9;
+  --md-inverse-on-surface: #1C1F23;
 
-  --md-outline: #8e9099;
-  --md-outline-variant: #44474f;
-  --md-outline-faint: #3a3d41;
-  --md-text-tertiary: #9a9da4;
-  --md-scrim: rgba(0, 0, 0, 0.5);
+  --md-outline: #6B7078;
+  --md-outline-variant: #35363C;
+  --md-outline-faint: #2E2F34;
+  --md-text-tertiary: #858A93;
+  --md-scrim: rgba(0, 0, 0, 0.75);
 
   --md-success: #5DC264;
   --md-on-success: #0A3316;
@@ -276,36 +276,36 @@
     --md-on-primary: #002A63;
     --md-primary-container: #1E3A5F;
     --md-on-primary-container: #B8D4FF;
-    --md-secondary: #bcc6dc;
+    --md-secondary: #B8BCC4;
     --md-on-secondary: #2a3140;
-    --md-secondary-container: #3d4457;
-    --md-on-secondary-container: #dae2f9;
-    --md-tertiary: #ddb8e8;
+    --md-secondary-container: #35373D;
+    --md-on-secondary-container: #F9F9F9;
+    --md-tertiary: #989DA6;
     --md-on-tertiary: #3f2447;
-    --md-tertiary-container: #58395b;
-    --md-on-tertiary-container: #fad8fc;
+    --md-tertiary-container: #2E3036;
+    --md-on-tertiary-container: #F9F9F9;
     --md-error: #FC725A;
     --md-on-error: #4A1208;
     --md-error-container: #4A201B;
     --md-on-error-container: #FFC4B8;
 
     --md-surface: #16161A;
-    --md-on-surface: #e6e2ec;
-    --md-surface-variant: #44474f;
-    --md-on-surface-variant: #c4c6d0;
-    --md-surface-container-lowest: #141618;
-    --md-surface-container-low: #1f2124;
-    --md-surface-container: #26282c;
-    --md-surface-container-high: #303236;
-    --md-surface-container-highest: #3a3d41;
-    --md-inverse-surface: #e6e2ec;
-    --md-inverse-on-surface: #2f333a;
+    --md-on-surface: #F9F9F9;
+    --md-surface-variant: #2E3036;
+    --md-on-surface-variant: #A8ABB3;
+    --md-surface-container-lowest: #232429;
+    --md-surface-container-low: #2B2D33;
+    --md-surface-container: #2E3036;
+    --md-surface-container-high: #36383F;
+    --md-surface-container-highest: #3E4047;
+    --md-inverse-surface: #F9F9F9;
+    --md-inverse-on-surface: #1C1F23;
 
-    --md-outline: #8e9099;
-    --md-outline-variant: #44474f;
-    --md-outline-faint: #3a3d41;
-    --md-text-tertiary: #9a9da4;
-    --md-scrim: rgba(0, 0, 0, 0.5);
+    --md-outline: #6B7078;
+    --md-outline-variant: #35363C;
+    --md-outline-faint: #2E2F34;
+    --md-text-tertiary: #858A93;
+    --md-scrim: rgba(0, 0, 0, 0.75);
 
     --md-success: #5DC264;
     --md-on-success: #0A3316;
@@ -1197,8 +1197,8 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
 .settings-nav-item [data-lucide] { width: 17px; height: 17px; flex: none; }
 .settings-nav-item:hover { background: var(--md-surface-container); color: var(--md-on-surface); }
 .settings-nav-item.is-active {
-  background: var(--md-secondary-container);
-  color: var(--md-on-secondary-container);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
   font-weight: 500;
 }
 .settings-nav-item:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
@@ -1355,24 +1355,37 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   max-width: 100%;
   display: inline-flex;
   align-items: center;
-  padding: 3px var(--md-space-2);
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
   border-radius: var(--md-shape-full);
   background: var(--md-surface-container);
   font: var(--md-font-label-sm);
   color: var(--md-on-surface-variant);
 }
-.login-status.is-success { color: var(--md-on-success-container); background: var(--md-success-container); }
-.login-status.is-warning { color: var(--md-on-warning-container); background: var(--md-warning-container); }
+/* Semi 观感：状态胶囊用「语义实色圆点 + 浅底」，与 preview-semi 的 capsule 一致 */
+.login-status::before {
+  content: "";
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--md-on-surface-variant);
+}
+.login-status.is-success { color: var(--md-success); background: var(--md-success-container); }
+.login-status.is-success::before { background: var(--md-success); }
+.login-status.is-warning { color: var(--md-warning); background: var(--md-warning-container); }
+.login-status.is-warning::before { background: var(--md-warning); }
 /* 失败态文案（如「检查失败: 无法连接后端」）常很长，窄屏下整段换行、不截断，
    与订阅页 .sub-meta-status.is-error 同一口径；正常态仍单行省略。 */
 .login-status.is-error {
-  color: var(--md-on-error-container);
+  color: var(--md-error);
   background: var(--md-error-container);
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
   overflow-wrap: anywhere;
 }
+.login-status.is-error::before { background: var(--md-error); }
 .login-box {
   margin: 0 0 var(--md-space-2);
   padding: var(--md-space-2) 10px;
@@ -1886,13 +1899,13 @@ details[open] #dir-advanced-arrow {
 }
 
 @keyframes toastSlideIn {
-  from { opacity: 0; transform: translateX(100%) scale(0.95); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 @keyframes toastSlideOut {
-  from { opacity: 1; transform: translateX(0) scale(1); }
-  to { opacity: 0; transform: translateX(100%) scale(0.95); }
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(12px); }
 }
 
 /* ========== 音乐模块 ========== */
@@ -1906,15 +1919,17 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--md-shape-md);
-  padding: var(--md-space-3) var(--md-space-4);
-  gap: 10px;
-  transition: all var(--md-motion-short) cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: var(--md-shape-sm);
+  height: 40px;
+  padding: var(--md-space-1) var(--md-space-1) var(--md-space-1) var(--md-space-3);
+  gap: var(--md-space-2);
+  transition: border-color .18s cubic-bezier(.25,.1,.25,1),
+              box-shadow .18s cubic-bezier(.25,.1,.25,1);
 }
 
 .search-box:focus-within {
   border-color: var(--md-primary);
-  box-shadow: 0 0 0 3px var(--md-primary-container);
+  box-shadow: 0 0 0 2px var(--md-primary-container);
 }
 
 .search-icon {
@@ -2195,7 +2210,7 @@ details[open] #dir-advanced-arrow {
 .search-btn {
   width: 32px;
   height: 32px;
-  border-radius: var(--md-shape-full);
+  border-radius: var(--md-shape-sm);
   border: none;
   background: var(--primary);
   /* 跟随主题的 on 语义：亮色白字、暗色深字；不要借用媒体层固定白字 --md-on-filled */
@@ -2205,7 +2220,7 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   justify-content: center;
   font-size: var(--md-fs-14);
-  transition: all var(--md-motion-fast) ease;
+  transition: background-color .18s cubic-bezier(.25,.1,.25,1);
   flex-shrink: 0;
 }
 
@@ -2231,115 +2246,83 @@ details[open] #dir-advanced-arrow {
   flex-wrap: wrap;
 }
 
-/* 按钮 —— MD3 主/次要/危险三态，统一 MD3 状态层（悬停/聚焦半透明覆盖） */
+/* 按钮 —— Semi Design 观感（2026-12-21）：
+   去掉 MD3 的 ::before 半透明状态层和 elevation，改实色 hover；
+   标准高 32px（预览页口径），6px 圆角，字重 400。 */
 .btn {
-  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--md-space-1);
-  min-height: var(--md-touch-target);
-  padding: var(--md-space-2) var(--md-space-4);
-  font-size: var(--md-fs-13);
-  font-weight: 500;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--md-space-4);
+  font-size: var(--md-fs-14);
+  font-weight: 400;
+  line-height: 1;
+  border: 1px solid transparent;
   border-radius: var(--md-shape-sm);
-  border: none;
   cursor: pointer;
   font-family: var(--font);
-  transition: background-color var(--md-motion-short) var(--md-ease-standard);
   white-space: nowrap;
+  transition: background-color .18s cubic-bezier(.25,.1,.25,1),
+              border-color .18s cubic-bezier(.25,.1,.25,1),
+              color .18s cubic-bezier(.25,.1,.25,1);
 }
-
-/* 状态层：默认取 on-surface，各变体覆盖成自己的内容色 */
-.btn::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--md-motion-short) var(--md-ease-standard);
-}
-
-.btn:hover::before,
-.btn:focus-visible::before,
-.btn:active::before { opacity: 1; }
+.btn:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
 
 .btn-primary {
   background: var(--md-primary);
   color: var(--md-on-primary);
-  border-radius: var(--md-shape-sm);
-  padding: 10px 20px;
-  font-weight: 500;
-  box-shadow: var(--md-elevation-1);
+  border-color: transparent;
+}
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.btn-primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--md-primary) 80%, black);
 }
 
-.btn-primary::before {
-  background: color-mix(in srgb, var(--md-on-primary) 12%, transparent);
-}
-
-.btn-primary:hover { box-shadow: var(--md-elevation-2); }
-
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
+/* secondary：白底 + 1px 描边，hover 描边与文字转品牌色（Semi 口径） */
 .btn-secondary {
-  background: var(--md-secondary-container);
-  color: var(--md-on-secondary-container);
+  background: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
-.btn-secondary::before {
-  background: color-mix(in srgb, var(--md-on-secondary-container) 12%, transparent);
-}
-
-/* S3 层级：tonal（浅底强调）= 次要可点操作；filled primary 只留给每屏唯一主操作 */
+/* tonal：浅底强调，hover 加深一档 */
 .btn-tonal {
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
-  padding: 10px 20px;
-  font-weight: 500;
 }
-.btn-tonal::before {
-  background: color-mix(in srgb, var(--md-on-primary-container) 12%, transparent);
-}
-.btn-tonal:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.btn-tonal:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-primary) 16%, var(--md-primary-container));
 }
 
-/* 危险操作按钮：破坏性动作统一用它，配色走 MD3 错误角色 */
+/* danger：实色红，hover 亮一档；明暗主题都自适应 */
 .btn-danger {
   background: var(--md-error);
   color: var(--md-on-error);
-  border: none;
-  box-shadow: var(--md-elevation-1);
+  border-color: transparent;
+}
+.btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--md-error) 85%, white);
+  color: #fff;
 }
 
-.btn-danger::before {
-  background: color-mix(in srgb, var(--md-on-error) 12%, transparent);
-}
-
-.btn-danger:hover { box-shadow: var(--md-elevation-2); }
-
-.btn-danger:disabled {
-  opacity: 0.6;
-  cursor: default;
-  box-shadow: none;
-}
+.btn[disabled], .btn:disabled { opacity: .5; cursor: not-allowed; }
 
 .btn-sm {
-  padding: 6px var(--md-space-3);
-  font-size: var(--md-fs-12);
-  border-radius: var(--md-shape-sm);
+  height: 28px;
+  padding: 0 var(--md-space-3);
+  font-size: var(--md-fs-13);
 }
 
-/* P4-3 按钮尺寸 token：小按钮统一一档，不再各自内联 padding */
 .btn-xs {
-  padding: 5px 10px;
+  height: 24px;
+  padding: 0 var(--md-space-2);
   font-size: var(--md-fs-12);
 }
 
@@ -2511,21 +2494,21 @@ details[open] #dir-advanced-arrow {
 /* 歌曲结果网格 */
 .results-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--md-space-4);
+  grid-template-columns: 1fr;
+  gap: 2px;
   margin-top: 20px;
 }
 
 /* 歌曲卡片 */
 .song-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--md-shape-md);
-  padding: var(--md-space-4);
+  padding: 10px var(--md-space-3);
   display: flex;
   gap: var(--md-space-3);
   align-items: center;
-  transition: all var(--md-motion-short) cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color .18s cubic-bezier(.25,.1,.25,1);
   cursor: default;
   position: relative;
   /* 原来这里写 animation: cardIn 0.4s ease backwards，与上面
@@ -2535,8 +2518,8 @@ details[open] #dir-advanced-arrow {
 }
 
 .song-card:hover {
-  box-shadow: var(--md-elevation-2);
-  border-color: var(--md-outline-variant);
+  background: var(--surface);
+  border-color: transparent;
 }
 
 .song-card:focus-visible {
@@ -2550,15 +2533,15 @@ details[open] #dir-advanced-arrow {
 }
 
 .song-card.downloading {
-  border-color: var(--warning);
+  background: var(--md-warning-container);
 }
 
 .song-card.done {
-  border-color: var(--success);
+  background: var(--md-success-container);
 }
 
 .song-card.failed {
-  border-color: var(--error);
+  background: var(--md-error-container);
 }
 
 .song-cover {
@@ -2603,12 +2586,25 @@ details[open] #dir-advanced-arrow {
   text-overflow: ellipsis;
 }
 
-/* 跨平台来源标签（搜索结果合并后）：一条结果可能对应多个源 */
-.song-plats {
-  margin-top: var(--md-space-1);
-  font-size: var(--md-fs-10-5);
+/* Semi 观感：序号 + 平台胶囊（对齐 preview-semi.html 的 song-row） */
+.song-idx {
+  width: 22px;
+  text-align: center;
+  font-size: var(--md-fs-12);
+  font-family: var(--font-mono);
   color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+.song-plat {
+  font-size: var(--md-fs-11);
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--md-shape-xs);
+  padding: 1px 6px;
+  flex-shrink: 0;
   white-space: nowrap;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -2622,7 +2618,7 @@ details[open] #dir-advanced-arrow {
   color: var(--text-secondary);
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--md-shape-xs);
   cursor: pointer;
   transition: all var(--md-motion-fast) ease;
 }
@@ -2656,26 +2652,22 @@ details[open] #dir-advanced-arrow {
 .platform-tag.plat-generic { background: var(--plat-migu-container); color: var(--plat-migu); }
 
 .dl-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--md-shape-full);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-secondary);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
   cursor: pointer;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: var(--md-fs-14);
-  transition: all var(--md-motion-fast) ease;
+  transition: background-color .18s cubic-bezier(.25,.1,.25,1);
 }
 
-.dl-btn:hover {
-  background: color-mix(in srgb, var(--md-primary) 12%, transparent);
-  border-color: var(--md-primary);
-  color: var(--md-primary);
-}
+.dl-btn:hover:not(:disabled) { background: var(--primary-hover); }
 
 .dl-btn:disabled {
   opacity: 0.5;
@@ -2684,14 +2676,15 @@ details[open] #dir-advanced-arrow {
 
 .dl-btn.dl-spin {
   animation: spin var(--md-motion-spin) linear infinite;
-  border-color: var(--warning);
+  background: var(--md-warning-container);
+  border-color: transparent;
   color: var(--warning);
 }
 
 .dl-btn.dl-progress {
   background: var(--md-warning-container);
-  border-color: var(--warning);
-  color: var(--md-on-warning-container);
+  border-color: transparent;
+  color: var(--warning);
 }
 .dl-btn.dl-progress [data-lucide] { display: none; }
 .dl-btn.dl-progress::after {
@@ -2703,16 +2696,19 @@ details[open] #dir-advanced-arrow {
 }
 
 .dl-btn.dl-ok {
-  background: color-mix(in srgb, var(--md-success) 12%, transparent);
-  border-color: var(--md-success);
-  color: var(--md-success);
+  background: var(--md-success);
+  border-color: transparent;
+  color: #fff;
 }
 
 .dl-btn.dl-fail {
-  background: color-mix(in srgb, var(--md-error) 12%, transparent);
-  border-color: var(--md-error);
-  color: var(--md-error);
+  background: var(--md-error);
+  border-color: transparent;
+  color: #fff;
 }
+
+/* 下载中的圆钮保持实色，不被 :disabled 的半透明冲淡 */
+.dl-btn.dl-spin, .dl-btn.dl-progress { opacity: 1; }
 
 /* 歌曲操作区域 */
 .song-actions {
@@ -2794,13 +2790,13 @@ details[open] #dir-advanced-arrow {
   display: flex;
   align-items: center;
   gap: var(--md-space-3);
-  padding: 10px var(--md-space-4);
+  padding: 10px var(--md-space-3);
   font-size: var(--md-fs-13);
-  border-bottom: 1px solid var(--border-light);
+  border-radius: var(--md-shape-sm);
+  transition: background-color .18s cubic-bezier(.25,.1,.25,1);
 }
-
-.pl-song:last-child {
-  border-bottom: none;
+.pl-song:hover {
+  background: var(--surface);
 }
 
 /* ========== 歌单每首的下载状态点（P0-1）==========
@@ -3514,26 +3510,26 @@ details[open] #dir-advanced-arrow {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 56px var(--md-space-5);
+  padding: var(--md-space-6) var(--md-space-4);
   margin: var(--md-space-4) 0;
   color: var(--text-secondary);
   border: 1px dashed var(--border);
   border-radius: var(--md-shape-md);
-  background: var(--md-surface-container-low);
+  background: transparent;
 }
 
 .empty-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 72px;
-  height: 72px;
+  width: 48px;
+  height: 48px;
   margin-bottom: var(--md-space-5);
-  border-radius: var(--md-shape-full);
-  background: var(--md-primary-container);
-  color: var(--md-on-primary-container);
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface-container);
+  color: var(--md-text-tertiary);
 }
-.empty-icon svg { width: 32px; height: 32px; stroke-width: 1.5; }
+.empty-icon svg { width: 24px; height: 24px; stroke-width: 1.5; }
 
 .empty-title {
   font: var(--md-font-title);
@@ -3565,17 +3561,36 @@ details[open] #dir-advanced-arrow {
 }
 
 .toast {
-  padding: var(--md-space-2) var(--md-space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  padding: var(--md-space-2) var(--md-space-3);
   border-radius: var(--md-shape-md);
-  font: var(--md-font-label);
+  font-size: var(--md-fs-13);
   font-weight: 500;
-  color: var(--md-on-primary);
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--md-elevation-1);
   animation: toastSlideIn var(--md-motion-standard) var(--md-ease-standard) both;
-  box-shadow: var(--md-elevation-3);
   pointer-events: auto;
   max-width: 320px;
   cursor: pointer;
 }
+
+/* Semi 观感：白底 + 彩色圆点，不再用彩色实底 */
+.toast::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--primary);
+}
+.toast.success::before { background: var(--success); }
+.toast.error::before   { background: var(--error); }
+.toast.info::before    { background: var(--primary); }
+.toast.warning::before { background: var(--warning); }
 
 /* 退场改由 JS 计时加 .leaving 触发：支持悬停暂停 / 点击关闭，
    不再是原来写死的 2.7s 自动滑走（错误提示来不及读就被划掉）。 */
@@ -3584,12 +3599,11 @@ details[open] #dir-advanced-arrow {
   pointer-events: none;
 }
 
-/* 底色与字色成对取主题语义：暗色下 --success/--warning/--primary 变浅，
-   固定白字只剩 1.5~2.0 对比度，改用对应的 --md-on-* 深字。 */
-.toast.success { background: var(--success); color: var(--md-on-success); }
-.toast.error { background: var(--error); color: var(--md-on-error); }
-.toast.info { background: var(--primary); color: var(--md-on-primary); }
-.toast.warning { background: var(--warning); color: var(--md-on-warning); }
+/* 四种语义态统一白底 + 彩点，正文色不随语义翻转 */
+.toast.success, .toast.error, .toast.info, .toast.warning {
+  background: var(--surface);
+  color: var(--text-primary);
+}
 
 /* ========== 无障碍：跟随系统「减弱动效」 ==========
    原则一：只关装饰性位移/缩放（列表入场、浮层滑入、弹层弹出）。
@@ -4794,9 +4808,10 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 .modal-footer { margin-top: var(--md-space-4); }
 
 .ui-modal-btn {
-  padding: 7px 18px;
+  height: 32px;
+  padding: 0 var(--md-space-4);
   font-size: var(--md-fs-13);
-  border-radius: var(--radius-pill);
+  border-radius: var(--md-shape-sm);
 }
 
 .ui-modal-ok {

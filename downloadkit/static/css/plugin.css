@@ -1,39 +1,7 @@
-/* 设置页「关于 → 浏览器插件」卡片（独立文件，避免改动 main.css）。
-   复用 main.css 的 MD3 设计令牌，明暗主题自动适配。 */
-
-.plugin-card .plugin-intro {
-  font: var(--md-font-body-sm);
-  color: var(--md-on-surface-variant);
-  margin: 0 0 var(--md-space-4);
-  line-height: 1.6;
-}
-
-.plugin-status-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--md-space-3);
-  margin-bottom: var(--md-space-4);
-}
-
-.plugin-status-cell {
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--md-shape-sm);
-  padding: var(--md-space-3);
-  background: var(--md-surface-container-low);
-  min-width: 0;
-}
-
-.plugin-status-label {
-  font: var(--md-font-label-sm);
-  color: var(--md-text-tertiary);
-  margin-bottom: var(--md-space-1);
-}
-
-.plugin-status-value {
-  font: var(--md-font-body-sm);
-  color: var(--md-on-surface);
-  word-break: break-word;
-}
+/* 设置页「浏览器插件」卡片（独立文件，避免改动 main.css）。
+   复用 main.css 的设计令牌，明暗主题自动适配。
+   2026-12-21 精简：删长说明 / 4 格诊断 / 4 条引导列表，
+   主操作直接露出，次要操作收进 .plugin-advanced 折叠。 */
 
 .plugin-detail-row {
   display: flex;
@@ -48,10 +16,6 @@
   flex: none;
   min-width: 76px;
   color: var(--md-text-tertiary);
-}
-
-.plugin-detail-value {
-  color: var(--md-on-surface);
 }
 
 .plugin-path {
@@ -80,63 +44,236 @@
   margin-bottom: var(--md-space-3);
 }
 
-.plugin-actions-browser {
-  margin-bottom: var(--md-space-4);
-}
-
 .plugin-actions .btn {
   display: inline-flex;
   align-items: center;
   gap: var(--md-space-2);
 }
 
-.plugin-guide {
-  border: 1px solid var(--md-outline-variant);
-  border-left: 3px solid var(--md-primary);
-  border-radius: var(--md-shape-sm);
-  padding: var(--md-space-3) var(--md-space-4);
-  background: var(--md-surface-container-low);
-  transition: border-color var(--md-motion-short) var(--md-ease-standard),
-              box-shadow var(--md-motion-short) var(--md-ease-standard);
+/* 次要操作折叠：默认收起，主卡只留状态 + 三个主按钮 */
+.plugin-advanced {
+  margin-top: var(--md-space-2);
+  border-top: 1px solid var(--md-outline-faint);
+  padding-top: var(--md-space-3);
 }
-
-.plugin-guide.is-highlighted {
-  border-color: var(--md-primary);
-  box-shadow: var(--md-elevation-1);
-}
-
-.plugin-guide-title {
+.plugin-advanced > summary {
+  cursor: pointer;
   font: var(--md-font-label);
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plugin-advanced > summary::-webkit-details-marker { display: none; }
+.plugin-advanced > summary::before {
+  content: "›";
+  font-size: 16px;
+  line-height: 1;
+  transition: transform var(--md-motion-fast) var(--md-ease-standard);
+}
+.plugin-advanced[open] > summary::before { transform: rotate(90deg); }
+.plugin-advanced[open] > summary { margin-bottom: var(--md-space-3); }
+.plugin-advanced .plugin-actions { margin-bottom: 0; }
+
+@media (max-width: 520px) {
+  .plugin-detail-label { min-width: 0; }
+}
+
+/* ========== 浏览器插件开机引导弹窗 ========== */
+.plugin-onboarding-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--md-space-5);
+  background: var(--md-scrim);
+  animation: plugin-onboarding-fade var(--md-motion-fast) var(--md-ease-standard);
+}
+
+.plugin-onboarding-mask[hidden],
+.plugin-onboarding-mask [hidden] {
+  display: none !important;
+}
+
+.plugin-onboarding-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 540px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: var(--md-space-5) var(--md-space-5) var(--md-space-4);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-lg);
+  background: var(--md-surface-container-lowest);
   color: var(--md-on-surface);
-  margin-bottom: var(--md-space-2);
+  box-shadow: var(--md-elevation-3);
+  animation: plugin-onboarding-pop var(--md-motion-fast) var(--md-ease-standard);
 }
 
-.plugin-guide-list {
-  margin: 0;
-  padding-left: 20px;
-  color: var(--md-on-surface-variant);
-  font: var(--md-font-body-sm);
-  line-height: 1.7;
+.plugin-onboarding-close {
+  position: absolute;
+  top: var(--md-space-3);
+  right: var(--md-space-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--md-shape-full);
+  background: transparent;
+  color: var(--md-text-tertiary);
+  cursor: pointer;
+  transition: background-color var(--md-motion-fast) var(--md-ease-standard),
+              color var(--md-motion-fast) var(--md-ease-standard);
 }
 
-.plugin-guide-list li + li {
-  margin-top: var(--md-space-1);
-}
-
-.plugin-guide-list code {
-  font-family: Consolas, "Cascadia Mono", monospace;
-  font-size: var(--md-fs-12);
-  padding: 1px 4px;
-  border-radius: var(--md-shape-xs);
+.plugin-onboarding-close:hover {
   background: var(--md-surface-container);
   color: var(--md-on-surface);
 }
 
-@media (max-width: 520px) {
-  .plugin-status-grid {
-    grid-template-columns: 1fr;
-  }
-  .plugin-detail-label {
-    min-width: 0;
+.plugin-onboarding-close [data-lucide] {
+  width: 18px;
+  height: 18px;
+}
+
+.plugin-onboarding-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--md-space-3);
+  border-radius: var(--md-shape-md);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.plugin-onboarding-icon [data-lucide] {
+  width: 22px;
+  height: 22px;
+}
+
+.plugin-onboarding-title {
+  margin: 0 0 var(--md-space-2);
+  padding-right: var(--md-space-5);
+  font: var(--md-font-title);
+  color: var(--md-on-surface);
+}
+
+.plugin-onboarding-desc {
+  margin: 0 0 var(--md-space-4);
+  font: var(--md-font-body-sm);
+  line-height: 1.7;
+  color: var(--md-on-surface-variant);
+}
+
+.plugin-onboarding-status {
+  margin-bottom: var(--md-space-4);
+  padding: var(--md-space-2) var(--md-space-3);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-container-low);
+  font: var(--md-font-body-sm);
+  line-height: 1.6;
+  color: var(--md-on-surface-variant);
+}
+
+.plugin-onboarding-status.is-warning {
+  border-color: var(--md-warning);
+  background: var(--md-warning-container);
+  color: var(--md-on-surface);
+}
+
+.plugin-onboarding-status.is-success {
+  border-color: var(--md-success);
+  background: var(--md-success-container);
+  color: var(--md-on-success-container);
+}
+
+.plugin-onboarding-status.is-error {
+  border-color: var(--md-error);
+  background: var(--md-error-container);
+  color: var(--md-error);
+}
+
+.plugin-onboarding-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--md-space-2);
+  margin-bottom: var(--md-space-3);
+}
+
+.plugin-onboarding-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-2);
+}
+
+.plugin-onboarding-primary {
+  flex: 1 1 240px;
+  justify-content: center;
+}
+
+.plugin-onboarding-browsers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--md-space-2);
+  margin-bottom: var(--md-space-3);
+}
+
+.plugin-onboarding-browsers-label {
+  font: var(--md-font-body-sm);
+  color: var(--md-text-tertiary);
+}
+
+.plugin-onboarding-browsers .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--md-space-1);
+}
+
+.plugin-onboarding-path-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-1);
+  margin-bottom: var(--md-space-3);
+}
+
+.plugin-onboarding-path-label {
+  font: var(--md-font-label-sm);
+  color: var(--md-text-tertiary);
+}
+
+/* 底部次要动作：带 1px 描边的按钮，与主按钮同一套 Semi 体系，
+   不再是无框透明文字（用户反馈「太不明显」）。 */
+.plugin-onboarding-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--md-space-2);
+  padding-top: var(--md-space-3);
+  border-top: 1px solid var(--md-outline-faint);
+}
+
+@keyframes plugin-onboarding-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes plugin-onboarding-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plugin-onboarding-mask,
+  .plugin-onboarding-dialog {
+    animation: none;
   }
 }

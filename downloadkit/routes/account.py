@@ -276,6 +276,21 @@ async def api_account_download(req: AccountDownloadRequest):
             title=f"{idx + 1}. {song.title} - {song.artist}",
             download_func=_make_batch_download_func(song, idx, task_id),
             lane=lane_name, lane_size=batch_size,
+            task_kind="playlist_song",
+            payload={
+                "song": {
+                    "title": song.title or "",
+                    "artist": song.artist or "",
+                    "album": getattr(song, "album", "") or "",
+                    "duration": int(getattr(song, "duration", 0) or 0),
+                    "platform": song.platform or "",
+                    "song_id": str(song.song_id or ""),
+                    "cover": getattr(song, "cover", "") or "",
+                },
+                "idx": idx,
+                "batch_tid": task_id,
+                "lane_size": batch_size,
+            },
         )
     logger.info(f"[AccountDL] {len(todo)} 首入队, 跳过已有 {skipped}, lane={lane_name}")
     return {"task_id": task_id, "total": len(todo), "skipped": skipped,

@@ -315,6 +315,45 @@ def show_error_dialog(title: str, message: str) -> None:
     ctypes.windll.user32.MessageBoxW(0, message, title, 0x40 | 0x1)  # 0x40=info, 0x1=OK
 
 
+class _LogFileWriter:
+    """windowed EXE 里 sys.stdout / sys.stderr 是 None。
+
+    uvicorn 默认 log_config 的 handler 是 StreamHandler(ext://sys.stderr)，
+    dictConfig 在 Config 构造时按「当时」的 sys.stderr 解析 stream——
+    拿到 None 后，startup 失败的整段 traceback 被写进一个 stream=None 的
+    handler 静默丢掉，表现为「弹启动失败但日志里查不到原因」。
+    用一个按路径追加的伪文件顶上 sys.stderr，uvicorn 的错误就能落盘。
+    用短期 open（非长期句柄），不与共享轮转 handler 抢 inode。
+    """
+
+    def write(self, s):
+        try:
+            if s:
+                text = s if s.endswith("\n") else s + "\n"
+                with open(_log_path(), "a", encoding="utf-8") as f:
+                    f.write(text)
+        except Exception:
+            pass  # 日志兜底绝不抛错
+        return len(s) if s else 0
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+
+def ensure_streams_for_logging() -> None:
+    """windowed 模式下把 None 的 stdout/stderr 接到日志文件（幂等）。"""
+    try:
+        if sys.stdout is None:
+            sys.stdout = _LogFileWriter()
+        if sys.stderr is None:
+            sys.stderr = _LogFileWriter()
+    except Exception:
+        pass
+
+
 # ---------- 单实例保护 ----------
 
 # 命名互斥体，进程崩溃时由系统自动释放，不会留下死锁
@@ -367,6 +406,79 @@ def focus_existing_window() -> bool:
         return True
     except Exception as e:
         log(f"置前已有窗口失败: {e}")
+        return False
+
+
+def _wake_via_service() -> bool:
+    """通过运行中实例的 HTTP 接口让它自己 show 主窗口。
+
+    比 Win32 置前更可靠：headless 实例的窗口是 hidden 创建的，
+    由 pywebview 自己处理跨线程 show 与前台切换最稳。
+    读 service.json 拿实际端口（可能已顺延到 8766~8800）。
+    旧版实例没有该路由会 404，返回 False 交给 Win32 兜底。
+    """
+    try:
+        state_path = Path.home() / ".downloadkit" / "service.json"
+        data = json.loads(state_path.read_text(encoding="utf-8"))
+        port = int(data.get("port") or PORT)
+        if not check_port(port):
+            log(f"转发右键动作失败: 端口 {port} 未监听")
+            return False
+        req = urllib.request.Request(
+            f"http://{HOST}:{port}/api/window/focus",
+            data=b"{}",
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            body = json.loads(resp.read().decode("utf-8", "replace") or "{}")
+        ok = bool(body.get("ok"))
+        log(f"HTTP 唤醒已有实例: port={port} ok={ok}")
+        return ok
+    except Exception as e:
+        log(f"HTTP 唤醒失败: {e}")
+        return False
+
+
+def wake_existing_instance() -> bool:
+    """把已在运行的实例唤到前台：先 HTTP show，失败退回 Win32 置前。"""
+    if _wake_via_service():
+        return True
+    return focus_existing_window()
+
+
+def _extract_shell_action(argv) -> dict | None:
+    """解析系统右键菜单启动参数（--open-path <路径> / --download-clipboard）。"""
+    args = list(argv[1:])
+    for i, arg in enumerate(args):
+        if arg == "--open-path" and i + 1 < len(args):
+            return {"action": "open_path", "path": args[i + 1]}
+        if arg.startswith("--open-path="):
+            return {"action": "open_path", "path": arg.split("=", 1)[1]}
+    if "--download-clipboard" in args:
+        return {"action": "download_clipboard"}
+    return None
+
+
+def _forward_shell_action(action: dict) -> bool:
+    """把右键菜单动作转发给已在运行的 DownloadKit 实例；失败返回 False。"""
+    try:
+        state_path = Path.home() / ".downloadkit" / "service.json"
+        data = json.loads(state_path.read_text(encoding="utf-8"))
+        port = int(data.get("port") or PORT)
+        if not check_port(port):
+            log(f"转发右键动作失败: 端口 {port} 未监听")
+            return False
+        req = urllib.request.Request(
+            f"http://{HOST}:{port}/api/shell/action",
+            data=json.dumps(action, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            return 200 <= resp.status < 300
+    except Exception as e:
+        log(f"转发右键动作失败: {e}")
         return False
 
 
@@ -638,8 +750,14 @@ def main():
     #   python run.py --headless
     # 窗口仍会创建（托盘「显示主窗口」要 window.show()），只是默认隐藏。
     HEADLESS = "--headless" in sys.argv[1:]
+    SHELL_ACTION = _extract_shell_action(sys.argv)
+    # 先把 None 的 stdout/stderr 接到日志文件，后续 uvicorn 的 startup
+    # 报错（含 traceback）才有地方落盘，否则 windowed 下全被丢掉。
+    ensure_streams_for_logging()
     log("=== downloadkit starting ===")
     log(f"headless: {HEADLESS}")
+    if SHELL_ACTION:
+        log(f"shell action: {SHELL_ACTION}")
     log(f"sys.executable: {sys.executable}")
     log(f"frozen: {getattr(sys, 'frozen', False)}")
     log(f"sys.stdout: {sys.stdout}, sys.stderr: {sys.stderr}")
@@ -651,15 +769,19 @@ def main():
             # 实例已在跑，静默退出即可（窗口都不可见，弹窗置前没意义）。
             log("headless: 已有实例在跑，本次启动直接退出")
             sys.exit(0)
-        log("已有实例在跑，激活它的窗口后退出")
-        focus_existing_window()
-        show_error_dialog(
-            "DownloadKit - 已在运行",
-            "DownloadKit 已经在运行了。\n\n"
-            "本程序同一时间只允许开一个实例，\n"
-            "因为下载和登录共用同一个浏览器配置，多开会互相冲突。\n\n"
-            "如果窗口没出现，请在任务栏里找 DownloadKit。",
-        )
+        if SHELL_ACTION:
+            # 系统右键菜单再次唤起：把动作转发给运行中的实例并置前窗口，不弹「已在运行」拦路
+            forwarded = _forward_shell_action(SHELL_ACTION)
+            log(f"已有实例，右键动作转发结果: {forwarded}")
+            wake_existing_instance()
+            sys.exit(0)
+        # 已有实例在跑：直接把它的主窗口唤到前台，不再弹「已在运行 / 不能重复
+        # 打开」拦路框（2026-12-20 用户反馈）。唤不出（例如对方是无界面后台
+        # 实例）也只记日志静默退出，绝不弹窗。
+        log("已有实例在跑，唤出它的窗口后退出")
+        woke = wake_existing_instance()
+        if not woke:
+            log("未能唤出已有窗口（可能为无界面后台实例），静默退出")
         sys.exit(0)
 
     # 1. Pre-flight: check WebView2 (only matters when we actually need a window)
@@ -735,6 +857,14 @@ def main():
         log(f"Import error:\n{traceback.format_exc()}")
         show_error_dialog("DownloadKit - 启动失败", f"加载 server 模块失败：\n{traceback.format_exc()[:800]}")
         sys.exit(1)
+
+    if SHELL_ACTION:
+        try:
+            from downloadkit import shell_integration
+            shell_integration.push_action(SHELL_ACTION)
+            log(f"已记录启动右键动作: {SHELL_ACTION}")
+        except Exception as e:
+            log(f"记录启动右键动作失败: {e}")
 
     # 5. Build uvicorn config with patched log_config (no isatty)
     attach_app_file_log()
@@ -852,6 +982,18 @@ def main():
 
     window.events.closing += _on_closing
     window.events.closed += _on_closed
+    # 自动更新替换程序前，由后端调用它关闭窗口，走正常退出与清理流程
+    try:
+        server.set_exit_hook(window.destroy)
+    except Exception as e:
+        log(f"注册自动更新退出钩子失败（不影响使用）: {e}")
+    # 注册窗口唤醒钩子：二次启动的新进程 POST /api/window/focus 时，
+    # 由本实例调用 window.show() 把主窗口唤回前台。
+    try:
+        server.set_window_focus_hook(window.show)
+        log("已注册窗口唤醒钩子")
+    except Exception as e:
+        log(f"注册窗口唤醒钩子失败（不影响使用）: {e}")
 
     # webview.start() blocks until all windows are closed
     log("webview.start() - blocking until window closes")

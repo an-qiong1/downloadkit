@@ -382,7 +382,7 @@ async def _merge_video_audio(video_path: Path, audio_path: Path, output_path: Pa
     ffmpeg = resolve_ffmpeg()
     if not ffmpeg:
         raise RuntimeError(
-            "未找到 ffmpeg，无法合并 B 站音视频。请把 ffmpeg.exe 放在程序同目录，或安装到系统 PATH。"
+            "未找到 ffmpeg，无法合并 B 站音视频。完整版应随包自带 ffprobe/ffmpeg，请重新解压完整版便携包；或安装系统 ffmpeg 后重试。"
         )
     cmd = [
         ffmpeg, "-y",

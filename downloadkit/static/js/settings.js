@@ -32,7 +32,6 @@
       var gen = s.general || {};
       $('#setting-download-dir').value = gen.download_dir || 'downloads';
       $('#setting-max-concurrent').value = gen.max_concurrent || 3;
-      $('#setting-log-level').value = gen.log_level || 'INFO';
 
       // Type-specific download dirs
       $('#setting-download-dir-music').value = gen.download_dir_music || '';
@@ -50,11 +49,6 @@
         $('#setting-motion-photo-default').checked = gen.motion_photo_default !== false;
       }
       
-      // History max records
-      if ($('#setting-history-max-records')) {
-        $('#setting-history-max-records').value = gen.history_max_records || 1000;
-      }
-
       // 关闭窗口是否最小化到托盘（存 config.toml，跟着「保存」一起提交）
       if ($('#setting-close-to-tray')) {
         $('#setting-close-to-tray').checked = gen.close_to_tray === true;
@@ -114,11 +108,11 @@
 
       // 异步回填后同步 MD3 控件（原生控件的值刚被改过）
       if (typeof syncChips === 'function') {
-        ['setting-rename-strategy', 'setting-log-level'].forEach(function (id) {
+        ['setting-rename-strategy'].forEach(function (id) {
           var n = document.getElementById(id);
           if (n) syncChips(n);
         });
-        ['setting-max-concurrent', 'setting-history-max-records'].forEach(function (id) {
+        ['setting-max-concurrent'].forEach(function (id) {
           var n = document.getElementById(id);
           if (n && n.parentNode && n.parentNode.classList.contains('is-stepper')) {
             var shown = n.parentNode.querySelector('.step-value');
@@ -357,10 +351,8 @@
       download_dir_animated: $('#setting-download-dir-animated').value || '',
       download_dir_images: $('#setting-download-dir-images').value || '',
       max_concurrent: parseInt($('#setting-max-concurrent').value) || 3,
-      log_level: $('#setting-log-level').value,
       rename_strategy: $('#setting-rename-strategy').value || 'skip',
       motion_photo_default: $('#setting-motion-photo-default').checked,
-      history_max_records: parseInt($('#setting-history-max-records').value) || 1000,
       close_to_tray: $('#setting-close-to-tray') ? $('#setting-close-to-tray').checked : false,
       queue_resume_on_start: $('#setting-queue-resume-on-start') ? $('#setting-queue-resume-on-start').checked : true,
       auto_check_update: $('#setting-auto-check-update') ? $('#setting-auto-check-update').checked : true,
@@ -528,9 +520,7 @@
   // 视觉隐藏后在前面挂 MD3 控件；点击写回原生并派发 change。
   var ENHANCE = {
     'setting-rename-strategy': 'chips',
-    'setting-log-level': 'chips',
-    'setting-max-concurrent': { kind: 'stepper', min: 1, max: 10, by: 1 },
-    'setting-history-max-records': { kind: 'stepper', min: 100, max: 100000, by: 100 }
+    'setting-max-concurrent': { kind: 'stepper', min: 1, max: 10, by: 1 }
   };
 
   function buildChips(sel) {
@@ -629,51 +619,12 @@
     st = st || {};
     pluginState = st;
 
-    var srcEl = $('#plugin-source-version');
-    var instEl = $('#plugin-installed-version');
-    var hostEl = $('#plugin-host-status');
-    var regEl = $('#plugin-registry-status');
-    var browsersEl = $('#plugin-browsers');
+    // 2026-12-21 精简：4 个诊断格子（版本/Host/注册/浏览器）已从 UI 删除，
+    // 对应渲染代码一并移除；browsers 变量保留给下方扩展页按钮的禁用判断。
     var pathEl = $('#plugin-install-path');
     var msgEl = $('#plugin-status-message');
 
-    if (srcEl) {
-      srcEl.textContent = st.source_version ? ('v' + st.source_version) : '不可用';
-      setTextTone(srcEl, st.source_version ? 'muted' : 'error');
-    }
-    if (instEl) {
-      var installed = st.installed_version;
-      instEl.textContent = installed ? ('v' + installed) : '未安装';
-      setTextTone(instEl, (installed && installed === st.source_version) ? 'success' : 'warning');
-    }
-    if (hostEl) {
-      var hostOk = !!(st.host_installed && st.host_manifest_ok);
-      if (!st.host_source_available && !st.host_installed) {
-        hostEl.textContent = '缺少内置 Host';
-      } else {
-        hostEl.textContent = hostOk ? '已安装，清单有效'
-          : (st.host_installed ? '已安装，但清单无效' : '未安装');
-      }
-      setTextTone(hostEl, hostOk ? 'success' : 'warning');
-    }
-    if (regEl) {
-      var reg = st.registry || {};
-      if (reg.available === false) {
-        regEl.textContent = '仅 Windows 需要注册';
-        setTextTone(regEl, 'muted');
-      } else {
-        var okCount = (reg.chrome ? 1 : 0) + (reg.edge ? 1 : 0);
-        regEl.textContent = 'Chrome ' + (reg.chrome ? '已注册' : '未注册') +
-          ' · Edge ' + (reg.edge ? '已注册' : '未注册');
-        setTextTone(regEl, okCount === 2 ? 'success' : 'warning');
-      }
-    }
     var browsers = st.browsers || {};
-    if (browsersEl) {
-      browsersEl.textContent = 'Edge ' + (browsers.edge ? '可用' : '未检测到') +
-        ' · Chrome ' + (browsers.chrome ? '可用' : '未检测到');
-      setTextTone(browsersEl, (browsers.edge || browsers.chrome) ? 'muted' : 'warning');
-    }
     var edgeBtn = $('#plugin-open-edge-btn');
     var chromeBtn = $('#plugin-open-chrome-btn');
     if (edgeBtn) edgeBtn.disabled = !browsers.edge;
@@ -689,11 +640,11 @@
         var connNames = Object.keys(st.connections || {}).map(function(k) {
           return browserMap[k] || k;
         }).join('、');
-        var connVer = st.connected_version ? (' v' + st.connected_version) : '';
-        msgEl.textContent = '已连接：' + (connNames || '浏览器') + connVer + '（插件已在浏览器中启用）';
+        msgEl.textContent = '已连接（' + (connNames || '浏览器') + '），可以一键下载了';
         setTextTone(msgEl, 'success');
       } else {
-        msgEl.textContent = st.message || (st.ready ? '插件与 Native Host 已就绪' : '尚未准备完成');
+        msgEl.textContent = st.ready ? '插件已就绪，点下方按钮在浏览器里启用即可'
+          : (st.message || '尚未准备完成，点下方按钮开始');
         setTextTone(msgEl, st.ready ? 'success' : 'warning');
       }
     }
@@ -780,17 +731,14 @@
   function preparePlugin() {
     var btn = $('#plugin-prepare-btn');
     var msgEl = $('#plugin-status-message');
-    var guideEl = $('#plugin-guide');
     if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
     if (msgEl) {
       msgEl.textContent = '正在释放插件、安装 Native Host 并写入注册表…';
       setTextTone(msgEl, 'muted');
     }
-    if (guideEl) guideEl.classList.remove('is-highlighted');
 
     api('/api/plugin/prepare', { method: 'POST' }).then(function(st) {
       renderPluginStatus(st);
-      if (guideEl) guideEl.classList.add('is-highlighted');
       var path = (st && st.extension_dir) || '';
       if (path) {
         copyPluginText(path, function() {

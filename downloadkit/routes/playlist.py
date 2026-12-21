@@ -194,6 +194,21 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
             download_func=dl_func,
             lane=lane_name,
             lane_size=batch_size,
+            task_kind="playlist_song",
+            payload={
+                "song": {
+                    "title": song.title or "",
+                    "artist": song.artist or "",
+                    "album": getattr(song, "album", "") or "",
+                    "duration": int(getattr(song, "duration", 0) or 0),
+                    "platform": song.platform or "",
+                    "song_id": str(song.song_id or ""),
+                    "cover": getattr(song, "cover", "") or "",
+                },
+                "idx": idx,
+                "batch_tid": task_id,
+                "lane_size": batch_size,
+            },
         )
 
     for idx, song in enumerate(pl.songs):
@@ -293,6 +308,21 @@ async def api_playlist_batch_retry_failed(task_id: str):
             download_func=dl_func,
             lane=lane_name,
             lane_size=info.get("batch_size") or 5,
+            task_kind="playlist_song",
+            payload={
+                "song": {
+                    "title": song.title or "",
+                    "artist": song.artist or "",
+                    "album": getattr(song, "album", "") or "",
+                    "duration": int(getattr(song, "duration", 0) or 0),
+                    "platform": song.platform or "",
+                    "song_id": str(song.song_id or ""),
+                    "cover": getattr(song, "cover", "") or "",
+                },
+                "idx": idx,
+                "batch_tid": task_id,
+                "lane_size": info.get("batch_size") or 5,
+            },
         )
 
     logger.info(

@@ -97,16 +97,6 @@
     musicInput.focus();
   });
 
-  // 首屏示例 chip：填入搜索框并直接搜索（等于用户自己输入+点箭头）
-  $$('#music-examples .quick-chip').forEach(function(chip) {
-    chip.addEventListener('click', function() {
-      musicInput.value = chip.getAttribute('data-example') || '';
-      musicClear.classList.toggle('show', musicInput.value.length > 0);
-      musicInput.focus();
-      handleMusicInput();
-    });
-  });
-  
   function handleMusicInput() {
     var input = $('#music-input').value.trim();
     if (!input) return;
@@ -262,14 +252,12 @@
       return;
     }
     
-    var icons = { netease: 'music', qq: 'music', qqmusic: 'music', kugou: 'music', migu: 'music', kuwo: 'music', soda: 'music' };
     var platLabels = {
       netease: '网易云', qq: 'QQ音乐', qqmusic: 'QQ音乐',
       kugou: '酷狗', migu: '咪咕', kuwo: '酷我', soda: '汽水'
     };
 
-    container.innerHTML = state.songs.map(function(s) {
-      var icon = icons[s.platform] || 'music';
+    container.innerHTML = state.songs.map(function(s, i) {
       // 跨平台合并后，一条结果可能对应多个源。这里的 song_id/platform
       // 是「首条来源」，下载就走它；其余来源只作信息展示 + 换源入口。
       var sources = s.sources || [];
@@ -284,12 +272,12 @@
             platList.length + ' 个平台都有，点这里换源">' + platList.length + ' 源</button>'
         : '';
       return '<div class="song-card" data-id="' + s.song_id + '" data-platform="' + s.platform + '">' +
-        '<div class="song-cover ' + s.platform + '"><i data-lucide="' + icon + '"></i></div>' +
+        '<span class="song-idx">' + (i + 1) + '</span>' +
         '<div class="song-info">' +
           '<div class="song-title" title="' + escAttr(s.title) + '">' + escHtml(s.title) + '</div>' +
           '<div class="song-meta">' + escHtml(s.artist) + (s.album ? ' · ' + escHtml(s.album) : '') + '</div>' +
-          '<div class="song-plats" title="' + escAttr(platText) + '">' + escHtml(platText) + '</div>' +
         '</div>' +
+        '<span class="song-plat" title="' + escAttr(platText) + '">' + escHtml(platText) + '</span>' +
         '<div class="song-actions">' +
           srcBtn +
           '<button class="dl-btn" data-action="download" data-id="' + s.song_id + '" data-title="' + escAttr(s.title) + '" data-artist="' + escAttr(s.artist) + '" data-platform="' + s.platform + '" data-duration="' + (s.duration || 0) + '" title="下载"><i data-lucide="download"></i></button>' +

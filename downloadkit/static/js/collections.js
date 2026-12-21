@@ -5,6 +5,9 @@
 
   var container, listEl, loadingEl, emptyEl;
   var renderedContainer = null;
+  var collectionsCount = null;   // 收藏歌单条数；null=尚未加载
+  var acctHasPlaylists = false;  // 账号里是否有可用歌单（收敛收藏空态用）
+  var acctLoaded = false;        // 账号歌单是否已出结果；决定空态前要等它，避免先显示再隐藏
 
   // 初始化；面板隐藏/显示时保留已有 DOM，避免切换 tab 时整块重建闪烁。
   function init() {
@@ -197,17 +200,33 @@
     api('/api/collections').then(function(data) {
       loading.hidden = true;
       if (!data || data.length === 0) {
-        empty.hidden = false;
+        collectionsCount = 0;
         if (host) host.scrollTop = keepScroll;
+        syncCollEmpty();
         return;
       }
+      collectionsCount = data.length;
       renderList(data);
+      syncCollEmpty();
       if (host) host.scrollTop = keepScroll;
     }).catch(function(err) {
       loading.hidden = true;
+      collectionsCount = null;
+      syncCollEmpty();
       list.innerHTML = '<div class="status-msg error">加载失败: ' + escHtml(err.message) + '</div>';
       if (host) host.scrollTop = keepScroll;
     });
+  }
+
+  // 有账号歌单但没收藏歌单时，把「还没有收藏的歌单」空态提示整块收敛掉，
+  // 只留下头部「添加收藏」按钮，让账号歌单不用向下滚动就能看到。
+  // 收藏接口和账号歌单接口各自返回，耗时差很多：只有两边都出了结果、且确定
+  // 账号里没有歌单时才亮出空态。账号结果未知时先保持隐藏，
+  // 否则空态会先显示、等账号歌单回来再被收敛掉，闪一下。
+  function syncCollEmpty() {
+    var empty = $('#coll-empty');
+    if (!empty) return;
+    empty.hidden = !(collectionsCount === 0 && acctLoaded && !acctHasPlaylists);
   }
 
   function renderList(collections) {
@@ -558,6 +577,7 @@
     if (!section || !grids) return;
     grids.innerHTML = '';
     var shown = 0;
+    var hasPlaylists = false;
     ACCT_PLATFORMS.forEach(function (pf) {
       var list = acctPlaylistCache[pf.key];
       if (list === null) {
@@ -575,6 +595,7 @@
       }
       if (!Array.isArray(list)) return;
       shown++;
+      if (list.length > 0) hasPlaylists = true;
       var box = document.createElement('div');
       box.className = 'acct-group';
       box.innerHTML =
@@ -636,8 +657,11 @@
         });
       });
     });
+    acctHasPlaylists = hasPlaylists;
+    acctLoaded = true;
     section.hidden = !shown;
     renderHiddenPanel();
+    syncCollEmpty();
   }
 
   // 账号歌单详情：曲目列表 + 勾选下载 + 逐首试听

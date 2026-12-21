@@ -181,29 +181,8 @@ async def api_song_info(req: SongInfoRequest):
     except Exception as e:
         raise HTTPException(500, f"解析失败: {str(e)}")
 
-@router.post("/api/download")
-async def api_download(req: DownloadRequest):
-    from downloadkit.platforms.base import SongInfo
-    song = SongInfo(
-        title=req.title,
-        artist=req.artist,
-        platform=req.platform,
-        song_id=req.song_id,
-        duration=max(0, int(req.duration or 0)),
-    )
-    task_id = f"{int(time.time())}_{req.song_id}"
-    _downloads[task_id] = {
-        "status": "downloading",
-        "_updated_at": time.time(),
-        "filename": sanitize_filename(f"{song.title} - {song.artist}.mp3"),
-        "title": f"{song.title} - {song.artist}",
-        "url": req.song_id,
-        "platform": req.platform,
-        "progress": 0.0,
-        "downloaded_size": 0,
-        "file_size": 0,
-    }
-
+def _make_music_download_func(task_id: str, song):
+    """构造单曲下载函数（路由入队与队列重启恢复共用）。"""
     # 定义下载函数，接收 DownloadTask 参数
     async def _download_func(task: DownloadTask):
         try:
@@ -249,6 +228,33 @@ async def api_download(req: DownloadRequest):
             })
             raise
 
+    return _download_func
+
+
+@router.post("/api/download")
+async def api_download(req: DownloadRequest):
+    from downloadkit.platforms.base import SongInfo
+    song = SongInfo(
+        title=req.title,
+        artist=req.artist,
+        platform=req.platform,
+        song_id=req.song_id,
+        duration=max(0, int(req.duration or 0)),
+    )
+    task_id = f"{int(time.time())}_{req.song_id}"
+    _downloads[task_id] = {
+        "status": "downloading",
+        "_updated_at": time.time(),
+        "filename": sanitize_filename(f"{song.title} - {song.artist}.mp3"),
+        "title": f"{song.title} - {song.artist}",
+        "url": req.song_id,
+        "platform": req.platform,
+        "progress": 0.0,
+        "downloaded_size": 0,
+        "file_size": 0,
+    }
+
+    download_func = _make_music_download_func(task_id, song)
     # 通过队列管理任务
     task_title = f"{song.title} - {song.artist}"
     await download_queue.add_task(
@@ -256,7 +262,17 @@ async def api_download(req: DownloadRequest):
         url=req.song_id,
         platform=req.platform,
         title=task_title,
-        download_func=_download_func
+        download_func=download_func,
+        task_kind="music",
+        payload={"song": {
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.album,
+            "duration": song.duration,
+            "platform": song.platform,
+            "song_id": song.song_id,
+            "cover": song.cover,
+        }},
     )
     
     return {"task_id": task_id}

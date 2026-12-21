@@ -5,6 +5,9 @@
 
 import asyncio
 import logging
+import threading
+import time
+from pathlib import Path
 from typing import Callable, Any, Optional
 from dataclasses import dataclass, field
 from enum import Enum
@@ -43,6 +46,14 @@ class DownloadTask:
     lane: str = ""
     # start() 取到的额度对象，release 时按同一对象归还，避免中途换额度导致失衡
     _limiter: Any = None
+    # 持久化/恢复用：task_kind + payload 决定重启后如何重建 download_func。
+    # 不传这两个字段的任务（旧调用方/测试/外部登记）不落盘，保持原行为。
+    task_kind: str = ""
+    payload: dict = field(default_factory=dict)
+    created_at: float = 0.0
+    updated_at: float = 0.0
+    _external: bool = False
+    _inflight: bool = False
 
 
 class DownloadQueue:
@@ -61,6 +72,13 @@ class DownloadQueue:
         # lane（按批独立额度）：lane 名 -> Semaphore，以及其额度大小（用于状态展示）
         self._lane_limiters: dict[str, asyncio.Semaphore] = {}
         self._lane_sizes: dict[str, int] = {}
+        # 队列持久化（默认关闭；由 server 启动时调用 set_state_path 开启，
+        # 避免单测直接构造 DownloadQueue 时写进真实用户目录）。
+        self._state_path: Path | None = None
+        self._persist_enabled: bool = False
+        self._persist_lock = threading.Lock()
+        self._last_progress_persist = 0.0
+        self.restored_count: int = 0
 
     # ---------------- 并发额度（全局 + 按批 lane） ----------------
 
@@ -120,10 +138,210 @@ class DownloadQueue:
     def add_cleanup_callback(self, callback: Callable):
         """添加清理回调函数"""
         self._cleanup_callbacks.append(callback)
-    
+
+    # ---------------- 队列持久化（M1） ----------------
+
+    def set_state_path(self, path: str | Path | None) -> None:
+        """启用/切换持久化状态文件；传 None 关闭（默认关闭）。"""
+        self._state_path = Path(path) if path is not None else None
+        self._persist_enabled = self._state_path is not None
+
+    @staticmethod
+    def _status_value(task: DownloadTask) -> str:
+        status = getattr(task, "status", None)
+        return status.value if hasattr(status, "value") else str(status)
+
+    def _is_restorable(self, task: DownloadTask) -> bool:
+        """外部协程登记的任务 / 未声明 task_kind 的任务不落盘。"""
+        return bool(getattr(task, "task_kind", "") and not getattr(task, "_external", False))
+
+    def _persist(self, force: bool = True) -> None:
+        """把未完成的可恢复任务写入状态文件；进度更新默认节流（~1.5s）。"""
+        if not self._persist_enabled or self._state_path is None:
+            return
+        now = time.time()
+        if not force and now - self._last_progress_persist < 1.5:
+            return
+        try:
+            from . import queue_persistence as qp
+
+            records: list[dict] = []
+            for task in list(self.active_tasks.values()):
+                if not self._is_restorable(task):
+                    continue
+                if self._status_value(task) not in qp.PERSISTED_STATUSES:
+                    continue
+                records.append(qp.task_to_record(task))
+            if len(records) > qp.MAX_PERSISTED_TASKS:
+                records = records[:qp.MAX_PERSISTED_TASKS]
+            payload = qp.build_persist_payload(records, now=now)
+            with self._persist_lock:
+                ok = qp.save_state_file(self._state_path, payload)
+            if ok:
+                self._last_progress_persist = now
+        except Exception as exc:  # noqa: BLE001 - 持久化失败不能中断下载
+            logger.warning(f"[QueuePersist] 持久化失败: {exc}")
+
+    def restore_state(self, resume_interrupted: bool = True) -> dict:
+        """启动时恢复上次未完成任务，返回恢复摘要。
+
+        状态处理：
+          - pending / downloading：resume_interrupted=True → 重新入队（pending）；
+            False → 恢复为 paused（界面显示「恢复」按钮，由用户手动继续）
+          - paused：保持 paused（可手动恢复）
+          - failed：保持 failed（可重试/删除）
+          - completed / cancelled：不恢复（完成项由下载历史负责）
+        """
+        self.restored_count = 0
+        empty = {"restored": 0, "requeued": 0, "paused": 0, "failed": 0, "skipped": 0}
+        if not self._persist_enabled or self._state_path is None:
+            return empty
+        from . import queue_persistence as qp
+
+        data = qp.load_state_file(self._state_path)
+        if not data:
+            return empty
+        records = data.get("tasks")
+        if not isinstance(records, list):
+            records = []
+
+        summary = dict(empty)
+        restored_status_map: dict[str, str] = {}
+        seen_ids: set[str] = set()
+        now = time.time()
+        for rec in records:
+            if len(seen_ids) >= qp.MAX_PERSISTED_TASKS:
+                summary["skipped"] += 1
+                continue
+            if not isinstance(rec, dict):
+                summary["skipped"] += 1
+                continue
+            task_id = str(rec.get("task_id") or "")
+            kind = str(rec.get("task_kind") or "")
+            payload = rec.get("payload") if isinstance(rec.get("payload"), dict) else {}
+            if not task_id or not kind or task_id in seen_ids:
+                summary["skipped"] += 1
+                continue
+            try:
+                saved_status = TaskStatus(str(rec.get("status") or "pending"))
+            except ValueError:
+                saved_status = TaskStatus.PENDING
+            if saved_status in (TaskStatus.COMPLETED, TaskStatus.CANCELLED):
+                summary["skipped"] += 1
+                continue
+            if kind == "playlist_song":
+                parent_tid = str(payload.get("batch_tid") or "")
+                downloads_snapshot = data.get("downloads")
+                parent_snapshot = (
+                    downloads_snapshot.get(parent_tid)
+                    if isinstance(downloads_snapshot, dict) and parent_tid else None
+                )
+                # 父记录必须是能承接子任务写回的歌单批快照（_make_batch_download_func /
+                # _finalize_batch 会读写 songs/completed/failed/total）。缺失、类型不对或
+                # 缺字段时跳过子任务，而不是把注定在运行期崩溃的孤儿任务放进队列。
+                if (not isinstance(parent_snapshot, dict)
+                        or parent_snapshot.get("type") != "playlist_batch"
+                        or not isinstance(parent_snapshot.get("songs"), dict)
+                        or not isinstance(parent_snapshot.get("total"), int)
+                        or isinstance(parent_snapshot.get("total"), bool)
+                        or not isinstance(parent_snapshot.get("completed"), int)
+                        or isinstance(parent_snapshot.get("completed"), bool)
+                        or not isinstance(parent_snapshot.get("failed"), int)
+                        or isinstance(parent_snapshot.get("failed"), bool)):
+                    logger.warning(
+                        f"[QueuePersist] 跳过歌单子任务 {task_id}：缺少或损坏批任务父记录快照"
+                    )
+                    summary["skipped"] += 1
+                    continue
+            try:
+                download_func = qp.build_download_func(kind, payload, task_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"[QueuePersist] 重建任务失败 {task_id} ({kind}): {exc}")
+                download_func = None
+            if download_func is None:
+                logger.warning(f"[QueuePersist] 跳过不可恢复的任务 {task_id}（kind={kind}）")
+                summary["skipped"] += 1
+                continue
+
+            try:
+                created_at = float(rec.get("created_at") or 0.0) or now
+                updated_at = float(rec.get("updated_at") or 0.0) or now
+                progress = float(rec.get("progress") or 0.0)
+                file_size = int(rec.get("file_size") or 0)
+                downloaded_size = int(rec.get("downloaded_size") or 0)
+            except (TypeError, ValueError):
+                summary["skipped"] += 1
+                continue
+
+            task = DownloadTask(
+                task_id=task_id,
+                url=str(rec.get("url") or ""),
+                platform=str(rec.get("platform") or ""),
+                title=str(rec.get("title") or ""),
+                status=saved_status,
+                progress=progress,
+                filename=str(rec.get("filename") or ""),
+                error=str(rec.get("error") or ""),
+                file_size=file_size,
+                downloaded_size=downloaded_size,
+                download_func=download_func,
+                lane=str(rec.get("lane") or ""),
+                task_kind=kind,
+                payload=payload,
+                created_at=created_at,
+                updated_at=updated_at,
+            )
+
+            if saved_status == TaskStatus.FAILED:
+                task.status = TaskStatus.FAILED
+                summary["failed"] += 1
+            elif saved_status == TaskStatus.PAUSED:
+                task.status = TaskStatus.PAUSED
+                self._paused_tasks.add(task_id)
+                summary["paused"] += 1
+            else:
+                # pending / downloading（或文件里残留的未知非终态）
+                if resume_interrupted:
+                    task.status = TaskStatus.PENDING
+                    self.queue.put_nowait((task, download_func))
+                    summary["requeued"] += 1
+                else:
+                    task.status = TaskStatus.PAUSED
+                    self._paused_tasks.add(task_id)
+                    summary["paused"] += 1
+
+            if task.lane:
+                lane_size = payload.get("lane_size")
+                try:
+                    lane_size_int = int(lane_size) if lane_size is not None else None
+                except (TypeError, ValueError):
+                    lane_size_int = None
+                if lane_size_int is not None and lane_size_int > 0:
+                    self.ensure_lane(task.lane, lane_size_int)
+                else:
+                    self.ensure_lane(task.lane)
+
+            self.active_tasks[task_id] = task
+            restored_status_map[task_id] = task.status.value
+            seen_ids.add(task_id)
+            summary["restored"] += 1
+
+        if summary["restored"]:
+            try:
+                qp._restore_downloads_snapshot(data.get("downloads"), restored_status_map)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"[QueuePersist] 恢复界面任务状态失败: {exc}")
+        self.restored_count = summary["restored"]
+        # 把规范化后的状态写回（例如上次 downloading 已转为 pending/paused）。
+        # 若整份文件一条都恢复不了且原文件非空（例如版本不匹配），先保留旧文件不覆盖。
+        if summary["restored"] or not records:
+            self._persist(force=True)
+        return summary
+
     async def add_task(self, task_id: str, url: str, platform: str, 
                        title: str, download_func: Callable,
-                       lane: str = "", lane_size: int | None = None) -> DownloadTask:
+                       lane: str = "", lane_size: int | None = None,
+                       task_kind: str = "", payload: dict | None = None) -> DownloadTask:
         """
         添加下载任务到队列
         
@@ -135,12 +353,16 @@ class DownloadQueue:
             download_func: 下载函数，接收 DownloadTask 参数
             lane: 独立并发额度名（歌单批量用）；空串走全局额度
             lane_size: 该 lane 的并发数，仅首次创建时生效
+            task_kind: 可恢复任务类型（如 music / video / video_batch /
+                       playlist_song / subscription_video），留空则不持久化
+            payload: 重建下载函数所需的 JSON 可序列化参数
         
         Returns:
             DownloadTask 对象
         """
         if lane:
             self.ensure_lane(lane, lane_size)
+        now = time.time()
         task = DownloadTask(
             task_id=task_id,
             url=url,
@@ -149,9 +371,14 @@ class DownloadQueue:
             status=TaskStatus.PENDING,
             download_func=download_func,  # 保存下载函数引用
             lane=lane,
+            task_kind=task_kind,
+            payload=dict(payload or {}),
+            created_at=now,
+            updated_at=now,
         )
         self.active_tasks[task_id] = task
         await self.queue.put((task, download_func))
+        self._persist(force=True)
         return task
     
     async def start(self):
@@ -195,6 +422,7 @@ class DownloadQueue:
         """处理下载任务"""
         # 2026-10-20 审查 P0-C.2：标记任务正在执行，防止 resume_task 重复入队
         task._inflight = True
+        task.updated_at = time.time()
         # 取并发额度（全局或按批 lane）。只在这里取，_process_task 直接
         # 被调用的路径（测试/手动，_running 为 False）不取也不归还，
         # 避免额度只涨不跌。
@@ -207,6 +435,8 @@ class DownloadQueue:
             task._limiter = limiter
         try:
             task.status = TaskStatus.DOWNLOADING
+            task.updated_at = time.time()
+            self._persist(force=True)
             result = await download_func(task)
             
             # 检查 download_func 是否已设置失败状态
@@ -240,6 +470,10 @@ class DownloadQueue:
         finally:
             # 2026-10-20 审查 P0-C.2：清除在飞标记
             task._inflight = False
+            task.updated_at = time.time()
+            # 终态立即落盘（完成/取消的任务会被 _persist 过滤掉，相当于从待恢复
+            # 列表移除；失败/暂停任务保留供重启后重试/恢复）。
+            self._persist(force=True)
             # 只归还 start() 实际取到的那个额度对象。直接调用
             # _process_task 的路径（测试/手动）没有取额度，不能归还，
             # 否则 Semaphore 只涨不跌、并发上限形同虚设。
@@ -254,6 +488,8 @@ class DownloadQueue:
         self._paused_tasks.add(task_id)
         if task_id in self.active_tasks:
             self.active_tasks[task_id].status = TaskStatus.PAUSED
+            self.active_tasks[task_id].updated_at = time.time()
+        self._persist(force=True)
     
     def resume_task(self, task_id: str):
         """恢复任务
@@ -272,23 +508,41 @@ class DownloadQueue:
         task = self.active_tasks[task_id]
         task.status = TaskStatus.PENDING
         task.error = ""
+        task.updated_at = time.time()
 
         # 外部执行的任务（agent 链路）：它自己的协程还在跑，队列里没有
         # download_func 可重新入队；把状态翻回「下载中」就好 —— 下载链的
         # 暂停检查点看到 is_paused 变 False 会自己继续。
         if getattr(task, "_external", False):
             task.status = TaskStatus.DOWNLOADING
+            task.updated_at = time.time()
             return
+
+        # 歌单/账号批量子任务从暂停恢复时，把父批次状态从 paused 拉回 downloading，
+        # 否则批进度接口会一直停在 paused（尤其是关闭了启动自动恢复后手动点恢复）。
+        payload = getattr(task, "payload", None)
+        parent_id = payload.get("batch_tid") if isinstance(payload, dict) else None
+        if parent_id:
+            try:
+                from .routes._state import _downloads
+                parent = _downloads.get(parent_id)
+                if isinstance(parent, dict) and parent.get("status") == "paused":
+                    parent["status"] = "downloading"
+                    parent.pop("finished_at", None)
+            except Exception:
+                pass
 
         # 关键守卫：如果任务正在 _process_task 里跑（status=DOWNLOADING 或
         # 已经取到额度在等信号量），不能再入队一份，否则两个协程写同一文件
         if getattr(task, "_inflight", False):
             logger.info(f"[Resume] 任务 {task_id} 仍在执行中，仅清暂停标记")
+            self._persist(force=True)
             return
 
         # 重新添加到队列
         if task.download_func:
             asyncio.create_task(self.queue.put((task, task.download_func)))
+        self._persist(force=True)
     
     def cancel_task(self, task_id: str):
         """取消任务"""
@@ -296,6 +550,8 @@ class DownloadQueue:
         self._paused_tasks.discard(task_id)
         if task_id in self.active_tasks:
             self.active_tasks[task_id].status = TaskStatus.CANCELLED
+            self.active_tasks[task_id].updated_at = time.time()
+        self._persist(force=True)
     
     async def retry_task(self, task_id: str):
         """重试失败的任务"""
@@ -313,6 +569,7 @@ class DownloadQueue:
         # 否则旧报错会挂在已恢复的任务上。
         task.status = TaskStatus.PENDING
         task.error = ""
+        task.updated_at = time.time()
         
         # 清除取消和暂停状态
         self._cancelled_tasks.discard(task_id)
@@ -321,7 +578,9 @@ class DownloadQueue:
         # 重新添加到队列
         if task.download_func:
             await self.queue.put((task, task.download_func))
+            self._persist(force=True)
             return True
+        self._persist(force=True)
         return False
     
     def is_paused(self, task_id: str) -> bool:
@@ -342,11 +601,15 @@ class DownloadQueue:
                 task.downloaded_size = downloaded_size
             if file_size > 0:
                 task.file_size = file_size
+            task.updated_at = time.time()
+            self._persist(force=False)
     
     def set_filename(self, task_id: str, filename: str):
         """设置任务文件名"""
         if task_id in self.active_tasks:
             self.active_tasks[task_id].filename = filename
+            self.active_tasks[task_id].updated_at = time.time()
+            self._persist(force=False)
     
     def get_queue_status(self) -> dict:
         """获取队列状态"""
@@ -369,6 +632,7 @@ class DownloadQueue:
             "paused": paused,
             "max_concurrent": self.max_concurrent,
             "lane_sizes": dict(self._lane_sizes),
+            "restored_count": self.restored_count,
             "tasks": [
                 {
                     "task_id": t.task_id,
@@ -402,6 +666,7 @@ class DownloadQueue:
         
         if completed_ids:
             logger.info(f"[Cleanup] 清理了 {len(completed_ids)} 个已完成任务")
+            self._persist(force=True)
         
         return completed_ids
 
@@ -415,6 +680,8 @@ class DownloadQueue:
         self.active_tasks.pop(task_id, None)
         self._paused_tasks.discard(task_id)
         self._cancelled_tasks.discard(task_id)
+        if existed:
+            self._persist(force=True)
         return existed
 
     # ---------------- 外部执行的任务（agent 链路） ----------------
@@ -434,6 +701,7 @@ class DownloadQueue:
     def register_external_task(self, task_id: str, url: str = "",
                                platform: str = "", title: str = "") -> DownloadTask:
         """登记一个外部协程正在执行的下载任务（让状态页可见、可控制）。"""
+        now = time.time()
         task = DownloadTask(
             task_id=task_id,
             url=url,
@@ -442,6 +710,8 @@ class DownloadQueue:
             status=TaskStatus.DOWNLOADING,
             download_func=None,   # 外部执行：本队列不负责重试/恢复
             lane="",
+            created_at=now,
+            updated_at=now,
         )
         # 标记「由外部协程执行」：resume_task 不能把它当普通任务重新入队，
         # 前端也不该给失败行一个点了没反应的重试按钮。
@@ -453,6 +723,8 @@ class DownloadQueue:
         """更新任务标题（解析出真实标题后回填，避免列表显示占位串）。"""
         if task_id in self.active_tasks and title:
             self.active_tasks[task_id].title = title
+            self.active_tasks[task_id].updated_at = time.time()
+            self._persist(force=False)
 
     def finish_external_task(self, task_id: str, status: TaskStatus,
                              filename: str = "", error: str = ""):
@@ -471,6 +743,7 @@ class DownloadQueue:
             task.error = error
         if status == TaskStatus.COMPLETED:
             task.progress = 1.0
+        task.updated_at = time.time()
         self._paused_tasks.discard(task_id)
         self._cancelled_tasks.discard(task_id)
 

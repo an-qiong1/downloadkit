@@ -235,4 +235,24 @@ async def api_settings_update(req: SettingsUpdateRequest):
                 logger.info(f"下载并发上限已更新：{applied}")
             except (TypeError, ValueError):
                 logger.warning(f"忽略非法 max_concurrent: {max_concurrent!r}")
+        # 剪贴板感知（M3）：保存后立即生效
+        if "clipboard_watch" in req.general:
+            try:
+                from downloadkit import clipboard_monitor as _clipboard_mod
+                _clipboard_mod.clipboard_monitor.set_enabled(bool(req.general.get("clipboard_watch")))
+            except Exception as e:
+                logger.warning(f"更新剪贴板感知开关失败: {e}")
+        # 系统右键菜单（M3）：保存后立即写/清理 HKCU
+        if "system_context_menu" in req.general:
+            try:
+                from downloadkit import shell_integration as _shell_mod
+                if _shell_mod.is_windows():
+                    res = _shell_mod.set_enabled(bool(req.general.get("system_context_menu")))
+                    if not res.get("ok"):
+                        raise HTTPException(500, res.get("message") or "更新系统右键菜单失败")
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.warning(f"更新系统右键菜单失败: {e}")
+                raise HTTPException(500, f"更新系统右键菜单失败：{e}")
     return {"status": "ok", "settings": load_config()}

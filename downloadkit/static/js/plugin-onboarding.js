@@ -74,8 +74,6 @@
     var browsersRow = byId('plugin-onboarding-browsers');
     var pathRow = byId('plugin-onboarding-path-row');
     var pathEl = byId('plugin-onboarding-path');
-    var guideTitle = byId('plugin-onboarding-guide-title');
-    var guideList = byId('plugin-onboarding-guide-list');
     var laterBtn = byId('plugin-onboarding-later-btn');
     var neverBtn = byId('plugin-onboarding-never-btn');
 
@@ -87,19 +85,19 @@
     if (statusEl) {
       statusEl.className = 'plugin-onboarding-status';
       if (busy) {
-        statusEl.textContent = '正在准备插件与本地助手，请稍候…';
+        statusEl.textContent = '正在准备…';
         statusEl.classList.add('is-warning');
       } else if (connected) {
-        statusEl.textContent = connectionSummary(st) + '，插件已经可以用了。';
+        statusEl.textContent = '已连接，可以开始下载了';
         statusEl.classList.add('is-success');
       } else if (store) {
-        statusEl.textContent = '插件已上架商店：点下面按钮后，在浏览器弹窗里确认添加即可。';
+        statusEl.textContent = '点按钮后在浏览器里确认添加即可';
         statusEl.classList.add('is-warning');
       } else if (st.ready) {
-        statusEl.textContent = '插件文件与本地助手已就绪，还差在浏览器里加载/启用这一步。';
+        statusEl.textContent = '点按钮后，在浏览器里启用插件即可';
         statusEl.classList.add('is-warning');
       } else {
-        statusEl.textContent = '还没有添加浏览器插件，按下面步骤一分钟搞定。';
+        statusEl.textContent = '点按钮开始添加';
       }
     }
 
@@ -125,24 +123,6 @@
       var hasPath = !!st.extension_dir && (!!st.extension_exists || !!st.ready);
       pathRow.hidden = !hasPath || connected;
       if (hasPath) pathEl.textContent = st.extension_dir;
-    }
-    if (guideTitle && guideList) {
-      if (connected) {
-        guideTitle.textContent = '插件已连接';
-        guideList.innerHTML = '<li>浏览器里的 DownloadKit 插件已经启动，并通过本地助手告诉软件了。</li>' +
-          '<li>以后打开支持的网页即可使用；更新插件时在扩展管理页点一次「重新加载」。</li>';
-      } else if (store) {
-        guideTitle.textContent = '在浏览器里确认添加';
-        guideList.innerHTML = '<li>点上方按钮，软件会准备好本地助手并打开浏览器商店页。</li>' +
-          '<li>点页面上的「添加至 Chrome / 获取」按钮。</li>' +
-          '<li>浏览器弹出确认框时点「添加扩展」；装好后这里会自动变成「已连接」。</li>';
-      } else {
-        guideTitle.textContent = '在浏览器里手动确认（仅首次需要）';
-        guideList.innerHTML = '<li>点上方按钮，软件会自动准备插件、复制插件目录并打开扩展页。</li>' +
-          '<li>打开页面右上角的「开发人员模式」。</li>' +
-          '<li>首次点「加载解压缩的扩展」，选择上方已复制的插件目录；已装过旧版就点「重新加载」。</li>' +
-          '<li>插件启用后会自动连接，这里的状态会变成「已连接」。</li>';
-      }
     }
     if (laterBtn) laterBtn.hidden = connected;
     if (neverBtn) neverBtn.hidden = connected;

@@ -165,15 +165,25 @@ def get_version_info() -> dict:
 def parse_version(text: str) -> tuple[tuple[int, ...], int] | None:
     """解析版本号为 (数字段, 预发布标记)；无法解析返回 None。"""
     raw = str(text or "").strip().lstrip("vV")
-    match = re.match(r"^(\d+(?:\.\d+)*)(?:[-+._]?(.*))?$", raw)
+    match = re.match(r"^(\d+(?:\.\d+)*)(.*)$", raw)
     if not match:
         return None
-    nums = tuple(int(part) for part in match.group(1).split("."))
+    core, rest = match.group(1), match.group(2)
+    suffix = ""
+    if rest:
+        # 允许紧跟已知预发布标识（1.2.3rc1），或用 - + _ 分隔的后缀（1.2.3-rc1 / +5 / _beta）；
+        # 其余尾巴（1..2、1.x.0、1,2,3、1.2.3. 等）一律视为无法解析。
+        attached = re.match(r"^(alpha|beta|rc|pre|dev)[A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*$",
+                            rest, re.IGNORECASE)
+        separated = re.match(r"^[-+_]([A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*)$", rest)
+        if attached is None and separated is None:
+            return None
+        suffix = rest.lstrip("-+_")
+    nums = tuple(int(part) for part in core.split("."))
     while len(nums) < 3:
         nums += (0,)
-    suffix = (match.group(2) or "").strip()
     # 预发布（rc/beta/alpha）排在同号正式版之前；纯数字构建后缀按正式版处理
-    is_prerelease = 0 if suffix else 1
+    is_prerelease = 1
     if suffix and re.match(r"^(alpha|beta|rc|pre|dev)", suffix, re.IGNORECASE):
         is_prerelease = 0
     return nums, is_prerelease
@@ -201,11 +211,11 @@ def _updates_dir() -> Path:
 
 
 def _update_api_url() -> str:
-    return (os.environ.get("DOWNLOADKIT_UPDATE_API") or DEFAULT_UPDATE_API).strip()
+    return (os.environ.get("DOWNLOADKIT_UPDATE_API") or "").strip() or DEFAULT_UPDATE_API
 
 
 def _release_page_url() -> str:
-    return (os.environ.get("DOWNLOADKIT_RELEASE_PAGE") or DEFAULT_RELEASE_PAGE).strip()
+    return (os.environ.get("DOWNLOADKIT_RELEASE_PAGE") or "").strip() or DEFAULT_RELEASE_PAGE
 
 
 def _proxy_for_update(config: dict | None = None) -> str | None:
@@ -294,7 +304,18 @@ def fetch_latest_release(api_url: str | None = None, timeout: float = 10.0,
     return data
 
 
+def _asset_version_numbers(name: str) -> list[tuple[int, ...]]:
+    """从文件名里提取版本号数字段（如 downloadkit_v0.10.0.exe -> [(0, 10, 0)]）。"""
+    numbers: list[tuple[int, ...]] = []
+    for match in re.finditer(r"(?<![A-Za-z0-9])v?(\d+(?:\.\d+)+)(?![0-9])", name, re.IGNORECASE):
+        parsed = parse_version(match.group(1))
+        if parsed is not None:
+            numbers.append(parsed[0])
+    return numbers
+
+
 def _pick_exe_asset(assets: list, version: str, edition: str) -> dict | None:
+    wanted = parse_version(str(version or ""))
     candidates = []
     for asset in assets or []:
         if not isinstance(asset, dict):
@@ -302,6 +323,12 @@ def _pick_exe_asset(assets: list, version: str, edition: str) -> dict | None:
         name = str(asset.get("name") or "")
         if not name.lower().endswith(".exe"):
             continue
+        # 文件名里明确带了别的版本号时直接排除，避免把旧版 exe 当新版安装；
+        # 不带版本号的通用名（如 downloadkit-setup.exe）仍保留为候选。
+        if wanted is not None:
+            found_versions = _asset_version_numbers(name)
+            if found_versions and wanted[0] not in found_versions:
+                continue
         candidates.append(asset)
     if not candidates:
         return None
@@ -309,7 +336,7 @@ def _pick_exe_asset(assets: list, version: str, edition: str) -> dict | None:
     def score(asset: dict) -> int:
         name = str(asset.get("name") or "").lower()
         points = 0
-        if version.lower() in name:
+        if str(version or "").strip().lstrip("vV").lower() in name:
             points += 4
         is_lite = "lite" in name or "轻量" in name
         if edition == "lite":
@@ -347,15 +374,28 @@ def _find_sha256_from_release_assets(assets: list, target_name: str,
             text = resp.text
         except Exception:
             continue
-        # <sha256>  <filename> 或单独一行哈希
-        for line in text.splitlines():
-            low_line = line.strip().lower()
-            if not low_line:
-                continue
-            if target_name.lower() in low_line or len(checksum_assets) == 1:
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        target_low = target_name.lower()
+        # 目标专属的 <asset>.sha256 整份都属于目标：优先取写明文件名的行，兼容只有一行裸哈希。
+        if str(asset.get("name") or "").lower() == f"{target_low}.sha256":
+            ordered = sorted(lines, key=lambda ln: target_low not in ln.lower())
+            for line in ordered:
                 match = re.search(r"\b([a-fA-F0-9]{64})\b", line)
                 if match:
                     return match.group(1).lower()
+            continue
+        # 清单文件（SHA256SUMS.txt 等）：只认明确列出目标文件名的行，不能借用其它文件的哈希。
+        for line in lines:
+            if target_low not in line.lower():
+                continue
+            match = re.search(r"\b([a-fA-F0-9]{64})\b", line)
+            if match:
+                return match.group(1).lower()
+        # 兼容清单只有单独一行裸哈希（没有文件名）的情况
+        if len(lines) == 1:
+            match = re.search(r"\b([a-fA-F0-9]{64})\b", lines[0])
+            if match and not re.sub(r"[\s*]", "", lines[0]).strip("abcdefABCDEF0123456789"):
+                return match.group(1).lower()
     return ""
 
 
@@ -364,6 +404,7 @@ def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
     with _STATE_LOCK:
         if _STATE.get("status") in ("checking", "downloading", "installing"):
             return get_status_snapshot()
+        was_downloaded = _STATE.get("status") == "downloaded"
         _STATE.update({"status": "checking", "error": "", "message": "正在检查更新…"})
     current = get_current_version()
     proxy = _proxy_for_update(config)
@@ -373,7 +414,8 @@ def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
         _set_state(status="up_to_date", update_available=False, latest_version="",
                    release_name="", release_notes="", published_at="",
                    asset_name="", asset_url="", asset_size=0, asset_sha256="",
-                   can_self_update=False, error="", last_checked=time.time(),
+                   downloaded_path="", downloaded_version="", downloaded_bytes=0,
+                   progress=0.0, can_self_update=False, error="", last_checked=time.time(),
                    message="暂未找到已发布的版本（发布页暂为空）")
         return get_status_snapshot()
     except UpdateError as exc:
@@ -407,7 +449,7 @@ def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
 
     with _STATE_LOCK:
         old_downloaded = (
-            _STATE.get("status") == "downloaded"
+            was_downloaded
             and _STATE.get("downloaded_version") == latest_version
             and _STATE.get("downloaded_path")
             and Path(str(_STATE.get("downloaded_path"))).is_file()

@@ -1,0 +1,96 @@
+/* 剪贴板轻提示卡片（M3 剪贴板感知）与系统右键动作反馈。 */
+
+.clipboard-prompt {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 9980;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--md-space-3);
+  width: min(440px, calc(100vw - 32px));
+  padding: var(--md-space-4);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-lg);
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+  box-shadow: var(--md-elevation-3);
+  animation: interaction-prompt-in var(--md-motion-fast) var(--md-ease-standard);
+}
+
+.clipboard-prompt[hidden] {
+  display: none !important;
+}
+
+.clipboard-prompt-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--md-shape-md);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.clipboard-prompt-icon [data-lucide] {
+  width: 18px;
+  height: 18px;
+}
+
+.clipboard-prompt-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.clipboard-prompt-title {
+  margin-bottom: var(--md-space-1);
+  font: var(--md-font-title-sm);
+  color: var(--md-on-surface);
+}
+
+.clipboard-prompt-url {
+  font: var(--md-font-body-sm);
+  color: var(--md-text-tertiary);
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.clipboard-prompt-actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--md-space-2);
+}
+
+.clipboard-prompt-actions .btn {
+  white-space: nowrap;
+}
+
+@keyframes interaction-prompt-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 520px) {
+  .clipboard-prompt {
+    right: 16px;
+    bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .clipboard-prompt-actions {
+    flex-direction: row;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clipboard-prompt {
+    animation: none;
+  }
+}

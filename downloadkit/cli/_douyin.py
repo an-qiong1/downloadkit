@@ -9,7 +9,7 @@ from . import _core
 @_core.click.argument("input_text")
 @_core.click.option("-o", "--output", default=None,
               help="输出根目录（产物落在 <目录>/{videos,images,animated}/；"
-                   "不指定则落在下载根/<作者目录>/ 下）")
+                   "不指定则落在对应分类目录 videos/images/animated 下）")
 def douyin(input_text: str, output: str | None):
     """Parse a Douyin link or share text and download watermark-free content.
 
@@ -20,8 +20,6 @@ def douyin(input_text: str, output: str | None):
     if not url:
         _core.console.print("[red]未在输入中找到抖音链接[/red]")
         return
-
-    from ..batch_adapter import resolve_author_root_smart
 
     _core.console.print(f"[bold]解析抖音链接:[/bold] [cyan]{url}[/cyan]")
 
@@ -49,8 +47,7 @@ def douyin(input_text: str, output: str | None):
     _core.console.print(f"\n[bold]下载中...[/bold]")
     with _core.console.status(f"[bold]下载{type_label}..."):
         try:
-            target = output if output else resolve_author_root_smart(
-                getattr(content, "author_sec_uid", "") or "", content.author)
+            target = output
             paths = _core.run_async(_core.download_content(content, target))
         except ValueError as e:
             _core.console.print(f"[red]下载失败: {e}[/red]")

@@ -72,11 +72,18 @@ def _portable_bin_dir() -> Path | None:
 
 
 def resolve_ffmpeg() -> str | None:
-    """找 ffmpeg：先便携随包（exe 同级 / 项目根 bin/），再系统 PATH。
+    """找 ffmpeg：随包内置 → 手动指定 → 按需下载缓存 → 系统 PATH。
 
-    便携分发把 ffmpeg.exe 和 exe 放一起，朋友机器不装 ffmpeg 也能合并 B 站
-    音视频、转码音乐、处理实况照片。找不到返回 None。
+    完整版把 ffmpeg.exe 与 exe 放一起可离线用；轻量版由 ffmpeg_manager
+    按需下载到 %LOCALAPPDATA%/DownloadKit/tools/ffmpeg。找不到返回 None。
     """
+    try:
+        from .ffmpeg_manager import resolve_tool
+        path, _source = resolve_tool("ffmpeg")
+        if path:
+            return path
+    except Exception:
+        pass
     d = _portable_bin_dir()
     if d:
         cand = d / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
@@ -86,7 +93,14 @@ def resolve_ffmpeg() -> str | None:
 
 
 def resolve_ffprobe() -> str | None:
-    """找 ffprobe：先便携随包，再系统 PATH。"""
+    """找 ffprobe：随包内置 → 手动指定 → 按需下载缓存 → 系统 PATH。"""
+    try:
+        from .ffmpeg_manager import resolve_tool
+        path, _source = resolve_tool("ffprobe")
+        if path:
+            return path
+    except Exception:
+        pass
     d = _portable_bin_dir()
     if d:
         cand = d / ("ffprobe.exe" if sys.platform == "win32" else "ffprobe")
@@ -280,6 +294,15 @@ DEFAULT_CONFIG: dict = {
         "download_dir_animated": "",
         "download_dir_images": "",
         "max_concurrent": 3,
+        # 启动时自动恢复上次未完成的下载队列：
+        # True = 自动重新入队继续；False = 恢复成暂停状态，等用户手动点恢复。
+        "queue_resume_on_start": True,
+        # 启动后延迟后台检查一次新版本（M2 自动更新）；只提示，不自动装。
+        "auto_check_update": True,
+        # 剪贴板感知（M3）：复制受支持的媒体链接时在软件里轻提示，不自动下载。
+        "clipboard_watch": True,
+        # Windows 资源管理器右键集成（M3，仅 HKCU，无需管理员）。
+        "system_context_menu": True,
         "log_level": "INFO",
         "language": "zh-CN",
         "history_max_records": 1000,

@@ -54,17 +54,6 @@
   }
   bindParseInput(RESOURCE_TARGET);
 
-  // 首屏示例 chip：填入一条真实公开链接，用户点箭头即解析（与手动粘贴同路径）
-  $$('#resource-examples .quick-chip').forEach(function(chip) {
-    chip.addEventListener('click', function() {
-      var input = $(RESOURCE_TARGET.input);
-      input.value = chip.getAttribute('data-example') || '';
-      $(RESOURCE_TARGET.clear).classList.toggle('show', input.value.length > 0);
-      autoResizeInput(input);
-      input.focus();
-    });
-  });
-  
   function handleResourceInput(tgt) {
     tgt = tgt || RESOURCE_TARGET;
     var input = $(tgt.input).value.trim();
@@ -722,6 +711,7 @@
       return;
     }
     var iconHtml = '<i data-lucide="download"></i>';
+    var idleText = '下载';
     btn.disabled = true;
     btn.classList.remove('is-done');
     btn.removeAttribute('data-done-file');
@@ -732,14 +722,44 @@
     // 使用统一下载接口（书签场景带命名提示；探测命中项带 Referer 防盗链）
     var h = downloadHints[url] || {};
     var hint = h.title || '';
-    api('/api/video/download', { method: 'POST', body: { url: url, platform: platform, filename_hint: hint, referer: h.referer || '', folder: h.folder || '' } }).then(function(result) {
-      pollResourceDownload(result.task_id, btn, iconHtml);
-    }).catch(function(err) {
-      btn.disabled = false;
-      btn.innerHTML = iconHtml + '下载失败';
-      lucide.createIcons();
-      toast('下载失败：' + err.message, 'error');
-    });
+    function startRequest() {
+      api('/api/video/download', { method: 'POST', body: { url: url, platform: platform, filename_hint: hint, referer: h.referer || '', folder: h.folder || '' } }).then(function(result) {
+        pollResourceDownload(result.task_id, btn, iconHtml);
+      }).catch(function(err) {
+        // M4：轻量版缺少 ffmpeg 导致失败时，确认后按需下载再自动重试一次
+        if (/ffmpeg/i.test(String((err && err.message) || '')) && typeof window.dkEnsureFfmpeg === 'function') {
+          window.dkEnsureFfmpeg('下载此视频').then(function(ok) {
+            if (ok) {
+              btn.disabled = true;
+              btn.innerHTML = iconHtml + '下载中…';
+              startRequest();
+            } else {
+              btn.disabled = false;
+              btn.innerHTML = iconHtml + idleText;
+              lucide.createIcons();
+            }
+          });
+          return;
+        }
+        btn.disabled = false;
+        btn.innerHTML = iconHtml + '下载失败';
+        lucide.createIcons();
+        toast('下载失败：' + err.message, 'error');
+      });
+    }
+    if ((platform === 'bilibili' || platform === 'youtube') && typeof window.dkEnsureFfmpeg === 'function') {
+      window.dkEnsureFfmpeg(platform === 'bilibili' ? '下载 B站高清视频' : '下载 YouTube 视频').then(function(ok) {
+        if (ok) {
+          startRequest();
+        } else {
+          btn.disabled = false;
+          btn.innerHTML = iconHtml + idleText;
+          lucide.createIcons();
+        }
+      });
+    } else {
+      startRequest();
+    }
   }
   
   // 轮询下载状态
@@ -786,21 +806,33 @@
   
   // 开始批量下载（存在书签命名提示时随 items 下发）
   function startBatchDownload(urls) {
-    toast('开始批量下载 ' + urls.length + ' 个视频...', 'info');
+    function runBatch() {
+      toast('开始批量下载 ' + urls.length + ' 个视频...', 'info');
 
-    var body = { urls: urls };
-    if (urls.some(function(u) { return downloadHints[u]; })) {
-      // items 必须全量覆盖 urls（后端以 items 为权威工作列表）
-      body.items = urls.map(function(u) {
-        var h = downloadHints[u] || {};
-        return { url: u, title: h.title || '', folder: h.folder || '' };
+      var body = { urls: urls };
+      if (urls.some(function(u) { return downloadHints[u]; })) {
+        // items 必须全量覆盖 urls（后端以 items 为权威工作列表）
+        body.items = urls.map(function(u) {
+          var h = downloadHints[u] || {};
+          return { url: u, title: h.title || '', folder: h.folder || '' };
+        });
+      }
+      api('/api/video/batch-download', { method: 'POST', body: body }).then(function(result) {
+        pollBatchDownload(result.task_id);
+      }).catch(function(err) {
+        toast('批量下载失败：' + err.message, 'error');
       });
     }
-    api('/api/video/batch-download', { method: 'POST', body: body }).then(function(result) {
-      pollBatchDownload(result.task_id);
-    }).catch(function(err) {
-      toast('批量下载失败：' + err.message, 'error');
+    var needsFfmpeg = (urls || []).some(function(u) {
+      return /bilibili\.com|b23\.tv|youtube\.com|youtu\.be/i.test(String(u || ''));
     });
+    if (needsFfmpeg && typeof window.dkEnsureFfmpeg === 'function') {
+      window.dkEnsureFfmpeg('批量下载 B站/YouTube 视频').then(function(ok) {
+        if (ok) runBatch();
+      });
+    } else {
+      runBatch();
+    }
   }
   
   // 轮询批量下载状态

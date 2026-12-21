@@ -10,6 +10,56 @@
 
 "use strict";
 
+// ── Native Host 握手（开机引导 / 插件连接状态识别）─────────────────
+// MV3 的 service worker 不能直接操作本地文件，只能借已注册的 native host
+// 给桌面端留一条「本浏览器已启用插件」的标记：
+//   bridge_host 收到 hello 后写 ~/.downloadkit/plugin_connected.json
+//   桌面端 GET /api/plugin/status 读到 connected=true，开机引导就不再打扰。
+// 每个浏览器会话最多发一次（storage.session 在浏览器关闭后清空），
+// host 未安装时静默失败，不影响插件原有下载功能。
+const HELLO_SESSION_KEY = "dk_native_hello_sent_at";
+const HELLO_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+function sendNativeHello() {
+  try {
+    const port = chrome.runtime.connectNative("com.downloadkit.bridge");
+    const manifest = (chrome.runtime.getManifest && chrome.runtime.getManifest()) || {};
+    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+    const timer = setTimeout(function() {
+      try { port.disconnect(); } catch (_) {}
+    }, 3000);
+    port.onMessage.addListener(function(msg) {
+      if (msg && msg.kind === "hello") {
+        clearTimeout(timer);
+        try { port.disconnect(); } catch (_) {}
+      }
+    });
+    port.onDisconnect.addListener(function() {
+      clearTimeout(timer);
+      // 读取 lastError，避免 Chrome 控制台报 Unchecked runtime.lastError
+      void (chrome.runtime.lastError);
+    });
+    port.postMessage({ type: "hello", v: String(manifest.version || ""), ua: ua });
+  } catch (_) { /* host 未安装时静默 */ }
+}
+
+async function notifyNativeHello(force) {
+  try {
+    if (chrome.storage && chrome.storage.session) {
+      const got = await chrome.storage.session.get(HELLO_SESSION_KEY);
+      const last = Number(got && got[HELLO_SESSION_KEY]) || 0;
+      if (!force && last && Date.now() - last < HELLO_INTERVAL_MS) return;
+      await chrome.storage.session.set({ [HELLO_SESSION_KEY]: Date.now() });
+    }
+  } catch (_) { /* 旧浏览器没有 storage.session 时照常发送 */ }
+  sendNativeHello();
+}
+
+notifyNativeHello(false);
+if (chrome.runtime.onInstalled && chrome.runtime.onInstalled.addListener) {
+  chrome.runtime.onInstalled.addListener(function() { notifyNativeHello(true); });
+}
+
 // ── 服务发现 ──────────────────────────────────────────────────────
 
 const PORTS = [];
