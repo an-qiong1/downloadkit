@@ -133,6 +133,72 @@ def test_wake_via_service_no_service_json(monkeypatch, isolated_home):
     assert run._wake_via_service() is False
 
 
+def test_stale_service_json_is_ignored(monkeypatch, isolated_home):
+    """僵尸 service.json（PID 已退出、端口残留）不得被当成活跃实例。
+
+    强杀 / 断电退出会留下旧记录；若照单全收，新启动会被带偏到僵尸端口，
+    用户看到「打开新软件没数据」。这正是 2026-12-21 的实测故障。
+    """
+    import json
+
+    state = run._service_state_path()
+    state.write_text(json.dumps({
+        "pid": 99999999, "port": 8766, "host": "127.0.0.1",
+        "url": "http://127.0.0.1:8766",
+    }), encoding="utf-8")
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+    assert run.read_service_state(validate=True) is None
+    assert run.read_service_state(validate=False)["port"] == 8766
+    # 唤醒与转发都得忽略僵尸记录
+    assert run._wake_via_service() is False
+    assert run._forward_shell_action({"action": "download_clipboard"}) is False
+
+
+def test_pid_alive_checks_current_process(monkeypatch):
+    import os
+    assert run._pid_alive(os.getpid()) is True
+    assert run._pid_alive(99999999) is False
+    for bad in (None, "", "abc", -1, 0):
+        assert run._pid_alive(bad) is False
+
+
+def test_window_icon_path_prefers_meipass(monkeypatch, isolated_home):
+    """打包态从 _MEIPASS 取 ico，源码态回退项目根；都没有则返回 None。"""
+    import sys as _sys
+
+    fake_meipass = Path(isolated_home) / "meipass"
+    fake_meipass.mkdir()
+    ico = fake_meipass / "downloadkit.ico"
+    ico.write_bytes(b"\x00\x00\x01\x00")
+    monkeypatch.setattr(_sys, "_MEIPASS", str(fake_meipass), raising=False)
+    monkeypatch.setattr(run, "__file__", str(Path(isolated_home) / "none" / "run.py"))
+    assert run._window_icon_path() == str(ico)
+
+
+def test_create_window_passes_icon(monkeypatch, isolated_home):
+    """窗口参数必须带软件图标，否则任务栏显示默认 WebView2 图标。"""
+    import sys as _sys
+
+    ico = Path(isolated_home) / "downloadkit.ico"
+    ico.write_bytes(b"\x00\x00\x01\x00")
+    monkeypatch.setattr(_sys, "_MEIPASS", str(isolated_home), raising=False)
+    monkeypatch.setattr(run, "__file__", str(Path(isolated_home) / "run.py"))
+    kwargs = run._build_window_kwargs("http://127.0.0.1:8765", 10, 20)
+    assert kwargs.get("icon") == str(ico)
+    assert kwargs["title"] == run.WINDOW_TITLE
+    assert kwargs["url"] == "http://127.0.0.1:8765"
+    # main() 里确实走这个 helper 构造窗口参数
+    src = (ROOT / "run.py").read_text(encoding="utf-8")
+    assert "webview.create_window(\n            **_build_window_kwargs" in src
+
+
+def test_window_kwargs_without_icon(monkeypatch, isolated_home):
+    """没有 ico 时也能正常构造窗口参数（不强制塞 icon）。"""
+    monkeypatch.setattr(run, "_window_icon_path", lambda: None)
+    kwargs = run._build_window_kwargs("http://x", None, None)
+    assert "icon" not in kwargs
+
+
 def test_wake_via_service_route_absent_returns_false(monkeypatch, isolated_home):
     """旧版实例没有该路由（404）→ False，回退 Win32。"""
     run._write_service_state(8799)

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -825,7 +826,9 @@ def test_forward_shell_action_posts_json_to_running_instance(
 ):
     state_dir = service_home / ".downloadkit"
     state_dir.mkdir()
-    (state_dir / "service.json").write_text(json.dumps({"port": 8799}), encoding="utf-8")
+    # 用当前真实 PID：service.json 会校验 PID 存活，僵尸记录会被忽略。
+    (state_dir / "service.json").write_text(
+        json.dumps({"pid": os.getpid(), "port": 8799}), encoding="utf-8")
     monkeypatch.setattr(run, "check_port", lambda port: port == 8799)
 
     captured = {}

@@ -266,6 +266,50 @@ def _remove_service_state() -> None:
         pass
 
 
+def _pid_alive(pid) -> bool:
+    """判断 PID 是否仍是活进程（跨平台 best-effort）。
+
+    强杀 / 断电退出时 service.json 会残留，里面记着已经不存在的 PID 和端口。
+    唤醒、转发、探活如果照单全收，会拿僵尸端口去连，把新启动带偏。
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                return False
+            kernel32.CloseHandle(handle)
+            return True
+        except Exception:
+            return True  # 判不准就当活着，避免误伤
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def read_service_state(validate: bool = True) -> dict | None:
+    """读 service.json；validate=True 时丢弃僵尸记录（进程已退出）。"""
+    try:
+        data = json.loads(_service_state_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    if validate and not _pid_alive(data.get("pid")):
+        return None
+    return data
+
+
 def find_available_port(start_port: int = 8765, max_port: int = 8800) -> int:
     for port in range(start_port, max_port + 1):
         if not check_port(port):
@@ -418,8 +462,10 @@ def _wake_via_service() -> bool:
     旧版实例没有该路由会 404，返回 False 交给 Win32 兜底。
     """
     try:
-        state_path = Path.home() / ".downloadkit" / "service.json"
-        data = json.loads(state_path.read_text(encoding="utf-8"))
+        data = read_service_state(validate=True)
+        if not data:
+            log("HTTP 唤醒失败: 没有活跃实例（service.json 为僵尸记录或缺失）")
+            return False
         port = int(data.get("port") or PORT)
         if not check_port(port):
             log(f"转发右键动作失败: 端口 {port} 未监听")
@@ -463,8 +509,10 @@ def _extract_shell_action(argv) -> dict | None:
 def _forward_shell_action(action: dict) -> bool:
     """把右键菜单动作转发给已在运行的 DownloadKit 实例；失败返回 False。"""
     try:
-        state_path = Path.home() / ".downloadkit" / "service.json"
-        data = json.loads(state_path.read_text(encoding="utf-8"))
+        data = read_service_state(validate=True)
+        if not data:
+            log("转发右键动作失败: 没有活跃实例（service.json 为僵尸记录或缺失）")
+            return False
         port = int(data.get("port") or PORT)
         if not check_port(port):
             log(f"转发右键动作失败: 端口 {port} 未监听")
@@ -588,6 +636,48 @@ def _close_to_tray_enabled() -> bool:
         # 读不到就按关闭处理：宁可直接退出，也不能进入一个
         # 没有托盘图标的「隐藏模式」把窗口弄丢
         return False
+
+
+def _window_icon_path():
+    """窗口/任务栏图标用的 ico 路径（打包态从 _MEIPASS 取，源码态从项目根取）。
+
+    pywebview 的 create_window 不传 icon 时，Windows 任务栏会显示默认的
+    WebView2/空白图标，而不是软件自己的图标；这里统一给出 ico 路径。
+    """
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "downloadkit.ico")
+    here = Path(__file__).resolve().parent
+    candidates.append(here / "downloadkit.ico")
+    candidates.append(here / "dist" / "downloadkit.ico")
+    for p in candidates:
+        try:
+            if p.is_file():
+                return str(p)
+        except OSError:
+            pass
+    return None
+
+
+def _build_window_kwargs(url: str, x, y, hidden: bool = False) -> dict:
+    """组装 pywebview.create_window 的参数；有 ico 就带上窗口/任务栏图标。"""
+    kwargs = dict(
+        title=WINDOW_TITLE,
+        url=url,
+        width=WINDOW_WIDTH,
+        height=WINDOW_HEIGHT,
+        x=x,
+        y=y,
+        min_size=(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT),
+        resizable=True,
+        confirm_close=False,
+        hidden=hidden,  # headless = 创建即隐藏，托盘可随时唤出
+    )
+    icon = _window_icon_path()
+    if icon:
+        kwargs["icon"] = icon
+    return kwargs
 
 
 def _tray_image():
@@ -935,17 +1025,7 @@ def main():
         import webview
         win_x, win_y = center_xy(WINDOW_WIDTH, WINDOW_HEIGHT)
         window = webview.create_window(
-            title=WINDOW_TITLE,
-            url=URL,
-            width=WINDOW_WIDTH,
-            height=WINDOW_HEIGHT,
-            x=win_x,
-            y=win_y,
-            min_size=(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT),
-            resizable=True,
-            confirm_close=False,
-            hidden=HEADLESS,  # headless = 创建即隐藏，托盘可随时唤出
-        )
+            **_build_window_kwargs(URL, win_x, win_y, hidden=HEADLESS))
         log("pywebview window created" + (" (hidden, headless)" if HEADLESS else ""))
     except Exception:
         log(f"pywebview window error:\n{traceback.format_exc()}")
