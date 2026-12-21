@@ -175,27 +175,40 @@ def test_window_icon_path_prefers_meipass(monkeypatch, isolated_home):
     assert run._window_icon_path() == str(ico)
 
 
-def test_create_window_passes_icon(monkeypatch, isolated_home):
-    """窗口参数必须带软件图标，否则任务栏显示默认 WebView2 图标。"""
+def test_create_window_icon_only_when_supported(monkeypatch, isolated_home):
+    """当前 pywebview 的 create_window 不支持 icon 参数，绝不传入。
+
+    2026-12-21 事故：无条件传 icon 导致
+    TypeError: create_window() got an unexpected keyword argument 'icon'，
+    软件启动失败。Windows 任务栏图标默认取 exe 内嵌图标，无需传参。
+    """
     import sys as _sys
 
     ico = Path(isolated_home) / "downloadkit.ico"
     ico.write_bytes(b"\x00\x00\x01\x00")
     monkeypatch.setattr(_sys, "_MEIPASS", str(isolated_home), raising=False)
     monkeypatch.setattr(run, "__file__", str(Path(isolated_home) / "run.py"))
-    kwargs = run._build_window_kwargs("http://127.0.0.1:8765", 10, 20)
-    assert kwargs.get("icon") == str(ico)
+
+    # 当前环境：不支持 icon → 不传，能正常启动
+    kwargs = run._build_window_kwargs("http://127.0.0.1:8765", 10, 20, supports_icon=False)
+    assert "icon" not in kwargs
     assert kwargs["title"] == run.WINDOW_TITLE
     assert kwargs["url"] == "http://127.0.0.1:8765"
-    # main() 里确实走这个 helper 构造窗口参数
+
+    # 假想支持 icon 的版本：才会带图标参数
+    kwargs2 = run._build_window_kwargs("http://x", 1, 2, supports_icon=True)
+    assert kwargs2.get("icon") == str(ico)
+
+    # main() 里用 inspect 动态探测，写死 supports_icon=False 已回潮保护
     src = (ROOT / "run.py").read_text(encoding="utf-8")
-    assert "webview.create_window(\n            **_build_window_kwargs" in src
+    assert "inspect.signature(webview.create_window).parameters" in src
+    assert "supports_icon=supports_icon" in src
 
 
 def test_window_kwargs_without_icon(monkeypatch, isolated_home):
-    """没有 ico 时也能正常构造窗口参数（不强制塞 icon）。"""
+    """没有 ico 时即使版本支持也不塞 icon。"""
     monkeypatch.setattr(run, "_window_icon_path", lambda: None)
-    kwargs = run._build_window_kwargs("http://x", None, None)
+    kwargs = run._build_window_kwargs("http://x", None, None, supports_icon=True)
     assert "icon" not in kwargs
 
 

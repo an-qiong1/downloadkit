@@ -660,8 +660,14 @@ def _window_icon_path():
     return None
 
 
-def _build_window_kwargs(url: str, x, y, hidden: bool = False) -> dict:
-    """组装 pywebview.create_window 的参数；有 ico 就带上窗口/任务栏图标。"""
+def _build_window_kwargs(url: str, x, y, hidden: bool = False,
+                         supports_icon: bool = False) -> dict:
+    """组装 pywebview.create_window 的参数。
+
+    icon 仅在 create_window 明确支持时才传 —— 本机 pywebview 5.x 的
+    create_window 没有 icon 参数，贸然传会 TypeError 导致启动失败。
+    Windows 上窗口/任务栏图标默认取 exe 内嵌图标，exe 已带 6 帧 ico。
+    """
     kwargs = dict(
         title=WINDOW_TITLE,
         url=url,
@@ -674,9 +680,10 @@ def _build_window_kwargs(url: str, x, y, hidden: bool = False) -> dict:
         confirm_close=False,
         hidden=hidden,  # headless = 创建即隐藏，托盘可随时唤出
     )
-    icon = _window_icon_path()
-    if icon:
-        kwargs["icon"] = icon
+    if supports_icon:
+        icon = _window_icon_path()
+        if icon:
+            kwargs["icon"] = icon
     return kwargs
 
 
@@ -1023,9 +1030,17 @@ def main():
     log("Creating pywebview window...")
     try:
         import webview
+        # 只有当前 pywebview 版本的 create_window 支持 icon 才传，否则跳过，
+        # 避免 TypeError: unexpected keyword argument 'icon' 导致启动失败。
+        try:
+            import inspect
+            supports_icon = "icon" in inspect.signature(webview.create_window).parameters
+        except Exception:
+            supports_icon = False
         win_x, win_y = center_xy(WINDOW_WIDTH, WINDOW_HEIGHT)
         window = webview.create_window(
-            **_build_window_kwargs(URL, win_x, win_y, hidden=HEADLESS))
+            **_build_window_kwargs(URL, win_x, win_y, hidden=HEADLESS,
+                                   supports_icon=supports_icon))
         log("pywebview window created" + (" (hidden, headless)" if HEADLESS else ""))
     except Exception:
         log(f"pywebview window error:\n{traceback.format_exc()}")
