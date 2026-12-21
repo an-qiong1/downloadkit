@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+### M1–M4 功能落地与 M5 统一验收收口（2026-12-21）
+
+- **范围变更**：用户明确以后只发完整版，不再分精简版/完整版；ffmpeg/ffprobe 随包内置、开箱即用。`build/build-release.ps1` 收敛为无参数 full-only 构建，产物/BUILD_INFO 均标记 `edition=full`、`bundled_ffmpeg=true`；先前 12-20 的 `_lite` 产物作废删除。运行时按需下载代码保留为内置 ffmpeg 缺失时的兜底。
+- **M1 下载队列持久化**：新增 `queue_persistence.py`，未完成任务原子写入 `~/.downloadkit/queue_state.json` 并在启动时恢复；downloading 默认续跑、可配置为恢复为暂停，终态不复活；七类入队入口均带可重建 payload。
+- **M2 自动更新**：新增 `updater.py` 与 `/api/update/*`；GitHub Releases latest 检查、语义化版本比较、exe 资产选择、SHA256/大小/PE 头校验、备份 `.old` 后替换重启；源码态只提示不打开发布页，不改写仓库。当前远端仓库暂无 Release，界面显示「暂未找到已发布的版本」。
+- **M3 剪贴板感知 + 系统右键**：新增 `clipboard_monitor.py`、`shell_integration.py` 与 `/api/clipboard/*`、`/api/shell/*`；复制受支持平台链接后轻提示、确认才解析，普通文本/路径不提示；HKCU 四入口右键菜单可一键开关清理，不写 HKLM。
+- **M4 ffmpeg 开箱即用**：`resolve_ffmpeg/resolve_ffprobe` 按随包→手动→缓存→PATH 解析；构建脚本始终随包携带 ffmpeg/ffprobe 并输出 SHA256 校验文件。
+- **M5 测试与验收**：新增 5 组共 **583 项**单元测试（队列 79、更新 211、剪贴板/右键 168、ffmpeg/构建 98），全量 pytest **2631 passed / 7 skipped**；真实进程强杀恢复、更新替换脚本、ffmpeg 真实按需下载（119 MB，校验通过）均实测通过；重新构建完整版并验证启动。
+- **测试暴露并修复的真实缺陷**：updater 版本号解析/资产版本过滤/校验和归属/状态快照清理；shell_integration 旧版残留 key 误判为已注册、写失败留空壳键；ffmpeg_manager 手动指定目录时 ffprobe 不复用、取消时临时 zip 残留；build-release.ps1 ffprobe 缺失无告警与 BOM 丢失。
+
 ### 超大单文件拆分：cli.py → cli/ 包（2026-12-20）
 
 - **cli.py → `downloadkit/cli/` 包**：原 3337 行单文件按命令域拆成 13 个实现模块（`_core` 入口/共享依赖、`_music`、`_video`、`_douyin`、`_queue`、`_subscribe`、`_files`、`_sniff`、`_bookmarks`、`_settings`、`_collections`、`_history`、`_render`），加 `__init__.py` 与 `__main__.py`。
