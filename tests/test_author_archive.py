@@ -84,8 +84,8 @@ def test_safe_author_dir_rules_preserved():
 # 单作品链路：download_parsed 抖音分支
 # ----------------------------------------------------------------------
 
-def test_download_parsed_douyin_lands_in_author_root(monkeypatch, tmp_path):
-    """负控测试：若抖音分支仍把 out_dir=None 透传，这里断言必红。"""
+def test_download_parsed_douyin_uses_category_dir(monkeypatch, tmp_path):
+    """直接解析的抖音作品不按作者建目录：out_dir 留 None，走分类文件夹。"""
     got = {}
 
     async def fake_dl(content, out_dir, **kw):
@@ -93,17 +93,18 @@ def test_download_parsed_douyin_lands_in_author_root(monkeypatch, tmp_path):
         return [Path("x.mp4")]
 
     monkeypatch.setattr(vs, "douyin_download_content", fake_dl)
-    monkeypatch.setattr(batch_adapter, "get_download_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        batch_adapter, "get_download_dir",
+        lambda: pytest.fail("直接解析不应再按作者读下载根算目录"),
+    )
 
     content = SimpleNamespace(author="王真乐", author_sec_uid=SEC)
     run(vs.download_parsed({"platform": "douyin", "url": "u", "raw": content}))
 
-    assert got["out"] is not None
-    assert Path(got["out"]) == tmp_path / "王真乐"
-    assert "王真乐" in str(got["out"])
+    assert got["out"] is None
 
 
-def test_download_parsed_douyin_raw_none_fetches_then_uses_author_root(
+def test_download_parsed_douyin_raw_none_fetches_then_category(
         monkeypatch, tmp_path):
     got = {}
 
@@ -116,13 +117,12 @@ def test_download_parsed_douyin_raw_none_fetches_then_uses_author_root(
 
     monkeypatch.setattr(vs, "douyin_fetch_content", fake_fetch)
     monkeypatch.setattr(vs, "douyin_download_content", fake_dl)
-    monkeypatch.setattr(batch_adapter, "get_download_dir", lambda: tmp_path)
 
     run(vs.download_parsed({"platform": "douyin", "url": "u", "raw": None}))
-    assert Path(got["out"]) == tmp_path / "王真乐"
+    assert got["out"] is None
 
 
-def test_download_parsed_douyin_empty_nickname_uses_sec_uid_dir(
+def test_download_parsed_douyin_empty_nickname_category(
         monkeypatch, tmp_path):
     got = {}
 
@@ -131,12 +131,10 @@ def test_download_parsed_douyin_empty_nickname_uses_sec_uid_dir(
         return [Path("x.mp4")]
 
     monkeypatch.setattr(vs, "douyin_download_content", fake_dl)
-    monkeypatch.setattr(batch_adapter, "get_download_dir", lambda: tmp_path)
 
     content = SimpleNamespace(author="", author_sec_uid=SEC)
     run(vs.download_parsed({"platform": "douyin", "url": "u", "raw": content}))
-    assert Path(got["out"]) == tmp_path / safe_author_dir("", SEC)
-    assert Path(got["out"]).name.startswith("author_")
+    assert got["out"] is None
 
 
 def test_download_parsed_douyin_explicit_out_dir_still_wins(

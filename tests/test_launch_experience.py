@@ -1,0 +1,163 @@
+# -*- coding: utf-8 -*-
+"""启动失败根因 + 重复启动体验 的回归钉（2026-12-20）。
+
+覆盖三件事：
+1. server.startup_event 里绝不能再对 download_queue 做函数内局部 import ——
+   那会让整个函数作用域把它当局部变量，使第 448 行 set_max_concurrent 抛
+   UnboundLocalError，startup 必炸（本次「后端 15 秒未监听」的真因）。
+2. 窗口唤醒钩子 set_window_focus_hook / request_window_focus 与
+   POST /api/window/focus 路由行为正确。
+3. run.py 二次启动不再弹「已在运行」拦路框，改为唤出已有窗口；
+   _wake_via_service / wake_existing_instance 的回退链正确。
+"""
+import io
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import run  # noqa: E402
+
+
+@pytest.fixture()
+def isolated_home(monkeypatch):
+    tmp = Path(tempfile.mkdtemp(prefix="launch_exp_test_"))
+    monkeypatch.setenv("HOME", str(tmp))
+    return tmp
+
+
+# ---------- 1. startup 防回潮 ----------
+
+def test_startup_event_has_no_local_import_of_download_queue():
+    """函数体内不得再出现 download_queue 的局部 import（会遮蔽全局名）。"""
+    src = (ROOT / "server.py").read_text(encoding="utf-8")
+    m = re.search(r"async def startup_event\(\):(.*?)\n@app\.on_event", src, re.S)
+    assert m, "没匹配到 startup_event 函数体"
+    body = m.group(1)
+    assert "from downloadkit.download_queue import download_queue" not in body, (
+        "startup_event 里又写了 download_queue 的局部 import —— "
+        "会让第 448 行 UnboundLocalError，启动必炸"
+    )
+
+
+def test_health_route_exists():
+    """service.json 声明的 /health 必须真实存在，否则插件探活误判。"""
+    src = (ROOT / "server.py").read_text(encoding="utf-8")
+    assert '@app.get("/health")' in src
+
+
+# ---------- 2. 窗口唤醒钩子 ----------
+
+def test_window_focus_hook_roundtrip():
+    import server
+
+    server.set_window_focus_hook(None)
+    assert server.request_window_focus() is False
+
+    calls = []
+    server.set_window_focus_hook(lambda: calls.append(1))
+    assert server.request_window_focus() is True
+    assert calls == [1]
+
+    # 钩子抛错也不冒泡，返回 False
+    def boom():
+        raise RuntimeError("x")
+
+    server.set_window_focus_hook(boom)
+    assert server.request_window_focus() is False
+
+    server.set_window_focus_hook(None)  # 复原，别污染其它测试
+
+
+def test_window_focus_route():
+    from fastapi.testclient import TestClient
+    import server
+
+    # 不用 with，避免触发 lifespan startup（会起浏览器/后台任务）；
+    # base_url 用 127.0.0.1，否则被 LocalOnlyMiddleware 以非本机 Host 拦成 403
+    client = TestClient(server.app, base_url="http://127.0.0.1")
+
+    server.set_window_focus_hook(None)
+    r = client.post("/api/window/focus")
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
+
+    hit = []
+    server.set_window_focus_hook(lambda: hit.append(1))
+    r = client.post("/api/window/focus")
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+    assert hit == [1]
+
+    server.set_window_focus_hook(None)
+
+
+# ---------- 3. 二次启动唤出窗口、不弹窗 ----------
+
+def test_main_no_already_running_dialog():
+    """run.py 里不得再有「已在运行」拦路弹窗（用户明确要求直接唤出）。"""
+    src = (ROOT / "run.py").read_text(encoding="utf-8")
+    assert "DownloadKit - 已在运行" not in src
+    assert "本程序同一时间只允许开一个实例" not in src
+
+
+def test_wake_via_service_success(monkeypatch, isolated_home):
+    run._write_service_state(8799)
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+
+    class Resp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'{"ok": true}'
+
+    monkeypatch.setattr(run.urllib.request, "urlopen", lambda *a, **k: Resp())
+    assert run._wake_via_service() is True
+
+
+def test_wake_via_service_no_service_json(monkeypatch, isolated_home):
+    # 没有 service.json → 读不到 → False，交给 Win32 兜底
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+    assert run._wake_via_service() is False
+
+
+def test_wake_via_service_route_absent_returns_false(monkeypatch, isolated_home):
+    """旧版实例没有该路由（404）→ False，回退 Win32。"""
+    run._write_service_state(8799)
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+
+    def raise_404(*a, **k):
+        raise run.urllib.error.HTTPError(
+            "http://x/api/window/focus", 404, "Not Found", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(run.urllib.request, "urlopen", raise_404)
+    assert run._wake_via_service() is False
+
+
+def test_wake_existing_instance_falls_back_to_win32(monkeypatch):
+    monkeypatch.setattr(run, "_wake_via_service", lambda: False)
+    win32 = []
+    monkeypatch.setattr(
+        run, "focus_existing_window", lambda: win32.append(1) or True)
+    assert run.wake_existing_instance() is True
+    assert win32 == [1]
+
+
+def test_wake_existing_instance_prefers_http(monkeypatch):
+    monkeypatch.setattr(run, "_wake_via_service", lambda: True)
+    monkeypatch.setattr(
+        run, "focus_existing_window",
+        lambda: pytest.fail("HTTP 成功时不该再走 Win32"))
+    assert run.wake_existing_instance() is True

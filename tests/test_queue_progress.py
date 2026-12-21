@@ -89,22 +89,25 @@ def test_download_funcs_preserve_url_platform_on_final_state():
     整体赋值 `_downloads[task_id] = {"status": ...}` 会把初始写入的
     url/platform 冲掉，失败任务重试时 task_info.get("url") 拿到空串。
     这里用结构断言守住两处 download_func 不再整体覆盖。
+    （M1 队列持久化把两段 download_func 提成模块级工厂函数供重启恢复复用，
+    断言目标随之改为各自的 _make_*_download_func 工厂体。）
     """
-    # 按外层路由函数切区间，再取其中第一个 _download_func 到 add_task：
-    # 直接全文找第 2 个 "_download_func" 会抓到歌单批量的内层函数，不可靠。
-    api_download_start = SERVER_SRC.index("async def api_download(req: DownloadRequest):")
-    api_video_start = SERVER_SRC.index("async def api_video_download(req: VideoDownloadRequest):")
+    def factory_body(start_marker: str, end_marker: str) -> str:
+        start = SERVER_SRC.index(start_marker)
+        end = SERVER_SRC.index(end_marker, start)
+        return SERVER_SRC[start:end]
 
-    def first_download_func_body(seg_start, seg_end):
-        seg = SERVER_SRC[seg_start:seg_end]
-        start = seg.index("async def _download_func(task: DownloadTask):")
-        end = seg.index("await download_queue.add_task(", start)
-        return seg[start:end]
-
-    music_body = first_download_func_body(api_download_start, api_video_start)
-    video_body = first_download_func_body(api_video_start, len(SERVER_SRC))
+    music_body = factory_body(
+        "def _make_music_download_func(task_id: str, song):",
+        '@router.post("/api/download")',
+    )
+    video_body = factory_body(
+        "def _make_video_download_func(task_id: str, req: VideoDownloadRequest):",
+        '@router.post("/api/video/download")',
+    )
 
     for name, body in (("音乐", music_body), ("视频", video_body)):
+        assert "async def _download_func(task: DownloadTask):" in body
         # 终态写回应为 _downloads[task_id].update(...) 或带 **旧字段展开，
         # 不能再出现裸的整体覆盖 `_downloads[task_id] = {"status":`
         assert "_downloads[task_id].update(" in body, \

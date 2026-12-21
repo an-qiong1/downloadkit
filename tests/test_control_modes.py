@@ -34,16 +34,17 @@ def test_three_modes_present_with_expected_counts():
     # 2026-10-19 开箱即用改造 + 二次收紧：首屏 5 项，其余进高级折叠。
     # 2026-12-07 三级菜单重构：折叠取消、登录挪进「账号登录」分类后
     # 标签在上的控件变成 总目录 + 4 个分类目录 + 代理/账号区说明行 = 10 处；
-    # 下拉/数字右对齐 .f-row 仍是 重名、并发、日志、历史 = 4 处。
+    # 2026-12-21 通用页精简：日志级别、历史记录条数两个高级项删除，
+    # 下拉/数字右对齐 .f-row 从 4 处降到 2 处（重名策略、最大并发）。
     assert len(re.findall(r'class="f-label"', SETTINGS)) == 10, "标签在上的控件数量变了"
-    assert len(re.findall(r'class="f-row"', SETTINGS)) == 4, \
-        "下拉右对齐应为 4 处（重名策略、最大并发、日志级别、历史条数）"
-    # 2026-12-20 实数：开关行 7 处（实况照片 + 启动行为 6 项：自启/托盘/
-    # 恢复队列/自动检查更新/剪贴板监听/右键菜单），后续加开关记得同步这里。
+    assert len(re.findall(r'class="f-row"', SETTINGS)) == 2, \
+        "下拉右对齐应为 2 处（重名策略、最大并发）"
+    # 2026-12-20 实数：开关行 7 处（实况照片 + 启动与后台 4 项 + 智能捷径 2 项），
+    # 后续加开关记得同步这里。
     assert len(re.findall(r'class="f-switch"', SETTINGS)) == 7, \
         "开关行应为 7 处（实况照片、开机自启、托盘、恢复队列、检查更新、剪贴板、右键菜单）"
-    assert len(re.findall(r'class="search-input f-num"', SETTINGS)) == 2, \
-        "数字输入应为 2 处（并发、历史）"
+    assert len(re.findall(r'class="search-input f-num"', SETTINGS)) == 1, \
+        "数字输入应为 1 处（并发；历史条数已删）"
 
 
 def test_modes_defined_in_css():
@@ -107,8 +108,8 @@ def test_switch_rows_are_labelled():
 
 def test_controls_still_have_their_ids():
     """改样式不能动 id —— settings.js 全靠 id 读写"""
-    for _id in ("setting-rename-strategy", "setting-max-concurrent", "setting-log-level",
-                "setting-history-max-records", "setting-motion-photo-default",
+    # 2026-12-21：日志级别 / 历史记录条数两个高级项已从通用页移除（面向小白，用不上）
+    for _id in ("setting-rename-strategy", "setting-max-concurrent", "setting-motion-photo-default",
                 "setting-proxy-mode-off", "setting-proxy-mode-system",
                 "setting-proxy-mode-manual", "proxy-test-btn",
                 "setting-autostart", "setting-close-to-tray",

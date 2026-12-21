@@ -37,7 +37,9 @@ HTML = (STATIC / "index.html").read_text(encoding="utf-8")
 
 # 左侧分类（顺序固定）与「通用」页内的组卡片顺序
 SECTIONS = ["general", "account", "proxy", "plugin", "about"]
-GENERAL_GROUPS = ["下载", "存放位置", "下载行为", "启动行为"]
+# 2026-12-21 通用页重分类：删「下载行为 / 启动行为」，
+# 实况照片并入「下载」，启动项拆成「启动与后台 / 智能捷径」，高级项（日志/历史）删除。
+GENERAL_GROUPS = ["下载", "存放位置", "启动与后台", "智能捷径"]
 
 # 首屏必须露出的项（开箱即用：不展开高级也能改完就走）
 FIRST_SCREEN = [
@@ -168,8 +170,7 @@ def test_nothing_got_dropped_when_collapsing():
     for _id in FIRST_SCREEN + [
         "setting-download-dir-music", "setting-download-dir-video",
         "setting-download-dir-animated", "setting-download-dir-images",
-        "setting-motion-photo-default", "setting-log-level",
-        "setting-history-max-records", "setting-proxy-mode-off",
+        "setting-motion-photo-default", "setting-proxy-mode-off",
         "setting-proxy-mode-system", "setting-proxy-mode-manual",
         "proxy-test-btn", "proxy-system-hint",
         "setting-proxy-global", "setting-proxy-youtube", "setting-proxy-douyin",

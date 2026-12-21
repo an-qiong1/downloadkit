@@ -234,8 +234,8 @@ class TestPublicInfo:
 
 
 class TestDownloadParsed:
-    def test_douyin_passes_out_dir_through(self, monkeypatch):
-        """抖音：未指定 out_dir → 传作者目录根（<下载根>/<作者目录>）。"""
+    def test_douyin_passes_category_dir_when_no_out_dir(self, monkeypatch):
+        """抖音：未指定 out_dir → 透传 None，走分类文件夹（不按作者建目录）。"""
         got = {}
 
         async def fake_dl(content, out_dir, **kw):
@@ -244,12 +244,10 @@ class TestDownloadParsed:
             return [Path("x.mp4")]
 
         _patch(monkeypatch, "douyin_download_content", fake_dl)
-        _patch(monkeypatch, "resolve_author_root_smart",
-               lambda sec, nick="": Path("root") / f"作者_{nick or sec}")
         c = SimpleNamespace(author="王真乐", author_sec_uid="SEC1")
         run(download_parsed({"platform": "douyin", "url": "u", "raw": c},
                             out_dir=None, merge_motion_photo=False))
-        assert got["out"] == Path("root") / "作者_王真乐"
+        assert got["out"] is None
         assert got["merge"] is False
 
     def test_douyin_explicit_out_dir_still_wins(self, monkeypatch, tmp_path):
@@ -261,8 +259,6 @@ class TestDownloadParsed:
             return [Path("x.mp4")]
 
         _patch(monkeypatch, "douyin_download_content", fake_dl)
-        _patch(monkeypatch, "resolve_author_root_smart",
-               lambda *a, **k: pytest.fail("显式 out_dir 不应再算作者目录"))
         c = SimpleNamespace(author="王真乐", author_sec_uid="SEC1")
         run(download_parsed({"platform": "douyin", "url": "u", "raw": c},
                             out_dir=tmp_path))

@@ -104,4 +104,4 @@ def test_bridge_host_ping_source_keeps_service_fields():
     assert "urlopen" in src
     assert 'return {"status": "started", "port": now_port}' in src
     manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == "0.5.1"
+    assert manifest["version"] == "0.5.2"

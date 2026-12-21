@@ -49,6 +49,8 @@ class FakePage:
         # _extract_creator_meta 走的是 evaluate
         if "nickname" in str(expr):
             return {"nickname": "测试博主", "avatar": ""}
+        if "img[alt]" in str(expr):
+            return ""
         return None
 
     async def eval_on_selector_all(self, selector, expr):
@@ -135,6 +137,20 @@ async def test_fetch_creator_closes_page_even_on_error():
     with pytest.raises(RuntimeError):
         await b.fetch_creator("MS4wLjABAAAA_test")
     assert page.closed, "出错时页面没关掉，会泄漏并占住 profile"
+
+
+@pytest.mark.asyncio
+async def test_fetch_creator_prefers_work_author_over_dom_nickname():
+    """主页头部 DOM 昵称是备注名时，以作品封面 alt 的作者名为准。"""
+    class AltPage(FakePage):
+        async def evaluate(self, expr, *a, **k):
+            if "img[alt]" in str(expr):
+                return "阿延"
+            return await super().evaluate(expr, *a, **k)
+
+    info = await _make_browser(AltPage()).fetch_creator("MS4wLjABAAAA_test", max_scrolls=1)
+    assert info.nickname == "阿延"
+    assert info.video_ids  # 作品列表仍正常
 
 
 def test_selector_excludes_footer_by_construction():

@@ -384,16 +384,13 @@ def test_settings_about_plugin_card_and_script_contract():
     assert 'id="plugin-card"' in plugin_view, "插件分类页缺浏览器插件卡片"
     assert 'id="plugin-card"' not in about, "插件卡片应从「关于」迁出"
     assert 'data-settings-section="plugin"' in html, "设置导航缺「浏览器插件」分类"
-    for _id in ("plugin-source-version", "plugin-installed-version",
-                "plugin-host-status", "plugin-browsers", "plugin-install-path",
-                "plugin-registry-status", "plugin-status-message",
+    # 2026-12-21 精简：4 个诊断格子 / HKCU 注册 / 4 步引导列表已删除；
+    # 次级操作收进 .plugin-advanced 折叠。id 与功能全部保留，只是换了位置。
+    for _id in ("plugin-install-path", "plugin-status-message",
                 "plugin-prepare-btn", "plugin-copy-path-btn", "plugin-open-dir-btn",
-                "plugin-refresh-btn", "plugin-open-edge-btn", "plugin-open-chrome-btn",
-                "plugin-guide"):
+                "plugin-refresh-btn", "plugin-open-edge-btn", "plugin-open-chrome-btn"):
         assert f'id="{_id}"' in plugin_view, f"插件分类页缺 #{_id}"
-    for text in ("加载解压缩的扩展", "重新加载", "开发人员模式", "edge://extensions",
-                 "chrome://extensions"):
-        assert text in plugin_view, f"插件引导缺「{text}」"
+    assert "plugin-advanced" in plugin_view, "次级操作折叠区没找到"
     for endpoint in ("/api/plugin/status", "/api/plugin/prepare",
                      "/api/plugin/open-dir", "/api/plugin/open-extensions"):
         assert endpoint in js, f"settings.js 没接 {endpoint}"

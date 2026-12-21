@@ -66,3 +66,12 @@ def test_creator_meta_js_never_uses_document_title():
     assert "document.title" not in block, "抓取昵称时用了 document.title（会抓到备注名）"
     # 确认它锚定的是真实昵称 DOM 节点
     assert 'data-e2e="user-detail-nickname"' in block
+
+
+def test_fetch_creator_prefers_work_author_alt():
+    """fetch_creator 以作品封面 alt 的作者名覆盖头部 DOM 昵称（防备注名）。"""
+    src = (ROOT / "downloadkit" / "douyin_browser" / "_browser.py").read_text(encoding="utf-8")
+    start = src.index("async def fetch_creator")
+    block = src[start:start + 9000]
+    assert "img[alt]" in block, "作品作者名兜底逻辑不见了"
+    assert "work_author or nickname" in block, "作品作者名没有优先于 DOM 昵称"

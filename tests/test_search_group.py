@@ -191,9 +191,10 @@ def test_search_all_shape_unchanged_for_cli():
 
 
 def test_frontend_shows_multi_platform_hint():
-    assert "song-plats" in MUSIC_JS, "前端没展示平台来源"
+    # 2026-12-21：类名 song-plats 改为 song-plat（平台胶囊，语义更准），断言同步
+    assert "song-plat" in MUSIC_JS, "前端没展示平台来源"
     assert "src-btn" in MUSIC_JS, "多源时没有「N 源」入口"
-    assert ".song-plats" in CSS and ".src-btn" in CSS, "缺对应样式"
+    assert ".song-plat" in CSS and ".src-btn" in CSS, "缺对应样式"
 
 
 def test_src_badge_counts_platforms_not_raw_source_rows():

@@ -239,13 +239,10 @@ def _theme_block(header_re):
 def test_solid_semantic_controls_use_theme_on_colors():
     """2026-12-17 真机遗留：旧实色组件借用了固定白字 --md-on-filled，
     手动/自动暗色下浅底白字只有 1.5~2.0:1。必须改用成对的 --md-on-*。"""
+    # 2026-12-21：Toast 改 Semi 观感（surface 容器底 + text-primary 字 + 语义色圆点），
+    # 不再是彩色实底实字，从本表移除，另由 test_toast_semi_surface_contract 验证。
     want = {
         ".search-btn": ("var(--primary)", "var(--md-on-primary)"),
-        ".toast": ("", "var(--md-on-primary)"),
-        ".toast.success": ("var(--success)", "var(--md-on-success)"),
-        ".toast.error": ("var(--error)", "var(--md-on-error)"),
-        ".toast.info": ("var(--primary)", "var(--md-on-primary)"),
-        ".toast.warning": ("var(--warning)", "var(--md-on-warning)"),
         ".ui-modal-ok": ("var(--primary)", "var(--md-on-primary)"),
         ".ui-modal-ok.danger": ("var(--error)", "var(--md-on-error)"),
     }
@@ -258,6 +255,21 @@ def test_solid_semantic_controls_use_theme_on_colors():
         else:
             assert "var(--md-on-primary)" in body and "var(--md-on-filled)" not in body, body.strip()
         assert fg in body, f"{sel} 应配 {fg}：{body.strip()}"
+
+
+def test_toast_semi_surface_contract():
+    """2026-12-21：Toast 改 Semi 观感——surface 容器底 + 主题文字色 + 语义圆点，
+    不再是彩色实底。字色走 text-primary（暗色自动变白），对比度优于旧实色方案。"""
+    body = _rule_body(".toast")
+    assert "background: var(--surface)" in body, "Toast 底色应取 surface 容器"
+    assert "color: var(--text-primary)" in body, "Toast 字色应取主题文字色"
+    assert "border: 1px solid var(--border)" in body, "Toast 应有 1px 描边"
+    dot = _rule_body(".toast::before")
+    assert "width: 8px" in dot and "border-radius: 50%" in dot, "Toast 应有 8px 语义圆点"
+    for tone, var in (("success", "--success"), ("error", "--error"),
+                      ("info", "--primary"), ("warning", "--warning")):
+        rb = _rule_body(".toast.%s::before" % tone)
+        assert "var(%s)" % var in rb, "Toast %s 圆点应取 %s" % (tone, var)
 
 
 def test_hover_and_focus_keep_theme_on_semantics():

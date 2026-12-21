@@ -22,7 +22,8 @@ def _label(label_text):
 
 
 def test_save_labels_correct():
-    for item in ("下载目录", "最大并发下载数", "历史记录最大保留条数"):
+    # 2026-12-21：历史记录条数高级项已从通用页删除（面向小白，用不上）
+    for item in ("下载目录", "最大并发下载数"):
         row = _label(item)
         assert "eff-save" in row, f"{item} 没标「保存后生效」"
         assert "保存后生效" in row, f"{item} 文案不对"
@@ -30,7 +31,8 @@ def test_save_labels_correct():
 
 
 def test_restart_labels_kept():
-    for item in ("文件重名策略", "日志级别"):
+    # 2026-12-21：日志级别高级项已删除，仅剩文件重名策略标「需重启」
+    for item in ("文件重名策略",):
         row = _label(item)
         assert "eff-restart" in row and "需重启" in row, f"{item} 的「需重启」被误删"
 

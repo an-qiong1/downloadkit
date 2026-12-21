@@ -21,28 +21,22 @@ MUSIC = (STATIC / "js" / "music.js").read_text(encoding="utf-8")
 RESOURCE = (STATIC / "js" / "resource.js").read_text(encoding="utf-8")
 
 
-def test_music_page_has_clickable_examples():
-    """音乐页首屏有可点示例 chip，且带 data-example"""
-    block = HTML.split('id="music-examples"')[1].split("</div>")[0]
-    chips = re.findall(r'class="quick-chip"[^>]*data-example="([^"]+)"', block)
-    assert len(chips) >= 2, f"音乐页示例 chip 不足 2 个：{chips}"
-    assert all(c.strip() for c in chips), "示例 chip 有空值"
+def test_music_page_has_no_examples():
+    """音乐页不再放「试试」示例 chip"""
+    assert 'id="music-examples"' not in HTML, "音乐页示例容器应已移除"
 
 
-def test_resource_page_has_clickable_examples():
-    """资源页首屏有可点示例 chip，填的是真实链接"""
+def test_resource_page_has_no_examples_keeps_tip():
+    """资源页不再放「试试」示例 chip，但保留「每行一个链接」提示"""
+    assert 'class="quick-chip"' not in HTML, "示例 chip 应已全部移除"
     block = HTML.split('id="resource-examples"')[1].split("</div>")[0]
-    chips = re.findall(r'class="quick-chip"[^>]*data-example="([^"]+)"', block)
-    assert len(chips) >= 2, f"资源页示例 chip 不足 2 个：{chips}"
-    assert all(c.startswith("https://") for c in chips), f"资源页示例应是链接：{chips}"
+    assert "quick-examples-tip" in block, "引导区缺多行规则提示"
 
 
-def test_example_chips_are_bound():
-    """两个 JS 都绑定了示例 chip 点击：填入例子"""
-    assert "#music-examples .quick-chip" in MUSIC, "music.js 没绑示例 chip"
-    assert "getAttribute('data-example')" in MUSIC, "music.js 没读 data-example"
-    assert "#resource-examples .quick-chip" in RESOURCE, "resource.js 没绑示例 chip"
-    assert "getAttribute('data-example')" in RESOURCE, "resource.js 没读 data-example"
+def test_example_chips_not_bound():
+    """示例 chip 移除后，两个 JS 不再绑定 chip 点击"""
+    assert "#music-examples .quick-chip" not in MUSIC, "music.js 仍绑示例 chip"
+    assert "#resource-examples .quick-chip" not in RESOURCE, "resource.js 仍绑示例 chip"
 
 
 def test_resource_hint_removed_rule_merged():
