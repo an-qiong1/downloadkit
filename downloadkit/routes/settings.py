@@ -34,7 +34,7 @@ async def api_version():
         root = Path(sys.executable).resolve().parent
     else:
         root = Path(__file__).resolve().parent.parent.parent
-    version = "0.9.0"
+    version = "0.9.1"
     commit = "unknown"
     build_time = "unknown"
     try:

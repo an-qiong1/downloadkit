@@ -8,7 +8,7 @@
 | 项 | 现状 |
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。**2026-12-07 用户确认 UI 收工**：订阅卡/设置页/侧边栏全量 MD3 化，选集弹窗（盗版影视遗留）已删；UI 阶段文档已归档至 [archive/planning](archive/planning/) 与 [archive/handoff](archive/handoff/)。最新变更见 `CHANGELOG.md` |
-| 软件 | v0.9.0（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例）。0.9.0 含双平台账号歌单、网易云 VIP 320k 直链、逐首试听与 Windows 交互对齐（详见 `CHANGELOG.md`） |
+| 软件 | v0.9.1（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例）。0.9.1 为审查修复版（19 个 bug），此前 0.9.0 含双平台账号歌单、网易云 VIP 320k 直链、逐首试听与 Windows 交互对齐（详见 `CHANGELOG.md`） |
 | 浏览器插件 | v0.5.1（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；抖音页面识别/悬停/批量保留；通用网页仅有限识别/媒体嗅探（v0.5.0 功能，manifest 版本号未升）；agent 端点仅支持抖音，music/generic 未支持时给出明确提示；native host 在 `native-host/` |
 | 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准（2026-12-15 第四轮收尾 1856 passed / 6 skipped / 0 failed，同一命令连续两次数字一致）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
 | 插件真机闭环 | **2026-12-18 已端到端验通**：真实 Edge 加载真实插件 v0.5.1，B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」，探针 `scripts/probe/plugin_e2e_loop_probe.py` / `plugin_douyin_e2e_probe.py`；抖音真视频首次验通。Edge MV3 无法静默重载，用户自己 Edge 档仍需手动点一次「重新加载」 |
@@ -81,7 +81,7 @@
 
 ### 双版本号口径
 
-18. 插件 v0.5.1 = `extension/manifest.json` + popup footer；软件 v0.9.0 = `pyproject.toml` / cli / index.html / installer。两套独立，别混。
+18. 插件 v0.5.1 = `extension/manifest.json` + popup footer；软件 v0.9.1 = `pyproject.toml` / cli / index.html / installer。两套独立，别混。
 
 ### 软件 UI 口径（2026-12-07 收工）
 

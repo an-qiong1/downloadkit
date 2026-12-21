@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### 0.9.1：审查修复 19 个 bug（2026-12-21）
+
+- **订阅**：YouTube 订阅建基线后检查必失败（裸频道 ID 拼成 `UCxxx/videos`）已修；backfill「往回补 N 个」对 B站 bvid / YouTube 视频 ID 累计上限失效已修（排序键口径）。
+- **自动更新**：SHA256 校验因 GitHub 资产 url 返回 JSON 而恒空（改用 browser_download_url + octet-stream）；升级后版本号停在旧版（替换脚本同步写 BUILD_INFO.json）；托盘/headless 模式自更新必然失败（退出前绕过托盘拦截）；rc/beta 预发布版本无法比较大小；删了更新缓存后 frozen 误报成源码模式。均修复。
+- **浏览器/队列**：引擎预检漏查 playwright 包导致「引擎正常」假象（预检补包检查）；取消排队中的 pending 任务仍会被下载（执行前补取消检查）；视频取消/暂停后前端无限轮询（补终态）；大歌单逐首全量写状态文件 O(n²) 卡事件循环（改批量落盘）。
+- **系统右键**：旧版残留菜单键清理分支被跳过、删除失败仍报「已关闭」、注册表写失败但配置已落盘导致状态不一致；另修 `_delete_tree` 删除失败时死循环。均修复。
+- **前端**：resource/collections/queue/两个登录 js 改了未升缓存戳；更新说明元素被删导致发布说明不显示；切设置页不再刷新登录态；缺 ffprobe 时 `ensureFfmpeg` 不触发下载确认。均修复。
+- **验证**：新增 22 项回归测试，全量 pytest 2653 passed / 6 skipped；提交 `2c4a018a`。
+
 ### M1–M4 功能落地与 M5 统一验收收口（2026-12-21）
 
 - **范围变更**：用户明确以后只发完整版，不再分精简版/完整版；ffmpeg/ffprobe 随包内置、开箱即用。`build/build-release.ps1` 收敛为无参数 full-only 构建，产物/BUILD_INFO 均标记 `edition=full`、`bundled_ffmpeg=true`；先前 12-20 的 `_lite` 产物作废删除。运行时按需下载代码保留为内置 ffmpeg 缺失时的兜底。
