@@ -271,6 +271,7 @@ def test_status_before_registration(wreg):
         entry = status["entries"][name]
         assert entry == {
             "registered": False,
+            "key_exists": False,
             "label": "",
             "command": "",
             "key": f"HKCU\\Software\\Classes\\{rel}",
@@ -307,6 +308,7 @@ def test_enable_writes_exactly_four_hkcu_menu_keys(wreg):
         entry = result["entries"][name]
         assert entry == {
             "registered": True,
+            "key_exists": True,
             "label": label,
             "command": command,
             "key": f"HKCU\\{full}",
@@ -393,6 +395,17 @@ def test_disable_is_idempotent(wreg):
     assert first["ok"] is True and second["ok"] is True
     assert second["enabled"] is False
     assert wreg.flatten() == snapshot
+
+
+def test_disable_reports_failure_when_registry_delete_blocked(wreg):
+    """回归：注册表删除失败不能恒报「已关闭」——回读发现残留键必须报失败。"""
+    assert si.set_enabled(True)["enabled"] is True
+    wreg.fail_writes = lambda op, hive, path: (
+        OSError("access denied") if op == "DeleteKey" else None
+    )
+    result = si.set_enabled(False)
+    assert result["ok"] is False
+    assert "残留" in result["message"]
 
 
 def test_status_reports_partial_registration_as_not_enabled(wreg):

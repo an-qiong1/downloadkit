@@ -144,7 +144,29 @@ class TestDownloadQueue:
         # 取消任务
         queue.cancel_task("test-5")
         assert queue.is_cancelled("test-5") is True
-    
+
+    @pytest.mark.asyncio
+    async def test_cancelled_pending_task_not_executed(self):
+        """回归：取消排队中的 pending 任务后，取出派发不应再跑 download_func。"""
+        queue = DownloadQueue()
+        ran = {"ok": False}
+
+        async def download(task):
+            ran["ok"] = True
+
+        task = await queue.add_task(
+            task_id="cancel-pending",
+            url="https://example.com/file.mp4",
+            platform="test",
+            title="测试",
+            download_func=download,
+        )
+        queue.cancel_task("cancel-pending")
+        # 模拟 start() 取出后派发
+        await queue._process_task(task, download)
+        assert ran["ok"] is False, "取消后仍执行了下载函数"
+        assert task.status == TaskStatus.CANCELLED
+
     def test_nonexistent_task(self):
         """测试不存在的任务"""
         queue = DownloadQueue()

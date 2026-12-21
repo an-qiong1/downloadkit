@@ -174,20 +174,20 @@ def _release_handler(release, sha_text: str | None = None):
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("1.2.3", ((1, 2, 3), 1)),
-        ("v1.2.3", ((1, 2, 3), 1)),
-        ("V2.0.0", ((2, 0, 0), 1)),
-        ("1.2", ((1, 2, 0), 1)),
-        ("1", ((1, 0, 0), 1)),
-        (" 0.9.0 ", ((0, 9, 0), 1)),
-        ("1.2.3.4", ((1, 2, 3, 4), 1)),
-        ("1.2.3-rc1", ((1, 2, 3), 0)),
-        ("1.2.3-beta.2", ((1, 2, 3), 0)),
-        ("1.2.3alpha", ((1, 2, 3), 0)),
-        ("2.0.0-dev1", ((2, 0, 0), 0)),
-        ("1.2.3-pre", ((1, 2, 3), 0)),
-        ("1.0.0+5", ((1, 0, 0), 1)),
-        ("1.0.0.1", ((1, 0, 0, 1), 1)),
+        ("1.2.3", ((1, 2, 3), (2, 0))),
+        ("v1.2.3", ((1, 2, 3), (2, 0))),
+        ("V2.0.0", ((2, 0, 0), (2, 0))),
+        ("1.2", ((1, 2, 0), (2, 0))),
+        ("1", ((1, 0, 0), (2, 0))),
+        (" 0.9.0 ", ((0, 9, 0), (2, 0))),
+        ("1.2.3.4", ((1, 2, 3, 4), (2, 0))),
+        ("1.2.3-rc1", ((1, 2, 3), (0, 1))),
+        ("1.2.3-beta.2", ((1, 2, 3), (-1, 2))),
+        ("1.2.3alpha", ((1, 2, 3), (-2, 0))),
+        ("2.0.0-dev1", ((2, 0, 0), (-4, 1))),
+        ("1.2.3-pre", ((1, 2, 3), (-3, 0))),
+        ("1.0.0+5", ((1, 0, 0), (2, 0))),
+        ("1.0.0.1", ((1, 0, 0, 1), (2, 0))),
     ],
 )
 def test_parse_version_valid(text, expected):
@@ -229,7 +229,11 @@ def test_parse_version_invalid_returns_none(text):
         ("1.0.0-rc1", "0.9.0", True),
         ("1.0.0-rc1", "1.0.0", False),
         ("1.0.0", "1.0.0-rc1", True),
-        ("1.0.0-beta", "1.0.0-alpha", False),
+        ("1.0.0-beta", "1.0.0-alpha", True),
+        ("1.0.0-rc2", "1.0.0-rc1", True),
+        ("1.0.0-rc1", "1.0.0-rc2", False),
+        ("1.0.0-rc1", "1.0.0-beta2", True),
+        ("1.0.0-beta2", "1.0.0-beta10", False),
     ],
 )
 def test_is_newer_version_semver_cases(latest, current, expected):
@@ -2048,7 +2052,8 @@ def test_install_update_frozen_writes_script_and_launches_powershell(monkeypatch
     assert body.count(b"\n") == body.count(b"\r\n")
     text = raw.decode("utf-8-sig")
     expected = updater.build_apply_script(
-        str(current_exe.resolve()), str(new_path.resolve()), os.getpid()
+        str(current_exe.resolve()), str(new_path.resolve()), os.getpid(),
+        version="9.9.9",
     )
     assert text.replace("\r\n", "\n") == expected
     assert '$backup = "$exe.old"' in text
@@ -2216,3 +2221,44 @@ def test_install_update_reports_launch_failure(monkeypatch, tmp_path):
     assert updater._STATE["error"] == ""
     assert current_exe.read_bytes() == b"MZ-old"
     assert new_path.read_bytes().startswith(b"MZ")
+
+
+def test_build_apply_script_updates_build_info_version():
+    """修复回归：替换脚本必须同步写 BUILD_INFO.json 的 version，
+    否则打包态版本号永远停在旧版、反复提示更新。"""
+    exe = r"C:\Program Files\DownloadKit\DownloadKit.exe"
+    new = r"C:\Users\Alice\AppData\Local\DownloadKit\updates\new.exe"
+    script = updater.build_apply_script(exe, new, 99, version="0.9.1")
+    assert "BUILD_INFO.json" in script
+    assert "$info.version = '0.9.1'" in script
+    assert "ConvertFrom-Json" in script
+    # 成功块里、启动新 exe 之前更新版本号
+    success_start = script.index("if ($ok) {")
+    rollback_start = script.index(
+        "if (-not (Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $backup)) {")
+    success_block = script[success_start:rollback_start]
+    assert success_block.index("$info.version") < success_block.index("Start-Process -FilePath $exe")
+
+
+def test_build_apply_script_without_version_unchanged():
+    """不传 version 时保持旧行为（测试/源码态兼容）。"""
+    exe = r"C:\Program Files\DownloadKit\DownloadKit.exe"
+    new = r"C:\Users\Alice\Downloads\new.exe"
+    script = updater.build_apply_script(exe, new, 99)
+    assert "BUILD_INFO.json" not in script
+
+
+def test_status_snapshot_keeps_frozen_when_cache_file_missing(monkeypatch, tmp_path):
+    """回归：删了更新缓存后那次快照不能把 frozen 误报成 False。"""
+    exe = tmp_path / "DownloadKit.exe"
+    exe.write_bytes(b"MZ")
+    _set_frozen(monkeypatch, exe)
+    missing = tmp_path / "gone.exe"
+    updater._set_state(
+        status="downloaded", update_available=True,
+        asset_url=EXE_URL, downloaded_path=str(missing),
+    )
+    snap = updater.get_status_snapshot()
+    assert snap["frozen"] is True
+    assert snap["status"] == "available"
+    assert snap["can_self_update"] is True

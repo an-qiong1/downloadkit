@@ -208,5 +208,12 @@ async def fetch_channel(channel_url: str, pages: int = 3) -> YouTubeCreator:
     url = (channel_url or "").strip()
     if not url:
         raise YouTubeChannelError("频道链接不能为空")
+    # 订阅库里存的是裸频道 ID（UCxxx，见 subscription_service._add_youtube），
+    # 而 _fetch_sync 要的是完整 URL（它会拼 "/videos"）。裸 ID 直接传进来会被
+    # yt-dlp 当 generic 链接报 "[generic] UCxxx/videos is not a valid URL"。
+    # extract_channel 同时认裸 ID 与完整 URL，并剥掉 /videos 等尾缀，统一规范化。
+    normalized = extract_channel(url)
+    if normalized:
+        url = normalized
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, _fetch_sync, url, pages)

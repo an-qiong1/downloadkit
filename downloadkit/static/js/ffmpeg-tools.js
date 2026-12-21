@@ -211,7 +211,10 @@
   function ensureFfmpeg(featureLabel) {
     if (ensurePromise) return ensurePromise;
     ensurePromise = api('/api/tools/ffmpeg/status').then(function(st) {
-      if (st && st.ffmpeg_available) return true;
+      // 必须 ffmpeg 和 ffprobe 都就位才放行：后端 ready = ffmpeg_path and
+      // ffprobe_path，且明确暴露 ffprobe_available。只看 ffmpeg_available
+      // 会在「有 ffmpeg 无 ffprobe」时跳过下载确认，随后时长/码率探测静默失效。
+      if (st && (st.ready === true || (st.ffmpeg_available && st.ffprobe_available))) return true;
       var mb = (st && st.approx_size_mb) || 114;
       var label = featureLabel || '此功能';
       var message = label + '需要 ffmpeg（约 ' + mb + ' MB）。完整版便携包本应自带，当前没有找到。\n\n' +

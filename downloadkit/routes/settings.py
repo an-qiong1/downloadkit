@@ -214,6 +214,20 @@ async def api_settings_update(req: SettingsUpdateRequest):
         config["cookie"] = req.cookie
     if not config:
         return {"status": "ok"}
+    # 系统右键菜单（M3）：先写/清理 HKCU，成功后再落盘配置。
+    # 失败时抛 500 且不写配置，避免「配置显示已开、菜单没装上」的状态不一致。
+    if req.general is not None and "system_context_menu" in req.general:
+        try:
+            from downloadkit import shell_integration as _shell_mod
+            if _shell_mod.is_windows():
+                res = _shell_mod.set_enabled(bool(req.general.get("system_context_menu")))
+                if not res.get("ok"):
+                    raise HTTPException(500, res.get("message") or "更新系统右键菜单失败")
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.warning(f"更新系统右键菜单失败: {e}")
+            raise HTTPException(500, f"更新系统右键菜单失败：{e}")
     save_config(config)
     # 如果更新了 general 部分，同步 history_max_records
     if req.general is not None:
@@ -242,17 +256,4 @@ async def api_settings_update(req: SettingsUpdateRequest):
                 _clipboard_mod.clipboard_monitor.set_enabled(bool(req.general.get("clipboard_watch")))
             except Exception as e:
                 logger.warning(f"更新剪贴板感知开关失败: {e}")
-        # 系统右键菜单（M3）：保存后立即写/清理 HKCU
-        if "system_context_menu" in req.general:
-            try:
-                from downloadkit import shell_integration as _shell_mod
-                if _shell_mod.is_windows():
-                    res = _shell_mod.set_enabled(bool(req.general.get("system_context_menu")))
-                    if not res.get("ok"):
-                        raise HTTPException(500, res.get("message") or "更新系统右键菜单失败")
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.warning(f"更新系统右键菜单失败: {e}")
-                raise HTTPException(500, f"更新系统右键菜单失败：{e}")
     return {"status": "ok", "settings": load_config()}

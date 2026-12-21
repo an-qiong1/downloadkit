@@ -183,7 +183,7 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
     # 的全局额度，反之亦然。
     lane_name = f"batch:{task_id}"
 
-    async def _enqueue_one(song, idx: int):
+    async def _enqueue_one(song, idx: int, persist: bool = True):
         """把「第 idx 首」放进队列（初次入队与补下失败项共用）。"""
         dl_func = _make_batch_download_func(song, idx, task_id)
         await download_queue.add_task(
@@ -209,10 +209,14 @@ async def api_playlist_batch_download(req: PlaylistBatchDownloadRequest):
                 "batch_tid": task_id,
                 "lane_size": batch_size,
             },
+            persist=persist,
         )
 
+    # 大歌单逐首入队：跳过逐条全量落盘，循环结束后统一写一次，
+    # 避免 O(n²) 重写状态文件卡死事件循环（几百首时尤其明显）。
     for idx, song in enumerate(pl.songs):
-        await _enqueue_one(song, idx)
+        await _enqueue_one(song, idx, persist=False)
+    download_queue.persist_now()
 
     logger.info(
         f"[Playlist Batch] {pl.name}: {total} 首, 并发={batch_size}, "

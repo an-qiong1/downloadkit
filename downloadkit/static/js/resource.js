@@ -783,6 +783,16 @@
         btn.innerHTML = iconHtml + '下载失败';
         lucide.createIcons();
         toast('下载失败：' + (info.error || '未知错误'), 'error');
+      } else if (info.status === 'cancelled' || info.status === 'paused') {
+        // 取消/暂停是终态：必须停止轮询并恢复按钮，否则按钮永远卡在
+        // 「下载中 xx%」且每 1.5s 无限请求（后端已返回 cancelled/paused，
+        // 但旧逻辑只认 done/failed，其余一律走 else 递归 setTimeout）。
+        btn.disabled = false;
+        btn.classList.remove('is-done');
+        btn.innerHTML = iconHtml + (info.status === 'cancelled' ? '已取消' : '已暂停');
+        lucide.createIcons();
+        toast(info.status === 'cancelled' ? '下载已取消' : '下载已暂停', 'info');
+        return;  // 不再递归轮询
       } else {
         // 后端 GET /api/video/{id} 现在会合并队列任务的实时进度：
         // 有总大小就显示百分比（封顶 99%，100% 留给「已下载」），
@@ -844,6 +854,10 @@
         if (state.activeTab === 'downloads' && state.downloadView === 'files') refreshFiles();
       } else if (info.status === 'failed') {
         toast('批量下载失败', 'error');
+      } else if (info.status === 'cancelled' || info.status === 'paused') {
+        // 取消/暂停是终态：停止轮询，否则无限请求（同单作品链路）
+        toast(info.status === 'cancelled' ? '批量下载已取消' : '批量下载已暂停', 'info');
+        return;
       } else {
         // 进度只在变化时提示（原来每 2s 弹一条、存活 3s，进度 toast 刷屏挡界面）
         var progress = info.completed + '/' + info.total;

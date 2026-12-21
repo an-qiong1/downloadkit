@@ -530,7 +530,7 @@ async def _apply_backfill(rec: dict, video_ids: list[str], watermark: str,
             target = int(raw)
         except (TypeError, ValueError):
             target = 0
-        already = store.count_backfilled(sec_uid, watermark)
+        already = store.count_backfilled(sec_uid, watermark, order_keys=order_keys)
         remaining = max(0, target - already)
         if remaining <= 0:
             return {"backfilled": 0, "left": 0, "task_ids": []}

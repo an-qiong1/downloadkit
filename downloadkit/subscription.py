@@ -365,7 +365,8 @@ def list_backfill_candidates(sec_uid: str, aweme_ids: list[str],
     return out
 
 
-def count_backfilled(sec_uid: str, watermark: str) -> int:
+def count_backfilled(sec_uid: str, watermark: str,
+                     order_keys: Optional[dict] = None) -> int:
     """水位线之下已经入队补下的作品数。
 
     backfill_n 的 N 是**累计上限**，不是每轮上限 —— 没有这个计数，
@@ -374,6 +375,10 @@ def count_backfilled(sec_uid: str, watermark: str) -> int:
     Args:
         sec_uid: 创作者 ID
         watermark: 基线水位线
+        order_keys: 可选，作品 ID → 排序键映射（B站 pubdate / YouTube 时间戳）。
+            与 list_backfill_candidates 同一口径：非数字 ID（bvid / 视频 ID）
+            必须用排序键判断，否则 int(aweme_id) 抛 ValueError 被跳过，
+            本函数恒返回 0，累计上限失效。
 
     Returns:
         水位线之下、task_id 非空的作品数
@@ -392,10 +397,12 @@ def count_backfilled(sec_uid: str, watermark: str) -> int:
             (sec_uid,),
         ).fetchall()
 
+    keys = order_keys or {}
     n = 0
     for r in rows:
+        aid = r["aweme_id"]
         try:
-            if int(r["aweme_id"]) <= wm:
+            if int(keys.get(aid, aid)) <= wm:
                 n += 1
         except (TypeError, ValueError):
             continue

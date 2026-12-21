@@ -14,6 +14,15 @@ from ..logger import get_logger
 logger = get_logger("douyin_browser")
 
 
+def playwright_importable() -> bool:
+    """playwright Python 包是否可导入（浏览器驱动是否就位）。"""
+    try:
+        from playwright.async_api import async_playwright  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 def check_browser_available() -> tuple[bool, str]:
     """预检抖音浏览器后端能否启动（不真启动，避免卡顿）。
 
@@ -26,6 +35,17 @@ def check_browser_available() -> tuple[bool, str]:
         available=False 时 detail=缺什么 + 怎么装。
     """
     import os, glob
+
+    # 0) 先确认 playwright Python 包可导入 —— 只有浏览器内核、没有驱动包
+    # 照样起不来（_browser.start() 会抛「缺少 playwright 依赖」）。此前本函数
+    # 只看 Edge/Chromium 二进制，前端据此显示「引擎正常」，实际订阅检查报缺
+    # 依赖，正是用户遇到的假阴性。
+    if not playwright_importable():
+        return False, (
+            "缺少 playwright 依赖包。请在项目目录执行 "
+            "pip install -e \".[browser]\" 后重启；"
+            "打包版请更新到内置 playwright 的最新版本。"
+        )
 
     # 1) 系统 Edge（Playwright channel="msedge" 在 win32 找的就是这几个位置）
     for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):

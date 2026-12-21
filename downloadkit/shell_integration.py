@@ -80,16 +80,23 @@ def _delete_tree(rel: str) -> None:
     def _delete(hive, subkey: str) -> None:
         try:
             with wr.OpenKey(hive, subkey, 0, wr.KEY_READ | wr.KEY_WRITE) as key:
+                # 先把子键名一次性收集全再逐个删：不能边 EnumKey(0) 边删，
+                # 否则某子键删除失败（权限/占用）时它仍在 index 0，循环会永远
+                # 重试同一个子键形成死循环（关闭右键菜单卡死）。
+                children = []
+                i = 0
                 while True:
                     try:
-                        child = wr.EnumKey(key, 0)
+                        children.append(wr.EnumKey(key, i))
                     except OSError:
                         break
-                    _delete(hive, subkey + "\\" + child)
+                    i += 1
         except FileNotFoundError:
             return
         except OSError:
             return
+        for child in children:
+            _delete(hive, subkey + "\\" + child)
         try:
             wr.DeleteKey(hive, subkey)
         except OSError:
@@ -101,10 +108,12 @@ def _delete_tree(rel: str) -> None:
 def _entry_status(rel: str, expected_command: str | None = None) -> dict:
     wr = _winreg()
     full = rf"{MENU_ROOT}\{rel}"
-    out = {"registered": False, "label": "", "command": "", "key": f"HKCU\\{full}"}
+    out = {"registered": False, "key_exists": False, "label": "", "command": "",
+           "key": f"HKCU\\{full}"}
     try:
         with wr.OpenKey(wr.HKEY_CURRENT_USER, full) as key:
             label, _ = wr.QueryValueEx(key, "")
+        out["key_exists"] = True
         with wr.OpenKey(wr.HKEY_CURRENT_USER, full + r"\command") as key:
             command, _ = wr.QueryValueEx(key, "")
         out["label"] = str(label or "")
@@ -145,7 +154,18 @@ def set_enabled(enabled: bool) -> dict:
         for _name, rel, _label, _arg in _KEY_SPECS:
             _delete_tree(rel)
         result = get_status()
-        result.update({"ok": True, "message": "已关闭系统右键集成"})
+        # 回读校验：_delete_tree 内部的 DeleteKey 失败会被吞掉，不能据此
+        # 恒报成功。只要还有任一菜单键残留，就如实报失败，避免前端显示
+        # 「已关闭」而资源管理器菜单仍在。
+        leftover = [name for name, item in (result.get("entries") or {}).items()
+                    if item.get("key_exists")]
+        if leftover:
+            result.update({
+                "ok": False,
+                "message": f"关闭失败，注册表仍有残留菜单项：{', '.join(leftover)}",
+            })
+        else:
+            result.update({"ok": True, "message": "已关闭系统右键集成"})
         return result
 
     prefix, icon = _launcher()

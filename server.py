@@ -535,8 +535,11 @@ async def startup_event():
             if want_menu:
                 _shell_mod.set_enabled(True)
             elif menu_state.get("enabled") or any(
-                item.get("registered") for item in (menu_state.get("entries") or {}).values()
+                item.get("key_exists") for item in (menu_state.get("entries") or {}).values()
             ):
+                # 只要注册表里还留着任一右键菜单键（哪怕是旧版失效路径），
+                # 用户关了开关就该清掉。用 registered 判断会漏掉旧路径残留键
+                # （registered=False），导致菜单仍显示、开关形同虚设。
                 _shell_mod.set_enabled(False)
     except Exception as e:
         logger.warning(f"初始化剪贴板感知/系统右键失败（不影响启动）: {e}")

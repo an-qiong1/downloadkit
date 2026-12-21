@@ -155,6 +155,10 @@ class DownloadQueue:
         """外部协程登记的任务 / 未声明 task_kind 的任务不落盘。"""
         return bool(getattr(task, "task_kind", "") and not getattr(task, "_external", False))
 
+    def persist_now(self) -> None:
+        """立即落盘一次（批量入队等场景跳过逐条落盘后统一调用）。"""
+        self._persist(force=True)
+
     def _persist(self, force: bool = True) -> None:
         """把未完成的可恢复任务写入状态文件；进度更新默认节流（~1.5s）。"""
         if not self._persist_enabled or self._state_path is None:
@@ -338,13 +342,14 @@ class DownloadQueue:
             self._persist(force=True)
         return summary
 
-    async def add_task(self, task_id: str, url: str, platform: str, 
+    async def add_task(self, task_id: str, url: str, platform: str,
                        title: str, download_func: Callable,
                        lane: str = "", lane_size: int | None = None,
-                       task_kind: str = "", payload: dict | None = None) -> DownloadTask:
+                       task_kind: str = "", payload: dict | None = None,
+                       persist: bool = True) -> DownloadTask:
         """
         添加下载任务到队列
-        
+
         Args:
             task_id: 任务ID
             url: 下载URL
@@ -356,7 +361,10 @@ class DownloadQueue:
             task_kind: 可恢复任务类型（如 music / video / video_batch /
                        playlist_song / subscription_video），留空则不持久化
             payload: 重建下载函数所需的 JSON 可序列化参数
-        
+            persist: 是否立即落盘。大歌单逐首入队时传 False、循环结束后
+                     统一 persist 一次，避免每加一首就全量重写状态文件
+                     （O(n²) 卡死事件循环）。
+
         Returns:
             DownloadTask 对象
         """
@@ -378,7 +386,8 @@ class DownloadQueue:
         )
         self.active_tasks[task_id] = task
         await self.queue.put((task, download_func))
-        self._persist(force=True)
+        if persist:
+            self._persist(force=True)
         return task
     
     async def start(self):
@@ -434,6 +443,15 @@ class DownloadQueue:
             # 新对象被饿死。
             task._limiter = limiter
         try:
+            # 取消一个仍在队列里排队（pending）的任务时，cancel_task 只把它
+            # 加进 _cancelled_tasks，没法从 asyncio.Queue 里移除。这里在真正
+            # 执行下载前再检查一次，避免取消后仍跑完十几秒的浏览器解析/下载。
+            if task.task_id in self._cancelled_tasks:
+                task.status = TaskStatus.CANCELLED
+                task.updated_at = time.time()
+                self._cancelled_tasks.discard(task.task_id)
+                self._persist(force=True)
+                return
             task.status = TaskStatus.DOWNLOADING
             task.updated_at = time.time()
             self._persist(force=True)

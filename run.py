@@ -1077,9 +1077,20 @@ def main():
 
     window.events.closing += _on_closing
     window.events.closed += _on_closed
-    # 自动更新替换程序前，由后端调用它关闭窗口，走正常退出与清理流程
+    # 自动更新替换程序前，由后端调用它关闭窗口，走正常退出与清理流程。
+    # 关键：必须先置 really_quit=True 再 destroy —— 否则开启「关闭=最小化到
+    # 托盘」或 headless 常驻时，_on_closing 会把 destroy 拦截成 hide，进程
+    # 不退出，替换脚本 Wait-Process 超时后 exe 仍被占用，更新静默失败。
+    def _exit_for_update():
+        _tray_state["really_quit"] = True
+        try:
+            window.destroy()
+        except Exception:
+            log(f"更新退出调用 window.destroy 失败:\n{traceback.format_exc()}")
+            server_obj.should_exit = True
+
     try:
-        server.set_exit_hook(window.destroy)
+        server.set_exit_hook(_exit_for_update)
     except Exception as e:
         log(f"注册自动更新退出钩子失败（不影响使用）: {e}")
     # 注册窗口唤醒钩子：二次启动的新进程 POST /api/window/focus 时，

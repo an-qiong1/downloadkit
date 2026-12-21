@@ -162,8 +162,20 @@ def get_version_info() -> dict:
 # 版本比较
 # ------------------------------------------------------------------
 
-def parse_version(text: str) -> tuple[tuple[int, ...], int] | None:
-    """解析版本号为 (数字段, 预发布标记)；无法解析返回 None。"""
+# 预发布阶段先后：正式版 > rc > beta > alpha > pre > dev
+_STAGE_RANK = {"dev": -4, "pre": -3, "alpha": -2, "beta": -1, "rc": 0}
+
+
+def parse_version(text: str) -> tuple[tuple[int, ...], tuple[int, int]] | None:
+    """解析版本号为 (数字段, (阶段序, 阶段序号))；无法解析返回 None。
+
+    第二项是 (stage_rank, stage_seq)：
+      · 正式版 / 纯数字构建后缀 → (2, 0)，排在所有预发布之后；
+      · rc/beta/alpha 等预发布 → (_STAGE_RANK[stage], 尾随数字)，
+         stage 之间按 rc > beta > alpha 排，同 stage 按序号（rc1 < rc2）排。
+    这样 tuple 比较天然给出 semver 预发布先后顺序，不会把 rc1/rc2 或
+     alpha/beta 压成同一个值（旧实现只留 0/1 标志，预发布间无法比较）。
+    """
     raw = str(text or "").strip().lstrip("vV")
     match = re.match(r"^(\d+(?:\.\d+)*)(.*)$", raw)
     if not match:
@@ -182,11 +194,17 @@ def parse_version(text: str) -> tuple[tuple[int, ...], int] | None:
     nums = tuple(int(part) for part in core.split("."))
     while len(nums) < 3:
         nums += (0,)
-    # 预发布（rc/beta/alpha）排在同号正式版之前；纯数字构建后缀按正式版处理
-    is_prerelease = 1
-    if suffix and re.match(r"^(alpha|beta|rc|pre|dev)", suffix, re.IGNORECASE):
-        is_prerelease = 0
-    return nums, is_prerelease
+
+    stage_match = re.match(r"^(alpha|beta|rc|pre|dev)", suffix, re.IGNORECASE) if suffix else None
+    if stage_match:
+        stage = stage_match.group(1).lower()
+        tail = suffix[stage_match.end():]
+        seq_match = re.search(r"(\d+)", tail)
+        seq = int(seq_match.group(1)) if seq_match else 0
+        stage_key = (_STAGE_RANK[stage], seq)
+    else:
+        stage_key = (2, 0)  # 正式版 / 纯数字构建后缀
+    return nums, stage_key
 
 
 def is_newer_version(latest: str, current: str) -> bool:
@@ -235,12 +253,16 @@ def get_status_snapshot() -> dict:
     # 下载缓存文件被手动删除后同步清掉下载态，避免安装时才发现文件没了
     downloaded = state.get("downloaded_path") or ""
     if state.get("status") == "downloaded" and downloaded and not Path(downloaded).is_file():
+        updates = {"status": "available" if _STATE.get("update_available") else "idle",
+                   "downloaded_path": "", "downloaded_version": "",
+                   "progress": 0.0, "downloaded_bytes": 0,
+                   "message": "更新缓存文件不存在，请重新下载"}
         with _STATE_LOCK:
-            _STATE.update({"status": "available" if _STATE.get("update_available") else "idle",
-                           "downloaded_path": "", "downloaded_version": "",
-                           "progress": 0.0, "downloaded_bytes": 0,
-                           "message": "更新缓存文件不存在，请重新下载"})
-        state = dict(_STATE)
+            _STATE.update(updates)
+        # 只同步变动字段，不能整体 state = dict(_STATE)：那会把上面 232/233 行
+        # 写入的 frozen/edition（运行时真值）覆盖回 _STATE 的初值 False，
+        # 导致打包版短暂显示「源码模式」并隐藏下载按钮。
+        state.update(updates)
     state["can_self_update"] = bool(state.get("update_available") and state.get("asset_url") and state.get("frozen"))
     return state
 
@@ -363,12 +385,16 @@ def _find_sha256_from_release_assets(assets: list, target_name: str,
         if low == f"{target_name}.sha256".lower() or low in ("sha256sums.txt", "checksums.txt", "sha256sums"):
             checksum_assets.append(asset)
     for asset in checksum_assets:
-        url = str(asset.get("url") or "")
+        # GitHub Release 资产的 api url（api.github.com/.../assets/<id>）默认返回
+        # JSON 元数据，必须带 Accept: application/octet-stream 才拿文件正文；
+        # browser_download_url 则直接是正文。优先后者，url 兜底并强制 header。
+        url = str(asset.get("browser_download_url") or asset.get("url") or "")
         if not url:
             continue
+        headers = {"Accept": "application/octet-stream"}
         try:
             with _http_client(10.0, proxy) as client:
-                resp = client.get(url)
+                resp = client.get(url, headers=headers)
             if resp.status_code != 200:
                 continue
             text = resp.text
@@ -653,8 +679,34 @@ def _ps_quote(text: str) -> str:
     return "'" + str(text).replace("'", "''") + "'"
 
 
-def build_apply_script(exe_path: str, new_path: str, old_pid: int) -> str:
-    """生成等待旧进程退出→备份→替换→重启的 PowerShell 脚本。"""
+def build_apply_script(exe_path: str, new_path: str, old_pid: int,
+                       version: str = "") -> str:
+    """生成等待旧进程退出→备份→替换→重启的 PowerShell 脚本。
+
+    version 非空时，替换成功后同步把 exe 同目录 BUILD_INFO.json 的 version
+    改成新版本号 —— 打包态版本读的就是这个文件，不更新会导致升级后仍报
+    旧版本、每轮检查都判「有新版本」反复提示下载。
+    """
+    success_lines = [
+        "if ($ok) {",
+        "  Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue",
+    ]
+    if version:
+        success_lines += [
+            "  $bi = Join-Path (Split-Path -Parent $exe) 'BUILD_INFO.json'",
+            "  if (Test-Path -LiteralPath $bi) {",
+            "    try {",
+            "      $info = Get-Content -LiteralPath $bi -Raw -Encoding UTF8 | ConvertFrom-Json",
+            f"      $info.version = {_ps_quote(version)}",
+            "      $info | ConvertTo-Json -Compress | Set-Content -LiteralPath $bi -Encoding UTF8 -NoNewline",
+            "    } catch {}",
+            "  }",
+        ]
+    success_lines += [
+        "  Start-Process -FilePath $exe",
+        "  exit 0",
+        "}",
+    ]
     return "\n".join([
         "$ErrorActionPreference = 'SilentlyContinue'",
         f"$oldPid = {int(old_pid)}",
@@ -672,11 +724,7 @@ def build_apply_script(exe_path: str, new_path: str, old_pid: int) -> str:
         "    break",
         "  } catch { Start-Sleep -Milliseconds 700 }",
         "}",
-        "if ($ok) {",
-        "  Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue",
-        "  Start-Process -FilePath $exe",
-        "  exit 0",
-        "}",
+    ] + success_lines + [
         "if (-not (Test-Path -LiteralPath $exe) -and (Test-Path -LiteralPath $backup)) {",
         "  Copy-Item -LiteralPath $backup -Destination $exe -Force -ErrorAction SilentlyContinue",
         "  Start-Process -FilePath $exe",
@@ -695,6 +743,7 @@ def install_update(downloaded_path: str | None = None) -> dict:
             return get_status_snapshot()
         src = str(downloaded_path or _STATE.get("downloaded_path") or "")
         expected_sha = str(_STATE.get("asset_sha256") or "")
+        new_version = str(_STATE.get("downloaded_version") or _STATE.get("latest_version") or "")
     if not src or not Path(src).is_file():
         raise UpdateError("更新包尚未下载或文件已丢失，请重新下载")
     new_exe = Path(src).resolve()
@@ -715,7 +764,8 @@ def install_update(downloaded_path: str | None = None) -> dict:
     script_dir = _updates_dir()
     script_dir.mkdir(parents=True, exist_ok=True)
     script_path = script_dir / f"apply_update_{os.getpid()}.ps1"
-    script_text = build_apply_script(str(current_exe), str(new_exe), os.getpid())
+    script_text = build_apply_script(str(current_exe), str(new_exe), os.getpid(),
+                                     version=new_version)
     script_path.write_text(script_text, encoding="utf-8-sig", newline="\r\n")
     try:
         subprocess.Popen(
