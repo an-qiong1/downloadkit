@@ -7,6 +7,48 @@ from PyInstaller.utils.hooks import collect_all
 # Use cwd() because __file__ is not available in PyInstaller 6.x exec namespace
 project_root = Path.cwd()
 
+# 版本资源（2026-12-23 验收 P3-2）：打包时按 pyproject.toml 版本号生成 PyInstaller
+# version file，写入 exe 的 FileVersion/ProductVersion/FileDescription/ProductName，
+# 右键 exe → 属性 → 详细信息 可见版本号。生成到 build/downloadkit/（已 gitignore）。
+import tomllib as _tomllib
+
+_app_version = _tomllib.loads(
+    (project_root / 'pyproject.toml').read_text(encoding='utf-8')
+)['project']['version']
+_ver_parts = [int(p) for p in _app_version.split('.') if p.isdigit()]
+_ver_tuple = tuple((_ver_parts + [0, 0, 0, 0])[:4])
+_version_info_file = project_root / 'build' / 'downloadkit' / 'version_info.txt'
+_version_info_file.parent.mkdir(parents=True, exist_ok=True)
+_version_info_file.write_text(f"""# UTF-8
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers={_ver_tuple},
+    prodvers={_ver_tuple},
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo(
+      [
+        StringTable(
+          '040904B0',
+          [StringStruct('CompanyName', 'DownloadKit'),
+          StringStruct('FileDescription', 'DownloadKit'),
+          StringStruct('FileVersion', '{_app_version}'),
+          StringStruct('InternalName', 'downloadkit'),
+          StringStruct('OriginalFilename', 'downloadkit_v{_app_version}.exe'),
+          StringStruct('ProductName', 'DownloadKit'),
+          StringStruct('ProductVersion', '{_app_version}')])
+      ]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+""", encoding='utf-8')
+
 # 抖音路线靠 Playwright 驱动系统 Edge / 自带 Chromium。两处特殊性：
 #   1) douyin_browser._launch() 是在函数体内延迟导入，静态分析扫不全
 #   2) 它自带一个 89MB 的 node.exe driver，不在包里就起不来
@@ -238,4 +280,5 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=str(project_root / 'downloadkit.ico'),
+    version=str(_version_info_file),
 )

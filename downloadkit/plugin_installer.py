@@ -44,14 +44,32 @@ EDGE_STORE_ID = ""
 STORE_UPDATE_URL_CHROME = "https://clients2.google.com/service/update2/crx"
 STORE_UPDATE_URL_EDGE = "https://edge.microsoft.com/extensionwebstorebase/v1/crx"
 EXTERNAL_EXTENSION_SPECS = (
-    ("chrome", r"Software\Google\Chrome\Extensions", STORE_UPDATE_URL_CHROME),
-    ("edge", r"Software\Microsoft\Edge\Extensions", STORE_UPDATE_URL_EDGE),
+    ("chrome", r"Google\Chrome\Extensions", STORE_UPDATE_URL_CHROME),
+    ("edge", r"Microsoft\Edge\Extensions", STORE_UPDATE_URL_EDGE),
 )
 
-REGISTRY_PATHS = (
-    r"Software\Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge",
-    r"Software\Microsoft\Edge\NativeMessagingHosts\com.downloadkit.bridge",
+REGISTRY_SUBPATHS = (
+    r"Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge",
+    r"Microsoft\Edge\NativeMessagingHosts\com.downloadkit.bridge",
 )
+REGISTRY_BASE_DEFAULT = r"Software"
+# 验收脚本/测试在真实注册表上演练 prepare 时必须隔离 HKCU：
+# 设置 DOWNLOADKIT_REGISTRY_BASE（如 Software\DownloadKitAcceptance\Sandbox），
+# 或显式传 registry_base，写入/读取都落到该子键下，不碰真实的 NativeMessagingHosts。
+REGISTRY_BASE_ENV = "DOWNLOADKIT_REGISTRY_BASE"
+REGISTRY_PATHS = tuple(rf"{REGISTRY_BASE_DEFAULT}\{p}" for p in REGISTRY_SUBPATHS)
+
+
+def _registry_base(registry_base: str | None = None) -> str:
+    raw = registry_base if registry_base is not None else os.environ.get(REGISTRY_BASE_ENV)
+    base = str(raw or "").strip().strip("\\/")
+    return base or REGISTRY_BASE_DEFAULT
+
+
+def registry_paths(registry_base: str | None = None) -> tuple[str, str]:
+    """返回 NativeMessagingHosts 注册表相对路径（默认 Software\\...）。"""
+    base = _registry_base(registry_base)
+    return tuple(rf"{base}\{p}" for p in REGISTRY_SUBPATHS)
 BROWSER_URLS = {"edge": "edge://extensions/", "chrome": "chrome://extensions/"}
 BROWSER_LABELS = {"edge": "Microsoft Edge", "chrome": "Google Chrome"}
 BROWSER_PROCESS = {"edge": "msedge", "chrome": "chrome"}
@@ -531,20 +549,21 @@ def _host_manifest_ok(manifest_path: Path, host_exe: Path) -> bool:
 # HKCU 注册表（Chrome + Edge）
 # ------------------------------------------------------------------
 
-def _write_registry_entries(manifest_path: Path) -> None:
+def _write_registry_entries(manifest_path: Path, registry_base: str | None = None) -> None:
     if not _is_windows():
         raise PluginSetupError("仅 Windows 支持写入 Native Messaging Host 注册表")
     import winreg
 
+    paths = registry_paths(registry_base)
     value = str(manifest_path.resolve())
-    for rel in REGISTRY_PATHS:
+    for rel in paths:
         try:
             with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rel, 0,
                                     winreg.KEY_SET_VALUE) as key:
                 winreg.SetValueEx(key, "", 0, winreg.REG_SZ, value)
         except OSError as exc:
             raise PluginSetupError(f"写入注册表失败 HKCU\\{rel}: {exc}")
-    for rel in REGISTRY_PATHS:
+    for rel in paths:
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rel) as key:
                 stored, _ = winreg.QueryValueEx(key, "")
@@ -554,14 +573,16 @@ def _write_registry_entries(manifest_path: Path) -> None:
             raise PluginSetupError(f"注册表写入校验失败 HKCU\\{rel}: {stored}")
 
 
-def _registry_status(manifest_path: Path, manifest_ok: bool) -> dict:
-    out = {"available": _is_windows(), "chrome": False, "edge": False, "paths": {}}
+def _registry_status(manifest_path: Path, manifest_ok: bool,
+                     registry_base: str | None = None) -> dict:
+    out = {"available": _is_windows(), "chrome": False, "edge": False,
+           "paths": {}, "base": _registry_base(registry_base)}
     if not _is_windows():
         return out
     import winreg
 
     target = os.path.normcase(os.path.abspath(str(manifest_path)))
-    for name, rel in zip(("chrome", "edge"), REGISTRY_PATHS):
+    for name, rel in zip(("chrome", "edge"), registry_paths(registry_base)):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rel) as key:
                 stored, _ = winreg.QueryValueEx(key, "")
@@ -575,7 +596,7 @@ def _registry_status(manifest_path: Path, manifest_ok: bool) -> dict:
     return out
 
 
-def _write_external_extension_entries() -> list[str]:
+def _write_external_extension_entries(registry_base: str | None = None) -> list[str]:
     """若配置了商店 ID，写 HKCU 外部扩展条目让浏览器启动时自动提示安装。
 
     对齐 MDM（crates/nmhost/src/main.rs）：Chrome 读取
@@ -586,13 +607,14 @@ def _write_external_extension_entries() -> list[str]:
         return []
     import winreg
 
+    base = _registry_base(registry_base)
     stores = _configured_store_ids()
     written: list[str] = []
     for name, rel_base, update_url in EXTERNAL_EXTENSION_SPECS:
         store_id = stores.get(name, "")
         if not store_id:
             continue
-        rel = f"{rel_base}\\{store_id}"
+        rel = f"{base}\\{rel_base}\\{store_id}"
         try:
             with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rel, 0,
                                     winreg.KEY_SET_VALUE) as key:
@@ -607,18 +629,20 @@ def _write_external_extension_entries() -> list[str]:
     return written
 
 
-def _external_extension_status(store_ids: dict[str, str] | None = None) -> dict:
+def _external_extension_status(store_ids: dict[str, str] | None = None,
+                               registry_base: str | None = None) -> dict:
     out = {"available": _is_windows(), "chrome": False, "edge": False, "paths": {}}
     if not _is_windows():
         return out
     import winreg
 
+    base = _registry_base(registry_base)
     stores = store_ids or _configured_store_ids()
     for name, rel_base, expected_url in EXTERNAL_EXTENSION_SPECS:
         store_id = stores.get(name, "")
         if not store_id:
             continue
-        rel = f"{rel_base}\\{store_id}"
+        rel = f"{base}\\{rel_base}\\{store_id}"
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rel) as key:
                 stored, _ = winreg.QueryValueEx(key, "update_url")
@@ -761,7 +785,8 @@ def open_plugin_dir(install_root: str | Path | None = None) -> dict:
 # 状态与一键准备
 # ------------------------------------------------------------------
 
-def get_status(install_root: str | Path | None = None) -> dict:
+def get_status(install_root: str | Path | None = None,
+               registry_base: str | None = None) -> dict:
     root = Path(install_root) if install_root is not None else default_install_root()
     ext_src = find_extension_source()
     host_src = find_host_exe_source()
@@ -782,7 +807,7 @@ def get_status(install_root: str | Path | None = None) -> dict:
         host_installed = False
     host_manifest = root / "native-host" / "com.downloadkit.bridge.json"
     host_manifest_ok = _host_manifest_ok(host_manifest, host_dest) if host_installed else False
-    registry = _registry_status(host_manifest, host_manifest_ok)
+    registry = _registry_status(host_manifest, host_manifest_ok, registry_base)
     launcher_path = host_dest.parent / "launcher.json"
     launcher = _launcher_state(launcher_path)
     browsers = {
@@ -791,7 +816,7 @@ def get_status(install_root: str | Path | None = None) -> dict:
     }
     connected = _connected_state()
     store_ids = _configured_store_ids()
-    external_registry = _external_extension_status(store_ids)
+    external_registry = _external_extension_status(store_ids, registry_base)
 
     issues: list[str] = []
     if source_version is None:
@@ -854,8 +879,13 @@ def get_status(install_root: str | Path | None = None) -> dict:
 
 
 def prepare_plugin(install_root: str | Path | None = None,
-                   write_registry: bool = True) -> dict:
-    """释放插件、安装 host、写 launcher / host 清单并注册 HKCU 原生消息宿主。"""
+                   write_registry: bool = True,
+                   registry_base: str | None = None) -> dict:
+    """释放插件、安装 host、写 launcher / host 清单并注册 HKCU 原生消息宿主。
+
+    registry_base：注册表根子键（默认 Software），验收/测试演练时传入或设置
+    环境变量 DOWNLOADKIT_REGISTRY_BASE 可隔离到临时子键，不污染真实 HKCU 项。
+    """
     root = Path(install_root) if install_root is not None else default_install_root()
     if write_registry and not _is_windows():
         raise PluginSetupError("仅 Windows 桌面版支持一键准备浏览器插件")
@@ -897,10 +927,10 @@ def prepare_plugin(install_root: str | Path | None = None,
 
     external_registered: list[str] = []
     if write_registry:
-        _write_registry_entries(host_manifest)
-        external_registered = _write_external_extension_entries()
+        _write_registry_entries(host_manifest, registry_base)
+        external_registered = _write_external_extension_entries(registry_base)
 
-    status = get_status(root)
+    status = get_status(root, registry_base)
     status["ok"] = True
     status["prepared"] = True
     status["copied_files"] = copied

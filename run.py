@@ -7,6 +7,7 @@ PyInstaller-compatible: no console window in windowed mode, all uvicorn
 sys.stdout / sys.stderr issues handled.
 """
 
+import atexit
 import copy
 import ctypes
 import json
@@ -236,6 +237,32 @@ def _service_state_path() -> Path:
     return d / "service.json"
 
 
+def _package_version() -> str:
+    """当前软件版本号：与 /api/version 同源（downloadkit.__version__）。
+
+    2026-12-23 验收 P3-1：此前这里写的是 `__version__ if "__version__" in globals()`，
+    但 run.py 从没定义过 __version__，service.json 的 version 永远为空串。
+    """
+    try:
+        from downloadkit import __version__
+        return str(__version__ or "")
+    except Exception:
+        return ""
+
+
+# 最近一次唤起/转发失败的原因：main() 据此弹出能区分「旧版实例 / 超时 / 无实例」的提示
+_last_instance_issue = {"kind": "", "port": 0, "version": ""}
+
+
+def _set_instance_issue(kind: str, port=0, version: str = "") -> None:
+    try:
+        port_num = int(port or 0)
+    except (TypeError, ValueError):
+        port_num = 0
+    _last_instance_issue.update(kind=str(kind or ""), port=port_num,
+                                version=str(version or ""))
+
+
 def _write_service_state(port: int) -> None:
     """启动成功后把实际端口、PID、启动时间、健康检查 URL 落盘。
 
@@ -248,7 +275,7 @@ def _write_service_state(port: int) -> None:
         "host": HOST,
         "url": f"http://{HOST}:{port}",
         "started_at": datetime.now().isoformat(timespec="seconds"),
-        "version": __version__ if "__version__" in globals() else "",
+        "version": _package_version(),
         "health_check": f"http://{HOST}:{port}/health",
     }
     p = _service_state_path()
@@ -258,12 +285,65 @@ def _write_service_state(port: int) -> None:
     os.replace(tmp, p)
 
 
-def _remove_service_state() -> None:
-    """退出时删除状态文件，防止插件读到僵尸端口。"""
+def _remove_service_state(force: bool = False) -> None:
+    """退出时删除状态文件，防止插件读到僵尸端口。只删本进程写的那份。"""
+    p = _service_state_path()
+    if not force:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("pid") not in (None, os.getpid()):
+                return
+        except (OSError, ValueError):
+            pass
     try:
-        _service_state_path().unlink(missing_ok=True)
-    except FileNotFoundError:
+        p.unlink(missing_ok=True)
+    except OSError:
         pass
+
+
+def _discard_service_state(reason: str) -> bool:
+    """删除失效的 service.json（僵尸记录），返回是否真的删掉了文件。"""
+    p = _service_state_path()
+    try:
+        if not p.exists():
+            return False
+        p.unlink()
+    except OSError:
+        return False
+    log(f"已清理僵尸 service.json: {reason}")
+    return True
+
+
+def cleanup_stale_service_state() -> str:
+    """启动时检查 ~/.downloadkit/service.json，僵尸记录自动清理。
+
+    返回：none / invalid / stale_pid / port_closed / alive。
+    PID 仍存活时不在这里删（可能是正在启动的实例，端口尚未监听），交给
+    单实例流程处理；只有 PID 不存在或端口确实没监听才视为僵尸记录。
+    """
+    p = _service_state_path()
+    if not p.exists():
+        return "none"
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        _discard_service_state("文件损坏")
+        return "invalid"
+    if not isinstance(data, dict):
+        _discard_service_state("内容不是 JSON 对象")
+        return "invalid"
+    pid = data.get("pid")
+    if not _pid_alive(pid):
+        _discard_service_state(f"PID {pid} 已不存在")
+        return "stale_pid"
+    try:
+        port = int(data.get("port") or 0)
+    except (TypeError, ValueError):
+        port = 0
+    if port <= 0 or not check_port(port):
+        _discard_service_state(f"端口 {port} 未监听")
+        return "port_closed"
+    return "alive"
 
 
 def _pid_alive(pid) -> bool:
@@ -298,7 +378,7 @@ def _pid_alive(pid) -> bool:
 
 
 def read_service_state(validate: bool = True) -> dict | None:
-    """读 service.json；validate=True 时丢弃僵尸记录（进程已退出）。"""
+    """读 service.json；validate=True 时丢弃僵尸记录（进程已退出）并顺手清理文件。"""
     try:
         data = json.loads(_service_state_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -306,8 +386,27 @@ def read_service_state(validate: bool = True) -> dict | None:
     if not isinstance(data, dict):
         return None
     if validate and not _pid_alive(data.get("pid")):
+        _discard_service_state(f"PID {data.get('pid')} 已不存在")
         return None
     return data
+
+
+def _query_instance_version(port: int, data: dict | None = None) -> str:
+    """尽量拿到对端实例真实版本号：优先探 /api/version，读不到再用 service.json。"""
+    try:
+        with urllib.request.urlopen(
+            f"http://{HOST}:{port}/api/version", timeout=1
+        ) as resp:
+            body = json.loads(resp.read().decode("utf-8", "replace") or "{}")
+        if isinstance(body, dict):
+            v = str(body.get("version") or "").strip()
+            if v:
+                return v
+    except Exception:
+        pass
+    if isinstance(data, dict):
+        return str(data.get("version") or "").strip()
+    return ""
 
 
 def find_available_port(start_port: int = 8765, max_port: int = 8800) -> int:
@@ -459,30 +558,53 @@ def _wake_via_service() -> bool:
     比 Win32 置前更可靠：headless 实例的窗口是 hidden 创建的，
     由 pywebview 自己处理跨线程 show 与前台切换最稳。
     读 service.json 拿实际端口（可能已顺延到 8766~8800）。
-    旧版实例没有该路由会 404，返回 False 交给 Win32 兜底。
+    旧版实例没有该路由会 404（日志明确标成「旧版实例」），返回 False 交给 Win32 兜底。
     """
+    data = read_service_state(validate=True)
+    if not data:
+        _set_instance_issue("no_state")
+        log("HTTP 唤醒失败: 没有活跃实例（service.json 缺失或已失效）")
+        return False
+    port = int(data.get("port") or PORT)
+    if not check_port(port):
+        _discard_service_state(f"端口 {port} 未监听")
+        _set_instance_issue("port_closed", port)
+        log(f"HTTP 唤醒失败: 端口 {port} 未监听（已清理失效 service.json）")
+        return False
+    req = urllib.request.Request(
+        f"http://{HOST}:{port}/api/window/focus",
+        data=b"{}",
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     try:
-        data = read_service_state(validate=True)
-        if not data:
-            log("HTTP 唤醒失败: 没有活跃实例（service.json 为僵尸记录或缺失）")
-            return False
-        port = int(data.get("port") or PORT)
-        if not check_port(port):
-            log(f"转发右键动作失败: 端口 {port} 未监听")
-            return False
-        req = urllib.request.Request(
-            f"http://{HOST}:{port}/api/window/focus",
-            data=b"{}",
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         with urllib.request.urlopen(req, timeout=2) as resp:
             body = json.loads(resp.read().decode("utf-8", "replace") or "{}")
         ok = bool(body.get("ok"))
+        if ok:
+            _set_instance_issue("")
+        else:
+            _set_instance_issue("hook_failed", port, _query_instance_version(port, data))
         log(f"HTTP 唤醒已有实例: port={port} ok={ok}")
         return ok
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            # 旧版实例的静态兜底会吞掉未知 POST 路由返回 404：要区别于「无活跃实例」
+            version = _query_instance_version(port, data)
+            _set_instance_issue("old_version_404", port, version)
+            ver_text = f" v{version}" if version else ""
+            log(f"HTTP 唤醒失败: 检测到旧版 DownloadKit 实例{ver_text}（端口 {port}）"
+                "不支持 /api/window/focus（HTTP 404），改用 Win32 窗口置前兜底")
+        else:
+            _set_instance_issue("http_error", port)
+            log(f"HTTP 唤醒失败: 端口 {port} 返回 HTTP {e.code}")
+        return False
     except Exception as e:
-        log(f"HTTP 唤醒失败: {e}")
+        reason = getattr(e, "reason", e)
+        is_timeout = isinstance(reason, (TimeoutError, socket.timeout)) or \
+            "timed out" in str(e).lower()
+        _set_instance_issue("timeout" if is_timeout else "other", port)
+        log(f"HTTP 唤醒失败: {'请求超时' if is_timeout else e}（端口 {port}）")
         return False
 
 
@@ -508,26 +630,81 @@ def _extract_shell_action(argv) -> dict | None:
 
 def _forward_shell_action(action: dict) -> bool:
     """把右键菜单动作转发给已在运行的 DownloadKit 实例；失败返回 False。"""
-    try:
-        data = read_service_state(validate=True)
-        if not data:
-            log("转发右键动作失败: 没有活跃实例（service.json 为僵尸记录或缺失）")
-            return False
-        port = int(data.get("port") or PORT)
-        if not check_port(port):
-            log(f"转发右键动作失败: 端口 {port} 未监听")
-            return False
-        req = urllib.request.Request(
-            f"http://{HOST}:{port}/api/shell/action",
-            data=json.dumps(action, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=2) as resp:
-            return 200 <= resp.status < 300
-    except Exception as e:
-        log(f"转发右键动作失败: {e}")
+    data = read_service_state(validate=True)
+    if not data:
+        _set_instance_issue("no_state")
+        log("转发右键动作失败: 没有活跃实例（service.json 缺失或已失效）")
         return False
+    port = int(data.get("port") or PORT)
+    if not check_port(port):
+        _discard_service_state(f"端口 {port} 未监听")
+        _set_instance_issue("port_closed", port)
+        log(f"转发右键动作失败: 端口 {port} 未监听（已清理失效 service.json）")
+        return False
+    req = urllib.request.Request(
+        f"http://{HOST}:{port}/api/shell/action",
+        data=json.dumps(action, ensure_ascii=False).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            ok = 200 <= resp.status < 300
+            if ok:
+                _set_instance_issue("")
+            else:
+                _set_instance_issue("http_error", port)
+                log(f"转发右键动作失败: 端口 {port} 返回 HTTP {resp.status}")
+            return ok
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            version = _query_instance_version(port, data)
+            _set_instance_issue("old_version_404", port, version)
+            ver_text = f" v{version}" if version else ""
+            log(f"转发右键动作失败: 检测到旧版 DownloadKit 实例{ver_text}（端口 {port}）"
+                "不支持 /api/shell/action（HTTP 404）")
+        else:
+            _set_instance_issue("http_error", port)
+            log(f"转发右键动作失败: 端口 {port} 返回 HTTP {e.code}")
+        return False
+    except Exception as e:
+        reason = getattr(e, "reason", e)
+        is_timeout = isinstance(reason, (TimeoutError, socket.timeout)) or \
+            "timed out" in str(e).lower()
+        _set_instance_issue("timeout" if is_timeout else "other", port)
+        log(f"转发右键动作失败: {'请求超时' if is_timeout else e}（端口 {port}）")
+        return False
+
+
+def _notify_existing_instance_failure(action_failed: bool = False) -> None:
+    """二次启动/右键转发全都失败时给出可感知提示，不再静默退出。"""
+    info = dict(_last_instance_issue)
+    kind = info.get("kind") or ""
+    port = info.get("port") or 0
+    version = info.get("version") or ""
+    ver_text = f" v{version}" if version else ""
+    if kind == "old_version_404":
+        detail = (
+            f"检测到旧版 DownloadKit 实例{ver_text}正在运行（端口 {port}），"
+            "旧版没有窗口唤醒/动作转发接口（HTTP 404）。"
+        )
+        advice = "请先在任务管理器中结束旧的 downloadkit 进程，再重新启动本程序（0.9.1）。"
+    elif kind in ("timeout", "http_error", "other", "hook_failed"):
+        detail = f"已有 DownloadKit 实例正在运行（端口 {port}），但唤醒请求没有得到正常响应。"
+        advice = "请稍后重试；若仍无反应，请在任务管理器中结束旧的 downloadkit 进程后重新启动。"
+    elif kind in ("no_state", "stale_pid", "port_closed"):
+        detail = "没有找到正在运行的 DownloadKit 实例（service.json 缺失或已失效）。"
+        advice = "请重新启动 DownloadKit。"
+    else:
+        detail = "另一个 DownloadKit 实例已在运行，但未能唤起它的窗口。"
+        advice = "请在任务栏或托盘中查找 DownloadKit 窗口，或结束旧进程后重新启动。"
+    action_text = "系统右键动作未能转发：" if action_failed else "未能唤起已有窗口："
+    msg = f"{action_text}\n\n{detail}\n\n{advice}"
+    log("提示用户: " + msg.replace("\n", " "))
+    try:
+        show_error_dialog("DownloadKit - 无法唤起已有实例", msg)
+    except Exception:
+        pass
 
 
 def center_xy(width: int, height: int) -> tuple:
@@ -870,16 +1047,29 @@ def main():
             # 系统右键菜单再次唤起：把动作转发给运行中的实例并置前窗口，不弹「已在运行」拦路
             forwarded = _forward_shell_action(SHELL_ACTION)
             log(f"已有实例，右键动作转发结果: {forwarded}")
-            wake_existing_instance()
+            woke = wake_existing_instance()
+            if not forwarded and (not woke or _last_instance_issue.get("kind") == "old_version_404"):
+                # 动作没送到：即使旧版窗口被置前，也要告诉用户「右键动作未转发」及原因
+                _notify_existing_instance_failure(action_failed=True)
             sys.exit(0)
         # 已有实例在跑：直接把它的主窗口唤到前台，不再弹「已在运行 / 不能重复
-        # 打开」拦路框（2026-12-20 用户反馈）。唤不出（例如对方是无界面后台
-        # 实例）也只记日志静默退出，绝不弹窗。
+        # 打开」拦路框（2026-12-20 用户反馈）。HTTP 与 Win32 置前都失败时
+        # （典型是旧版实例占端口/无响应）必须弹出可感知提示，不能静默退出。
         log("已有实例在跑，唤出它的窗口后退出")
         woke = wake_existing_instance()
         if not woke:
-            log("未能唤出已有窗口（可能为无界面后台实例），静默退出")
+            log("未能唤出已有窗口，弹出提示后退出")
+            _notify_existing_instance_failure()
         sys.exit(0)
+
+    # 0.5 僵尸 service.json 自动清理：已拿到单实例锁，此时文件里的记录
+    # 不可能属于活着的本版本实例（PID 已退出 / 端口未监听），清掉避免残留。
+    try:
+        state = cleanup_stale_service_state()
+        if state != "none":
+            log(f"启动清理 service.json: {state}")
+    except Exception:
+        log(f"启动清理 service.json 失败:\n{traceback.format_exc()}")
 
     # 1. Pre-flight: check WebView2 (only matters when we actually need a window)
     if not is_webview2_installed():
@@ -913,14 +1103,6 @@ def main():
         log(f"Using port {PORT}")
 
     URL = f"http://{HOST}:{PORT}"
-
-    # 2.5 服务状态落盘（R4-2）：插件/DSH 脚本/托盘都从这里读实际端口与 PID，
-    # 不再各自扫端口。退出时删除（见 main() 收尾）。
-    try:
-        _write_service_state(PORT)
-        log(f"service.json written (port={PORT}, pid={os.getpid()})")
-    except Exception:
-        log(f"service.json write failed: {traceback.format_exc()}")
     log(f"Target URL: {URL}")
 
     # 3. Set up import path so `import server` works in onefile mode
@@ -1023,6 +1205,16 @@ def main():
         log(f"Server failed to listen on {URL} within 15s")
         show_error_dialog("DownloadKit - 启动失败", f"后端服务在 15 秒内未监听 {URL}")
         sys.exit(1)
+
+    # 7.5 服务状态落盘（R4-2）：只在端口真正监听后写，避免启动中途失败留下僵尸
+    # service.json；插件/DSH 脚本/托盘都从这里读实际端口与 PID。退出时删除。
+    try:
+        _write_service_state(PORT)
+        atexit.register(_remove_service_state)
+        log(f"service.json written (port={PORT}, pid={os.getpid()}, "
+            f"version={_package_version()})")
+    except Exception:
+        log(f"service.json write failed: {traceback.format_exc()}")
 
     print(f"downloadkit server ready at {URL}")
 

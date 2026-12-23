@@ -24,6 +24,8 @@ def isolated_home(monkeypatch):
 
 
 def test_write_service_state(isolated_home):
+    import downloadkit
+
     run._write_service_state(8799)
     p = run._service_state_path()
     assert p.exists()
@@ -34,8 +36,18 @@ def test_write_service_state(isolated_home):
     assert data["host"] == "127.0.0.1"
     assert data["health_check"] == "http://127.0.0.1:8799/health"
     assert data["started_at"]
+    # P3-1（2026-12-23 验收）：version 必须来自 downloadkit 包，不再是空串
+    assert data["version"] == downloadkit.__version__
+    assert data["version"] == "0.9.1"
     # 原子写：不留 tmp 残片
     assert not p.with_suffix(".json.tmp").exists()
+
+
+def test_package_version_reads_downloadkit_version():
+    import downloadkit
+
+    assert run._package_version() == downloadkit.__version__
+    assert run._package_version() != ""
 
 
 def test_write_is_atomic_replace(isolated_home):

@@ -8,7 +8,7 @@
   · CreatorCollection 契约字段
   · _extract_cursor
 
-真实数据样本取自 scripts/probe/R0-2-kinds.json（已脱敏）。
+真实数据样本取自 archive/probe/R0-2-kinds.json（已脱敏）。
 """
 from __future__ import annotations
 

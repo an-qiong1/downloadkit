@@ -133,11 +133,12 @@ def test_wake_via_service_no_service_json(monkeypatch, isolated_home):
     assert run._wake_via_service() is False
 
 
-def test_stale_service_json_is_ignored(monkeypatch, isolated_home):
-    """僵尸 service.json（PID 已退出、端口残留）不得被当成活跃实例。
+def test_stale_service_json_is_ignored_and_cleaned(monkeypatch, isolated_home):
+    """僵尸 service.json（PID 已退出、端口残留）不得被当成活跃实例，并应自动清理。
 
     强杀 / 断电退出会留下旧记录；若照单全收，新启动会被带偏到僵尸端口，
-    用户看到「打开新软件没数据」。这正是 2026-12-21 的实测故障。
+    用户看到「打开新软件没数据」。这是 2026-12-21 的实测故障；2026-12-23 验收
+    要求读到僵尸记录时同时清理，不再残留。
     """
     import json
 
@@ -148,10 +149,43 @@ def test_stale_service_json_is_ignored(monkeypatch, isolated_home):
     }), encoding="utf-8")
     monkeypatch.setattr(run, "check_port", lambda p: True)
     assert run.read_service_state(validate=True) is None
-    assert run.read_service_state(validate=False)["port"] == 8766
-    # 唤醒与转发都得忽略僵尸记录
+    assert not state.exists(), "僵尸 service.json 应被自动清理"
+    # 清理后唤醒与转发都按无活跃实例处理
     assert run._wake_via_service() is False
     assert run._forward_shell_action({"action": "download_clipboard"}) is False
+
+
+def test_cleanup_stale_service_state_cleans_dead_pid_and_closed_port(
+    monkeypatch, isolated_home
+):
+    import json
+
+    state = run._service_state_path()
+    # 不存在 → none
+    assert run.cleanup_stale_service_state() == "none"
+
+    # 损坏 JSON → invalid 并删除
+    state.write_text("{broken", encoding="utf-8")
+    assert run.cleanup_stale_service_state() == "invalid"
+    assert not state.exists()
+
+    # PID 已退出 → stale_pid 并删除
+    state.write_text(json.dumps({"pid": 99999999, "port": 8765}), encoding="utf-8")
+    assert run.cleanup_stale_service_state() == "stale_pid"
+    assert not state.exists()
+
+    # PID 存活但端口未监听 → port_closed 并删除
+    import os
+    state.write_text(json.dumps({"pid": os.getpid(), "port": 8765}), encoding="utf-8")
+    monkeypatch.setattr(run, "check_port", lambda p: False)
+    assert run.cleanup_stale_service_state() == "port_closed"
+    assert not state.exists()
+
+    # PID 存活且端口在监听 → alive，保留
+    state.write_text(json.dumps({"pid": os.getpid(), "port": 8765}), encoding="utf-8")
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+    assert run.cleanup_stale_service_state() == "alive"
+    assert state.exists()
 
 
 def test_pid_alive_checks_current_process(monkeypatch):
@@ -213,7 +247,9 @@ def test_window_kwargs_without_icon(monkeypatch, isolated_home):
 
 
 def test_wake_via_service_route_absent_returns_false(monkeypatch, isolated_home):
-    """旧版实例没有该路由（404）→ False，回退 Win32。"""
+    """旧版实例没有该路由（404）→ False，回退 Win32；日志须标明「旧版实例」。"""
+    logs = []
+    monkeypatch.setattr(run, "log", lambda msg: logs.append(str(msg)))
     run._write_service_state(8799)
     monkeypatch.setattr(run, "check_port", lambda p: True)
 
@@ -223,6 +259,91 @@ def test_wake_via_service_route_absent_returns_false(monkeypatch, isolated_home)
 
     monkeypatch.setattr(run.urllib.request, "urlopen", raise_404)
     assert run._wake_via_service() is False
+    assert run._last_instance_issue["kind"] == "old_version_404"
+    assert any("旧版" in line and "HTTP 404" in line for line in logs), logs
+    assert not any("没有活跃实例" in line for line in logs), logs
+
+
+def test_wake_404_query_version_identifies_old_build(monkeypatch, isolated_home):
+    """404 时进一步探 /api/version，日志与提示能带上旧版版本号。"""
+    logs = []
+    monkeypatch.setattr(run, "log", lambda msg: logs.append(str(msg)))
+    run._write_service_state(8799)
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+
+    class VersionResp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'{"version": "0.9.0"}'
+
+    def fake_urlopen(req, *a, **k):
+        url = getattr(req, "full_url", str(req))
+        if url.endswith("/api/version"):
+            return VersionResp()
+        raise run.urllib.error.HTTPError(
+            url, 404, "Not Found", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(run.urllib.request, "urlopen", fake_urlopen)
+    assert run._wake_via_service() is False
+    assert run._last_instance_issue == {
+        "kind": "old_version_404", "port": 8799, "version": "0.9.0"}
+    shown = []
+    monkeypatch.setattr(run, "show_error_dialog",
+                        lambda title, msg: shown.append((title, msg)))
+    run._notify_existing_instance_failure()
+    assert shown and "旧版" in shown[0][1] and "0.9.0" in shown[0][1]
+    assert "结束旧的 downloadkit 进程" in shown[0][1]
+
+
+def test_wake_timeout_is_classified(monkeypatch, isolated_home):
+    logs = []
+    monkeypatch.setattr(run, "log", lambda msg: logs.append(str(msg)))
+    run._write_service_state(8799)
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+
+    def raise_timeout(*a, **k):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(run.urllib.request, "urlopen", raise_timeout)
+    assert run._wake_via_service() is False
+    assert run._last_instance_issue["kind"] == "timeout"
+    assert any("请求超时" in line for line in logs), logs
+    shown = []
+    monkeypatch.setattr(run, "show_error_dialog",
+                        lambda title, msg: shown.append((title, msg)))
+    run._notify_existing_instance_failure(action_failed=True)
+    assert shown and "右键动作未能转发" in shown[0][1]
+
+
+def test_forward_shell_action_404_marks_old_instance(monkeypatch, isolated_home):
+    logs = []
+    monkeypatch.setattr(run, "log", lambda msg: logs.append(str(msg)))
+    run._write_service_state(8799)
+    monkeypatch.setattr(run, "check_port", lambda p: True)
+
+    def raise_404(*a, **k):
+        raise run.urllib.error.HTTPError(
+            "http://x/api/shell/action", 404, "Not Found", {}, io.BytesIO(b""))
+
+    monkeypatch.setattr(run.urllib.request, "urlopen", raise_404)
+    assert run._forward_shell_action({"action": "download_clipboard"}) is False
+    assert run._last_instance_issue["kind"] == "old_version_404"
+    assert any("旧版" in line and "/api/shell/action" in line for line in logs), logs
+
+
+def test_main_prompts_when_wake_fails_instead_of_silent_exit():
+    """二次启动失败不能再静默退出：main 必须调用可感知提示。"""
+    src = (ROOT / "run.py").read_text(encoding="utf-8")
+    assert src.count("_notify_existing_instance_failure()") >= 1
+    assert "_notify_existing_instance_failure(action_failed=True)" in src
+    assert "未能唤出已有窗口（可能为无界面后台实例），静默退出" not in src
 
 
 def test_wake_existing_instance_falls_back_to_win32(monkeypatch):

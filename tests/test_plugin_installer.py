@@ -202,6 +202,37 @@ def test_prepare_without_registry_does_not_touch_hkcu(tmp_path, monkeypatch):
     assert result["registry"]["chrome"] is False and result["registry"]["edge"] is False
 
 
+def test_registry_base_isolates_hkcu_writes(tmp_path, monkeypatch):
+    """验收脚本/测试写注册表必须可隔离：环境变量或显式参数把条目录到沙箱子键。"""
+    ext_src, host_src, fake_winreg = _setup_fake_package(monkeypatch, tmp_path)
+    sandbox = r"Software\DownloadKitAcceptance\Sandbox"
+    monkeypatch.setenv(pi.REGISTRY_BASE_ENV, sandbox)
+    install_root = tmp_path / "local_iso" / "DownloadKit"
+
+    result = pi.prepare_plugin(install_root, write_registry=True)
+
+    expected = {
+        sandbox + r"\Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge",
+        sandbox + r"\Microsoft\Edge\NativeMessagingHosts\com.downloadkit.bridge",
+    }
+    assert set(fake_winreg.values) == {(p, "") for p in expected}
+    # 真实默认 NativeMessagingHosts 路径一个都没被写
+    for real_path in pi.REGISTRY_PATHS:
+        assert (real_path, "") not in fake_winreg.values
+    assert result["ready"] is True
+    assert result["registry"]["base"] == sandbox
+
+    # 显式参数优先于环境变量
+    explicit = r"Software\DownloadKitAcceptance\Explicit"
+    fake_winreg.values.clear()
+    again = pi.prepare_plugin(install_root, write_registry=True, registry_base=explicit)
+    assert again["registry"]["base"] == explicit
+    assert set(fake_winreg.values) == {
+        (explicit + r"\Google\Chrome\NativeMessagingHosts\com.downloadkit.bridge", ""),
+        (explicit + r"\Microsoft\Edge\NativeMessagingHosts\com.downloadkit.bridge", ""),
+    }
+
+
 def test_prepare_requires_windows_for_registry(tmp_path, monkeypatch):
     _setup_fake_package(monkeypatch, tmp_path)
     monkeypatch.setattr(pi, "_is_windows", lambda: False)

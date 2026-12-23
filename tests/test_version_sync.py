@@ -31,6 +31,8 @@ def _pyproject_version() -> str:
 POINTS = [
     ("pyproject.toml",
      r'^version = "([^"]+)"$', 1),
+    ("downloadkit/__init__.py",
+     r'^__version__ = "([^"]+)"$', 1),
     ("downloadkit/cli/_core.py",
      r'@click\.version_option\(version="([^"]+)"', 1),
     ("downloadkit/static/index.html",
@@ -71,3 +73,73 @@ def test_historical_mentions_are_not_rewritten():
     html = (ROOT / "downloadkit/static/index.html").read_text(encoding="utf-8")
     assert "v0.4.1 起会把老版本散落在系统下载目录里" in html, (
         "关于页的搬迁说明描述的是 v0.4.1 引入的行为，不该跟着版本号走")
+
+
+# ---------------------------------------------------------------------------
+# 插件版本（独立于软件版本，以 extension/manifest.json 为唯一来源）
+# 2026-12-23 验收 P2-1：manifest 已升 0.5.2，但 popup 页脚 / README / INDEX
+# 仍写 0.5.1，且没有测试钉住，导致漂移。以下参照软件版本的做法横向扫全。
+# ---------------------------------------------------------------------------
+
+def _plugin_version() -> str:
+    import json
+    data = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    return str(data["version"])
+
+
+PLUGIN_POINTS = [
+    ("extension/manifest.json",
+     r'"version"\s*:\s*"([^"]+)"', 1),
+    ("extension/popup.html",
+     r'id="footerText">DownloadKit 下载助手 v([^<]+)</span>', 1),
+    ("README.md",
+     r"插件版本以 `extension/manifest\.json` 为准（当前 `([^`]+)`）", 1),
+    ("README.md",
+     r"DownloadKit_Plugin_v([0-9][0-9.]*)_portable\.zip", 1),
+    ("DEVELOPMENT-INDEX.md",
+     r"\| 浏览器插件 \| v([^（]+)（`extension/manifest\.json`）", 1),
+    ("DEVELOPMENT-INDEX.md",
+     r"插件 v([0-9][0-9.]*) = `extension/manifest\.json` \+ popup footer", 1),
+]
+
+
+def test_plugin_version_points_match_manifest():
+    """插件版本必须四处一致：manifest / popup 页脚 / README / DEVELOPMENT-INDEX。"""
+    real = _plugin_version()
+    problems = []
+    for rel, pattern, want in PLUGIN_POINTS:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        found = re.findall(pattern, text, re.M)
+        if len(found) != want:
+            problems.append(f"{rel}: 匹配到 {len(found)} 处，期望 {want} 处"
+                            f"（模式 {pattern!r}）")
+            continue
+        for value in found:
+            shown = value.strip().lstrip("v")
+            if shown != real:
+                problems.append(f"{rel}: 写的是 {shown}，manifest.json 是 {real}")
+    assert not problems, "插件版本号不同步：\n  " + "\n  ".join(problems)
+
+
+def test_dist_plugin_zip_matches_manifest_when_built():
+    """dist 下当前版本插件 zip（若已构建）内的 manifest / 页脚 / hello 代码须一致。"""
+    import json
+    import zipfile
+
+    import pytest
+
+    version = _plugin_version()
+    zip_path = ROOT / "dist" / f"DownloadKit_Plugin_v{version}_portable.zip"
+    if not zip_path.is_file():
+        pytest.skip("插件分发包未构建（dist 不入库）")
+    prefix = f"DownloadKit_Plugin_v{version}/"
+    with zipfile.ZipFile(zip_path) as zf:
+        manifest = json.loads(zf.read(prefix + "extension/manifest.json").decode("utf-8"))
+        assert manifest["version"] == version
+        bg = zf.read(prefix + "extension/background.js").decode("utf-8")
+        assert 'type: "hello"' in bg and "connectNative" in bg
+        assert "notifications.create" in bg
+        popup = zf.read(prefix + "extension/popup.html").decode("utf-8")
+        assert f"DownloadKit 下载助手 v{version}" in popup
+        names = [n.replace("\\", "/") for n in zf.namelist()]
+        assert not any(n.endswith("key.pem") or "/key_pub." in n for n in names)

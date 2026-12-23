@@ -3,7 +3,7 @@
 
 **为什么是 route 拦截，而不是解析 DOM 或自己造签名（2026-12-03 实测结论）**
 
-R0-2 七轮实验（见 scripts/probe/R0-2-实验报告.md）确立了三个事实：
+R0-2 七轮实验（见 archive/probe/R0-2-实验报告.md）确立了三个事实：
 
 1. 抖音把签名体系换成了新 secsdk：`a_bogus` 由 SDK 在请求发出瞬间内部生成，
    没有可调用的生成入口；签名绑定整条 query，改任何参数
@@ -188,7 +188,7 @@ def _first_url(*candidates) -> str:
 def classify_kind(aweme: dict) -> str:
     """判定作品类型。
 
-    2026-12-03 对 24 个真实作品实测得出的规则（见 scripts/probe/_kinds.txt
+    2026-12-03 对 24 个真实作品实测得出的规则（见 archive/probe/_kinds.txt
     与 _imgs.txt）：
 
         images 非空                      -> 图文类
