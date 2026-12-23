@@ -1,23 +1,24 @@
-# 一次性诊断探针脚本
+# scripts/probe/ 长期回归探针（白名单 12 个）
 
-2026-10-24 调研 MDA 集成与音乐源音质时留下的探针。**不是产品代码**，不参与运行、
-不被 `downloadkit/` 导入、也没有测试覆盖。保留的理由是「当时怎么试出来的」有据可查。
+2026-12-23 验收整改（红线 4 / P3-2）：本目录只保留以下 **12 个长期回归探针**；
+其余一次性取证脚本与结果（JSON / PNG / TXT）已归档到 `archive/probe/`
+（见 `archive/probe/README.md` 的分组登记与完整清单），不再放在这里。
 
-需要复现某个结论时，按时间顺序大致是：
+| 探针 | 验证内容 |
+|---|---|
+| `contract_verify_probe.py` | 插件冻结契约（页面识别 / 批量 / 动效 / 弹层）端到端核对 |
+| `pause_resume_probe.py` | A4/A5 暂停/继续接口与弹窗按钮门控 |
+| `concurrency_fix_probe.py` | 并发与批量任务竞态修复静态核对 |
+| `vip_e2e_probe.py` | VIP 音乐源端到端下载（需登录态，无登录态自动跳过） |
+| `home_playing_recognize_probe.py` | 首页「正在播放」识别逻辑（Node + DOM mock） |
+| `flicker_probe.py` | 首页卡片悬停 / 刷新的闪烁与时序（Playwright） |
+| `ui_merged_probe.py` | 合并后 UI 布局 / 弹层 / 空态走查（Playwright） |
+| `queue_batch_probe.py` | 队列 `pauseTask` / `resumeTask` 与批量升级入口 |
+| `from_page_upgrade_probe.py` | 从视频页升级到创作者主页批量采集 |
+| `round2_fix_probe.py` | 第二轮修复回归（插件 + 后端接口契约） |
+| `recognition_signals_probe.py` | 识别信号提取（DOM 信号 / 兜底策略） |
+| `switch_no_regress_probe.py` | 切换识别策略不回退（无信号页面不误判） |
 
-| 脚本 | 探什么 | 结论摘要 |
-|---|---|---|
-| `probe_mda_anonymous.py` | MDA 匿名调用的可用性 | 网易云/QQ 均 `unavailable`，咪咕要授权 |
-| `probe_mda_subprocess.py` | 子进程调用 MDA 的可行性 | 可行，构成 `platforms/mda.py` 的原型 |
-| `probe_why_no_login.py` | 为什么登录后仍 `authenticated: false` | MDA 的 `_music_u()` 只读响应体，而 cookie 在 `session.cookies` |
-| `probe_netease_cookie*.py` (3 个) | 网易云凭据的三种取法 | 逐步定位到正确取法，最终落到 `scripts/mda_login.py` |
-| `probe_netease_authed.py` | 登录后能否拿到完整音频 | 免费账号仍是 `unavailable`/`trial`，只有 VIP 才有真 320k |
-| `probe_quality_tier.py` | 各源实际码率（ffprobe 精确测 stream.bit_rate） | 7 个样本码率集合只有 `[128]` |
-| `probe_qq_lib.py` | QQ 音乐库直连 | 20s 超时，匿名不可用 |
-| `login_and_save_netease.py` / `save_netease_credential.py` | 手动保存 MUSIC_U 到 DPAPI | 调试用，正式路径已由 `netease_login.py` 取代 |
-
-**核心结论（仍有效，见 docs/PLAN-MDA集成与音质统一.md）**：没有 VIP 账号时，
-「版本一致」与「真 320k」互斥 —— 走官方直链能保版本但只有 128k，
-要 320k 只能插值、音质是假的。
-
-如果这些脚本以后再没用上，可以直接整目录删除，不影响任何功能。
+运行方式：在仓库根目录执行 `python scripts\probe\<name>.py`；需要 Playwright 的探针
+使用 `.venv` 并执行过 `playwright install chromium`。结果默认写到同目录同名 `.json`
+（未跟踪，按需查看）。归档说明见 `archive/probe/README.md`。
