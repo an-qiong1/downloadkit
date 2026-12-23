@@ -20,6 +20,9 @@ import run  # noqa: E402
 def isolated_home(monkeypatch):
     tmp = Path(tempfile.mkdtemp(prefix="svc_state_test_"))
     monkeypatch.setenv("HOME", str(tmp))
+    # Windows 的 Path.home() 优先读 USERPROFILE，只设 HOME 会让用例写到真实
+    # %USERPROFILE%\.downloadkit\service.json（2026-12-23 实测发现并修复）
+    monkeypatch.setenv("USERPROFILE", str(tmp))
     return tmp
 
 

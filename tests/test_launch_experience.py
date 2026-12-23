@@ -29,6 +29,8 @@ import run  # noqa: E402
 def isolated_home(monkeypatch):
     tmp = Path(tempfile.mkdtemp(prefix="launch_exp_test_"))
     monkeypatch.setenv("HOME", str(tmp))
+    # Windows 的 Path.home() 优先读 USERPROFILE，两个都要设才真正隔离
+    monkeypatch.setenv("USERPROFILE", str(tmp))
     return tmp
 
 
