@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+### 验收整改：注册表隔离 + 唤醒失败兜底 + 版本同步（2026-12-23）
+
+- **插件安装/注册表（P1-1）**：`prepare_plugin` / `get_status` 新增可注入的 `registry_base`（或环境变量 `DOWNLOADKIT_REGISTRY_BASE`），验收脚本/测试在真实注册表演练时落到沙箱子键，不再污染真实 `HKCU\Software\{Google\Microsoft}\...\NativeMessagingHosts`；清理了 0.9.1 前验收残留的两项污染并用 0.9.1 打包版重新一键准备。
+- **窗口唤醒 / 右键转发（P2-2）**：启动拿到单实例锁后自动清理僵尸 `service.json`（PID 已退出 / 端口未监听 / 文件损坏）；`service.json` 改为端口真正监听后才写并注册 atexit 清理；旧版实例 404 明确识别为「旧版 DownloadKit 实例（带版本号）不支持 /api/window/focus|/api/shell/action」，不再与「无活跃实例」混淆；HTTP + Win32 置前均失败时弹出可感知提示（区分旧版/超时/无实例），不再静默退出；右键动作未转发成功也会提示。
+- **service.json 版本（P3-1）**：`run.py` 的 version 改为从 `downloadkit.__version__` 读取（此前引用不存在的全局变量，值为空串），`downloadkit/__init__.py` 的 `__version__` 纳入 `test_version_sync.py` 校验；新增单测钉死版本号为 0.9.1。
+- **插件版本同步（P2-1）**：manifest 0.5.2 同步到 popup 页脚 / README / DEVELOPMENT-INDEX；`test_version_sync.py` 增加插件版本四处一致与 dist 插件 zip 内容校验；重打 `DownloadKit_Plugin_v0.5.2_portable.zip` 并删除 0.5.1 旧包。
+- **交付物与文档（P3-2）**：exe 打包写入 PyInstaller version file（文件属性可见 FileVersion/ProductVersion 0.9.1）；清理 dist 中 0.9.0 旧产物 / `.bak` / `downloadkit.log`；`scripts/probe/` 收敛为白名单 12 个 + README，其余 146 个一次性探针/取证归档 `archive/probe/` 并在 README 登记；DEVELOPMENT-INDEX 测试基线改为以最近报告为准，新增 `docs/测试报告/全量测试-2026-12-23-验收整改.txt`。
+- **验证**：全量 pytest 主套件 2624 passed / 6 skipped + `test_e2e_full_flow.py` 38 passed，合计 **2662 passed / 6 skipped**；三套 JS `node --check` 通过；Python 编译检查通过。
+
 ### 0.9.1：审查修复 19 个 bug（2026-12-21）
 
 - **订阅**：YouTube 订阅建基线后检查必失败（裸频道 ID 拼成 `UCxxx/videos`）已修；backfill「往回补 N 个」对 B站 bvid / YouTube 视频 ID 累计上限失效已修（排序键口径）。

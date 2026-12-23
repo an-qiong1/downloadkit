@@ -86,9 +86,9 @@ docker compose up -d --build
 
 ### 方案三：浏览器插件（Edge / Chrome，配合桌面版）
 
-插件与桌面版各自独立升级，插件版本以 `extension/manifest.json` 为准（当前 `0.5.1`）。
+插件与桌面版各自独立升级，插件版本以 `extension/manifest.json` 为准（当前 `0.5.2`）。
 
-**直接用打包版**：`dist\DownloadKit_Plugin_v0.5.1_portable.zip`（插件源码 + `bridge_host.exe` + 安装脚本，已排除签名私钥）。解压后双击 `install.bat`（复制插件到 `%LOCALAPPDATA%\DownloadKit\extension`、注册 native host，HKCU 无需管理员），再打开 `edge://extensions` 开启「开发人员模式」→「加载解压缩的扩展」，选择该 `extension` 目录；已装旧版且加载目录相同时直接在旧卡片点「重新加载」。重新打包：
+**直接用打包版**：`dist\DownloadKit_Plugin_v0.5.2_portable.zip`（插件源码 + `bridge_host.exe` + 安装脚本，已排除签名私钥）。解压后双击 `install.bat`（复制插件到 `%LOCALAPPDATA%\DownloadKit\extension`、注册 native host，HKCU 无需管理员），再打开 `edge://extensions` 开启「开发人员模式」→「加载解压缩的扩展」，选择该 `extension` 目录；已装旧版且加载目录相同时直接在旧卡片点「重新加载」。重新打包：
 
 ```powershell
 powershell -File build\build-plugin.ps1
@@ -96,7 +96,7 @@ powershell -File build\build-plugin.ps1
 
 插件默认通过 native messaging host（`com.downloadkit.bridge`，注册在 HKCU 的 Chrome / Edge `NativeMessagingHosts`）自动拉起后台服务；安装脚本会自动寻找同父目录下的便携桌面版 `DownloadKit_v*\downloadkit_v*.exe`、桌面安装版默认位置或源码根，也可以用 `-DesktopExe` 指定桌面程序。
 
-**桌面版内置一键准备（推荐）**：新版桌面版自 v0.9.0 起内置插件素材（`extension/` + `native-host/dist/bridge_host.exe`，已排除 `key.pem` / `key_pub.*`）。打开「设置 → 关于 → 浏览器插件」，点「一键准备/更新插件」会自动释放插件到 `%LOCALAPPDATA%\DownloadKit\extension`、安装 host、写 `com.downloadkit.bridge.json` 与 `launcher.json` 并注册 HKCU Chrome/Edge，同时复制插件路径、尝试打开扩展管理页并显示最后手动步骤；也可用卡片上的按钮单独复制路径、打开插件目录或打开 `edge://extensions` / `chrome://extensions`。浏览器不允许程序静默加载或重载本地 MV3 扩展，最后一步仍需在扩展管理页开启「开发人员模式」后点「加载解压缩的扩展」或「重新加载」。
+**桌面版内置一键准备（推荐）**：新版桌面版自 v0.9.0 起内置插件素材（`extension/` + `native-host/dist/bridge_host.exe`，已排除 `key.pem` / `key_pub.*`）。打开「设置 → 浏览器插件」，点「一键准备/更新插件」会自动释放插件到 `%LOCALAPPDATA%\DownloadKit\extension`、安装 host、写 `com.downloadkit.bridge.json` 与 `launcher.json` 并注册 HKCU Chrome/Edge，同时复制插件路径、尝试打开扩展管理页并显示最后手动步骤；也可用卡片上的按钮单独复制路径、打开插件目录或打开 `edge://extensions` / `chrome://extensions`。浏览器不允许程序静默加载或重载本地 MV3 扩展，最后一步仍需在扩展管理页开启「开发人员模式」后点「加载解压缩的扩展」或「重新加载」。
 
 ### 可选依赖
 
