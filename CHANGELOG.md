@@ -9,7 +9,7 @@
 
 ### 验收整改：注册表隔离 + 唤醒失败兜底 + 版本同步（2026-12-23）
 
-- **插件安装/注册表（P1-1）**：`prepare_plugin` / `get_status` 新增可注入的 `registry_base`（或环境变量 `DOWNLOADKIT_REGISTRY_BASE`），验收脚本/测试在真实注册表演练时落到沙箱子键，不再污染真实 `HKCU\Software\{Google\Microsoft}\...\NativeMessagingHosts`；清理了 0.9.1 前验收残留的两项污染并用 0.9.1 打包版重新一键准备。
+- **插件安装/注册表（P1-1）**：`prepare_plugin` / `get_status` 新增可注入的 `registry_base`（或环境变量 `DOWNLOADKIT_REGISTRY_BASE`），验收脚本/测试在真实注册表演练时落到沙箱子键，不再污染真实 `HKCU\Software\{Google\Microsoft}\...\NativeMessagingHosts`；清理了 0.9.1 前验收残留的两项污染并用 0.9.1 打包版重新一键准备；修复 `test_service_state.py` / `test_launch_experience.py` 的 `isolated_home` 只设 `HOME` 未设 `USERPROFILE`（Windows `Path.home()` 优先读后者）导致测试写真实 `~/.downloadkit/service.json` 的隔离缺陷。
 - **窗口唤醒 / 右键转发（P2-2）**：启动拿到单实例锁后自动清理僵尸 `service.json`（PID 已退出 / 端口未监听 / 文件损坏）；`service.json` 改为端口真正监听后才写并注册 atexit 清理；旧版实例 404 明确识别为「旧版 DownloadKit 实例（带版本号）不支持 /api/window/focus|/api/shell/action」，不再与「无活跃实例」混淆；HTTP + Win32 置前均失败时弹出可感知提示（区分旧版/超时/无实例），不再静默退出；右键动作未转发成功也会提示。
 - **service.json 版本（P3-1）**：`run.py` 的 version 改为从 `downloadkit.__version__` 读取（此前引用不存在的全局变量，值为空串），`downloadkit/__init__.py` 的 `__version__` 纳入 `test_version_sync.py` 校验；新增单测钉死版本号为 0.9.1。
 - **插件版本同步（P2-1）**：manifest 0.5.2 同步到 popup 页脚 / README / DEVELOPMENT-INDEX；`test_version_sync.py` 增加插件版本四处一致与 dist 插件 zip 内容校验；重打 `DownloadKit_Plugin_v0.5.2_portable.zip` 并删除 0.5.1 旧包。
