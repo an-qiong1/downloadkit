@@ -61,12 +61,9 @@
       if ($('#setting-auto-check-update')) {
         $('#setting-auto-check-update').checked = gen.auto_check_update !== false;
       }
-      // 剪贴板感知 / 系统右键（默认开启）
+      // 剪贴板感知（默认开启）
       if ($('#setting-clipboard-watch')) {
         $('#setting-clipboard-watch').checked = gen.clipboard_watch !== false;
-      }
-      if ($('#setting-system-context-menu')) {
-        $('#setting-system-context-menu').checked = gen.system_context_menu !== false;
       }
 
       // 开机自启动写的是注册表、不在 config.toml 里，得单独查一次
@@ -356,8 +353,7 @@
       close_to_tray: $('#setting-close-to-tray') ? $('#setting-close-to-tray').checked : false,
       queue_resume_on_start: $('#setting-queue-resume-on-start') ? $('#setting-queue-resume-on-start').checked : true,
       auto_check_update: $('#setting-auto-check-update') ? $('#setting-auto-check-update').checked : true,
-      clipboard_watch: $('#setting-clipboard-watch') ? $('#setting-clipboard-watch').checked : true,
-      system_context_menu: $('#setting-system-context-menu') ? $('#setting-system-context-menu').checked : true
+      clipboard_watch: $('#setting-clipboard-watch') ? $('#setting-clipboard-watch').checked : true
     };
     
     // Proxy（三态：mode 是唯一真值；旧 enabled 字段不再写入，
@@ -402,7 +398,7 @@
     }))) return;
     
     var defaults = {
-      general: { download_dir: 'downloads', download_dir_music: '', download_dir_video: '', download_dir_animated: '', download_dir_images: '', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false, queue_resume_on_start: true, auto_check_update: true, clipboard_watch: true, system_context_menu: true },
+      general: { download_dir: 'downloads', download_dir_music: '', download_dir_video: '', download_dir_animated: '', download_dir_images: '', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false, queue_resume_on_start: true, auto_check_update: true, clipboard_watch: true },
       proxy: { mode: 'system', global: '', youtube: '', douyin: '', bilibili: '', xiaohongshu: '' }
       // 不含 cookie 段：界面已经没有 Cookie 输入框，重置后没法再手动填。
       // 把登录态一起清掉等于「点一下恢复默认就得重新扫码登录」，

@@ -592,62 +592,8 @@ def test_dismiss_is_one_shot_and_restarts_dedupe_window(monitor, fake_clock):
 
 
 # ======================================================================
-# 5. 右键即时读取 / 隐私 / 读取兜底
+# 5. 隐私 / 读取兜底
 # ======================================================================
-
-
-def test_read_current_suggestion_bypasses_dedupe_and_does_not_set_pending(
-    monitor, fake_clock, monkeypatch
-):
-    monkeypatch.setattr(cm, "read_clipboard_text", lambda: DOUYIN_URL)
-    assert monitor.enabled is False  # 右键即时读取不依赖后台监听开关
-
-    fake_clock.now = 7000.0
-    first = monitor.read_current_suggestion()
-    assert first is not None
-    assert first["url"] == DOUYIN_URL
-    assert first["platform"] == "douyin"
-    assert first["kind"] == "video"
-    assert first["title"] == "抖音链接"
-    assert first["detected_at"] == 7000.0
-    assert monitor.get_pending() is None
-    assert monitor.enabled is False
-
-    # 连续右键读取同一链接不受 45s 去重影响
-    fake_clock.now = 7001.0
-    second = monitor.read_current_suggestion()
-    assert second is not None
-    assert second["url"] == DOUYIN_URL
-    assert second["detected_at"] == 7001.0
-
-    # 但后台轮询在去重窗口内不会再为同一链接弹建议
-    monitor.set_enabled(True)
-    fake_clock.now = 7002.0
-    assert monitor.check_once("中间换了别的文本") is None
-    assert monitor.check_once(DOUYIN_URL) is None
-    assert monitor.get_pending() is None
-    fake_clock.now = 7048.0
-    assert monitor.check_once("又换了别的文本") is None
-    polled = monitor.check_once(DOUYIN_URL)
-    assert polled is not None
-    assert monitor.get_pending()["id"] == polled["id"]
-
-
-def test_read_current_suggestion_rejects_unrelated_text_and_keeps_pending(
-    monitor, fake_clock, monkeypatch
-):
-    monitor.set_enabled(True)
-    fake_clock.now = 7100.0
-    pending = monitor.check_once(DOUYIN_URL)
-    assert pending is not None
-
-    monkeypatch.setattr(cm, "read_clipboard_text", lambda: "普通文本 " + r"C:\a\b.mp4")
-    assert monitor.read_current_suggestion() is None
-    assert monitor.get_pending()["id"] == pending["id"]  # 无关文本不误清已有建议
-
-    monkeypatch.setattr(cm, "read_clipboard_text", lambda: None)
-    assert monitor.read_current_suggestion() is None
-    assert monitor.get_pending()["id"] == pending["id"]
 
 
 def test_unrelated_clipboard_text_is_not_retained_logged_or_recorded(
@@ -658,7 +604,6 @@ def test_unrelated_clipboard_text_is_not_retained_logged_or_recorded(
     monitor.set_enabled(True)
     with caplog.at_level(logging.DEBUG, logger=cm.logger.name):
         assert monitor.check_once() is None
-        assert monitor.read_current_suggestion() is None
         fake_clock.now += 1
         assert monitor.check_once() is None
     assert monitor.get_pending() is None
@@ -678,12 +623,6 @@ def test_polling_log_does_not_contain_raw_clipboard_text(
     assert "识别到抖音链接" in caplog.text
     assert "secret-xyz-987" not in caplog.text
     assert DOUYIN_URL not in caplog.text
-
-
-def test_read_current_suggestion_routes_clipboard_failure_to_none(monitor, monkeypatch):
-    monkeypatch.setattr(cm, "read_clipboard_text", lambda: None)
-    assert monitor.read_current_suggestion() is None
-    assert monitor.get_pending() is None
 
 
 def test_non_windows_skips_clipboard_read(monitor, monkeypatch):

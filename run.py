@@ -615,69 +615,8 @@ def wake_existing_instance() -> bool:
     return focus_existing_window()
 
 
-def _extract_shell_action(argv) -> dict | None:
-    """解析系统右键菜单启动参数（--open-path <路径> / --download-clipboard）。"""
-    args = list(argv[1:])
-    for i, arg in enumerate(args):
-        if arg == "--open-path" and i + 1 < len(args):
-            return {"action": "open_path", "path": args[i + 1]}
-        if arg.startswith("--open-path="):
-            return {"action": "open_path", "path": arg.split("=", 1)[1]}
-    if "--download-clipboard" in args:
-        return {"action": "download_clipboard"}
-    return None
-
-
-def _forward_shell_action(action: dict) -> bool:
-    """把右键菜单动作转发给已在运行的 DownloadKit 实例；失败返回 False。"""
-    data = read_service_state(validate=True)
-    if not data:
-        _set_instance_issue("no_state")
-        log("转发右键动作失败: 没有活跃实例（service.json 缺失或已失效）")
-        return False
-    port = int(data.get("port") or PORT)
-    if not check_port(port):
-        _discard_service_state(f"端口 {port} 未监听")
-        _set_instance_issue("port_closed", port)
-        log(f"转发右键动作失败: 端口 {port} 未监听（已清理失效 service.json）")
-        return False
-    req = urllib.request.Request(
-        f"http://{HOST}:{port}/api/shell/action",
-        data=json.dumps(action, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=2) as resp:
-            ok = 200 <= resp.status < 300
-            if ok:
-                _set_instance_issue("")
-            else:
-                _set_instance_issue("http_error", port)
-                log(f"转发右键动作失败: 端口 {port} 返回 HTTP {resp.status}")
-            return ok
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            version = _query_instance_version(port, data)
-            _set_instance_issue("old_version_404", port, version)
-            ver_text = f" v{version}" if version else ""
-            log(f"转发右键动作失败: 检测到旧版 DownloadKit 实例{ver_text}（端口 {port}）"
-                "不支持 /api/shell/action（HTTP 404）")
-        else:
-            _set_instance_issue("http_error", port)
-            log(f"转发右键动作失败: 端口 {port} 返回 HTTP {e.code}")
-        return False
-    except Exception as e:
-        reason = getattr(e, "reason", e)
-        is_timeout = isinstance(reason, (TimeoutError, socket.timeout)) or \
-            "timed out" in str(e).lower()
-        _set_instance_issue("timeout" if is_timeout else "other", port)
-        log(f"转发右键动作失败: {'请求超时' if is_timeout else e}（端口 {port}）")
-        return False
-
-
-def _notify_existing_instance_failure(action_failed: bool = False) -> None:
-    """二次启动/右键转发全都失败时给出可感知提示，不再静默退出。"""
+def _notify_existing_instance_failure() -> None:
+    """二次启动失败（唤不起已有实例）时给出可感知提示，不再静默退出。"""
     info = dict(_last_instance_issue)
     kind = info.get("kind") or ""
     port = info.get("port") or 0
@@ -698,8 +637,7 @@ def _notify_existing_instance_failure(action_failed: bool = False) -> None:
     else:
         detail = "另一个 DownloadKit 实例已在运行，但未能唤起它的窗口。"
         advice = "请在任务栏或托盘中查找 DownloadKit 窗口，或结束旧进程后重新启动。"
-    action_text = "系统右键动作未能转发：" if action_failed else "未能唤起已有窗口："
-    msg = f"{action_text}\n\n{detail}\n\n{advice}"
+    msg = f"未能唤起已有窗口：\n\n{detail}\n\n{advice}"
     log("提示用户: " + msg.replace("\n", " "))
     try:
         show_error_dialog("DownloadKit - 无法唤起已有实例", msg)
@@ -1024,14 +962,11 @@ def main():
     #   python run.py --headless
     # 窗口仍会创建（托盘「显示主窗口」要 window.show()），只是默认隐藏。
     HEADLESS = "--headless" in sys.argv[1:]
-    SHELL_ACTION = _extract_shell_action(sys.argv)
     # 先把 None 的 stdout/stderr 接到日志文件，后续 uvicorn 的 startup
     # 报错（含 traceback）才有地方落盘，否则 windowed 下全被丢掉。
     ensure_streams_for_logging()
     log("=== downloadkit starting ===")
     log(f"headless: {HEADLESS}")
-    if SHELL_ACTION:
-        log(f"shell action: {SHELL_ACTION}")
     log(f"sys.executable: {sys.executable}")
     log(f"frozen: {getattr(sys, 'frozen', False)}")
     log(f"sys.stdout: {sys.stdout}, sys.stderr: {sys.stderr}")
@@ -1042,15 +977,6 @@ def main():
             # headless 是后台常驻形态，重复启动 = 用户/插件又拉了一次，
             # 实例已在跑，静默退出即可（窗口都不可见，弹窗置前没意义）。
             log("headless: 已有实例在跑，本次启动直接退出")
-            sys.exit(0)
-        if SHELL_ACTION:
-            # 系统右键菜单再次唤起：把动作转发给运行中的实例并置前窗口，不弹「已在运行」拦路
-            forwarded = _forward_shell_action(SHELL_ACTION)
-            log(f"已有实例，右键动作转发结果: {forwarded}")
-            woke = wake_existing_instance()
-            if not forwarded and (not woke or _last_instance_issue.get("kind") == "old_version_404"):
-                # 动作没送到：即使旧版窗口被置前，也要告诉用户「右键动作未转发」及原因
-                _notify_existing_instance_failure(action_failed=True)
             sys.exit(0)
         # 已有实例在跑：直接把它的主窗口唤到前台，不再弹「已在运行 / 不能重复
         # 打开」拦路框（2026-12-20 用户反馈）。HTTP 与 Win32 置前都失败时
@@ -1136,14 +1062,6 @@ def main():
         log(f"Import error:\n{traceback.format_exc()}")
         show_error_dialog("DownloadKit - 启动失败", f"加载 server 模块失败：\n{traceback.format_exc()[:800]}")
         sys.exit(1)
-
-    if SHELL_ACTION:
-        try:
-            from downloadkit import shell_integration
-            shell_integration.push_action(SHELL_ACTION)
-            log(f"已记录启动右键动作: {SHELL_ACTION}")
-        except Exception as e:
-            log(f"记录启动右键动作失败: {e}")
 
     # 5. Build uvicorn config with patched log_config (no isatty)
     attach_app_file_log()

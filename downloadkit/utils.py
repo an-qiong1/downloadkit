@@ -301,8 +301,6 @@ DEFAULT_CONFIG: dict = {
         "auto_check_update": True,
         # 剪贴板感知（M3）：复制受支持的媒体链接时在软件里轻提示，不自动下载。
         "clipboard_watch": True,
-        # Windows 资源管理器右键集成（M3，仅 HKCU，无需管理员）。
-        "system_context_menu": True,
         "log_level": "INFO",
         "language": "zh-CN",
         "history_max_records": 1000,

@@ -1,6 +1,5 @@
-// ========== 剪贴板感知 + 系统右键动作（M3）==========
-// 轮询 /api/clipboard/pending 显示右下角轻提示（不自动下载，点「立即下载」才解析）；
-// 轮询 /api/shell/pending 处理资源管理器右键动作（打开位置 / 下载剪贴板链接）。
+// ========== 剪贴板感知（M3）==========
+// 轮询 /api/clipboard/pending 显示右下角轻提示（不自动下载，点「立即下载」才解析）。
 (function() {
   'use strict';
 
@@ -121,53 +120,13 @@
     }).catch(function() {});
   }
 
-  function handleShellAction(action) {
-    if (!action || !action.action) return;
-    if (action.action === 'download_clipboard') {
-      api('/api/clipboard/read', { method: 'POST' }).then(function(res) {
-        var sug = res && res.suggestion;
-        if (sug) {
-          hidePrompt();
-          triggerSuggestion(sug);
-        } else if (typeof toast === 'function') {
-          toast('剪贴板里没有识别到支持的媒体链接', 'warning');
-        }
-      }).catch(function(err) {
-        if (typeof toast === 'function') toast('读取剪贴板失败：' + err.message, 'warning');
-      });
-    } else if (action.action === 'open_path') {
-      api('/api/shell/open', { method: 'POST', body: { path: action.path } }).then(function(res) {
-        if (res && res.ok) {
-          if (typeof toast === 'function') toast(res.message || '已打开所在位置', 'success');
-        } else if (typeof toast === 'function') {
-          toast((res && res.message) || '打开位置失败', 'warning');
-        }
-      }).catch(function(err) {
-        if (typeof toast === 'function') toast('打开位置失败：' + err.message, 'error');
-      });
-    }
-  }
-
-  function pollShell() {
-    if (document.hidden) return;
-    api('/api/shell/pending').then(function(res) {
-      var action = res && res.action;
-      if (action) handleShellAction(action);
-    }).catch(function() {});
-  }
-
-  function pollAll() {
-    pollClipboard();
-    pollShell();
-  }
-
   function init() {
     // 仅当页面包含 DownloadKit 主界面时启动（静态预览/其它页面不打扰）
     if (!document.querySelector('.app')) return;
-    pollAll();
-    setInterval(pollAll, POLL_MS);
+    pollClipboard();
+    setInterval(pollClipboard, POLL_MS);
     document.addEventListener('visibilitychange', function() {
-      if (!document.hidden) pollAll();
+      if (!document.hidden) pollClipboard();
     });
   }
 

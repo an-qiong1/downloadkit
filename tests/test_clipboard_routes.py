@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
-"""M3 路由：/api/clipboard/*、/api/shell/* 以及设置页里的两个即时开关。
+"""剪贴板感知路由 /api/clipboard/* 与设置页剪贴板开关。
 
 隔离约定：
 - 不 import server（会初始化真实 ~/.downloadkit 的数据库/队列）；用最小 FastAPI app
   只挂载被测 router，TestClient 不进 with，不触发任何 lifespan/startup 钩子；
 - 剪贴板读取全局替换成显式替身或「一调用就失败」的闸门；
-- 注册表用 tests.test_shell_integration 里的内存 FakeWinReg；
 - 设置路由的 save_config/load_config 全部替换为内存实现，并在导入前隔离用户目录。
 """
 from __future__ import annotations
@@ -21,30 +20,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from downloadkit import clipboard_monitor as cm
-from downloadkit import shell_integration as si
-from downloadkit.routes.clipboard_shell import router as clipboard_shell_router
-from tests.test_shell_integration import (
-    ENTRY_SPECS,
-    ICON,
-    PREFIX,
-    FakeWinReg,
-)
+from downloadkit.routes.clipboard import router as clipboard_router
 
 ROOT = Path(__file__).resolve().parents[1]
 DOUYIN_URL = "https://v.douyin.com/iRNBho6/"
 BILI_SHARE = "分享视频 https://www.bilibili.com/video/BV1xx411c7mD 给你"
-FAKE_NOW = 1_700_000_000.0
-
-
-@pytest.fixture(autouse=True)
-def _clean_shell_actions(monkeypatch):
-    """动作队列是模块级全局列表；每个用例前后清空，并固定时间戳。"""
-    monkeypatch.setattr(si, "_now", lambda: FAKE_NOW)
-    with si._actions_lock:
-        si._pending_actions.clear()
-    yield
-    with si._actions_lock:
-        si._pending_actions.clear()
 
 
 @pytest.fixture
@@ -71,7 +51,7 @@ def monitor(monkeypatch, clock):
 @pytest.fixture
 def client():
     app = FastAPI()
-    app.include_router(clipboard_shell_router)
+    app.include_router(clipboard_router)
     # 不用 with：不跑 lifespan/startup，只走路由本身
     return TestClient(app)
 
@@ -189,153 +169,15 @@ def test_expired_suggestion_cannot_be_accepted_via_route(client, monitor, clock)
     assert client.get("/api/clipboard/pending").json()["suggestion"] is None
 
 
-def test_read_route_returns_suggestion_without_pending(client, monitor, monkeypatch):
-    monkeypatch.setattr(cm, "read_clipboard_text", lambda: BILI_SHARE)
+def test_read_route_removed_with_context_menu(client, monitor):
+    """/api/clipboard/read 只服务资源管理器右键「下载剪贴板链接」，已随右键菜单一起移除。"""
     r = client.post("/api/clipboard/read")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["ok"] is True
-    suggestion = body["suggestion"]
-    assert suggestion["url"] == "https://www.bilibili.com/video/BV1xx411c7mD"
-    assert suggestion["platform"] == "bilibili"
-    assert suggestion["platform_label"] == "B站"
-    assert suggestion["kind"] == "video"
-    assert suggestion["title"] == "B站链接"
-    assert suggestion["detected_at"] == 5000.0
-    # 即时读取直接给前端触发解析，不落成后台待确认建议
-    assert client.get("/api/clipboard/pending").json()["suggestion"] is None
-    assert monitor.get_pending() is None
-
-
-def test_read_route_ignores_unrelated_text_and_read_failure(client, monitor, monkeypatch):
-    monkeypatch.setattr(cm, "read_clipboard_text", lambda: "普通文本 " + r"C:\a\b.mp4")
-    r = client.post("/api/clipboard/read")
-    assert r.status_code == 200
-    assert r.json() == {"ok": True, "suggestion": None}
-
-    monkeypatch.setattr(cm, "read_clipboard_text", lambda: None)
-    r = client.post("/api/clipboard/read")
-    assert r.status_code == 200
-    assert r.json() == {"ok": True, "suggestion": None}
+    assert r.status_code in (404, 405)
     assert client.get("/api/clipboard/pending").json()["suggestion"] is None
 
 
 # ======================================================================
-# 2. /api/shell/*：动作队列 + 打开位置
-# ======================================================================
-
-
-def test_shell_action_open_path_roundtrip_consumed_once(client):
-    path = r"C:\My Folder\报告 1 (final).mp4"
-    r = client.post("/api/shell/action", json={"action": "open_path", "path": path})
-    assert r.status_code == 200
-    assert r.json() == {"ok": True}
-
-    first = client.get("/api/shell/pending")
-    assert first.status_code == 200
-    assert first.json() == {
-        "ok": True,
-        "action": {"action": "open_path", "path": path, "ts": FAKE_NOW},
-    }
-    # 一次性消费
-    second = client.get("/api/shell/pending")
-    assert second.status_code == 200
-    assert second.json() == {"ok": True, "action": None}
-
-
-def test_shell_action_download_clipboard_ignores_path(client):
-    r = client.post(
-        "/api/shell/action",
-        json={"action": "download_clipboard", "path": r"C:\should\be\ignored"},
-    )
-    assert r.status_code == 200
-    assert r.json() == {"ok": True}
-    body = client.get("/api/shell/pending").json()
-    assert body == {
-        "ok": True,
-        "action": {"action": "download_clipboard", "ts": FAKE_NOW},
-    }
-    assert "path" not in body["action"]
-    assert client.get("/api/shell/pending").json()["action"] is None
-
-
-def test_shell_actions_are_delivered_fifo(client):
-    assert client.post("/api/shell/action", json={"action": "download_clipboard"}).status_code == 200
-    assert client.post(
-        "/api/shell/action", json={"action": "open_path", "path": r"C:\a b\c.txt"}
-    ).status_code == 200
-    assert client.get("/api/shell/pending").json()["action"] == {
-        "action": "download_clipboard",
-        "ts": FAKE_NOW,
-    }
-    assert client.get("/api/shell/pending").json()["action"] == {
-        "action": "open_path",
-        "path": r"C:\a b\c.txt",
-        "ts": FAKE_NOW,
-    }
-    assert client.get("/api/shell/pending").json()["action"] is None
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {},
-        {"action": ""},
-        {"action": "unknown"},
-        {"action": "open_path"},
-        {"action": "open_path", "path": "   "},
-        {"action": "open_path", "path": None},
-        {"action": "download_clipboard; rm -rf"},
-    ],
-)
-def test_shell_action_rejects_invalid_payloads(client, payload):
-    r = client.post("/api/shell/action", json=payload)
-    # 400 = 路由层判为无效动作；422 = FastAPI/Pydantic 请求模型校验失败（如 path=null）。
-    # 两者都是明确拒绝，且都不能把动作塞进队列。
-    assert r.status_code in (400, 422)
-    if r.status_code == 400:
-        assert r.json()["detail"] == "无效的系统右键动作"
-    assert client.get("/api/shell/pending").json() == {"ok": True, "action": None}
-
-
-def test_shell_open_route_opens_existing_directory_without_real_gui(
-    client, tmp_path, monkeypatch
-):
-    target = tmp_path / "My Folder 目录"
-    target.mkdir()
-    opened = []
-    monkeypatch.setattr(si.sys, "platform", "win32")
-    monkeypatch.setattr(si.os, "startfile", lambda p: opened.append(p), raising=False)
-    monkeypatch.setattr(
-        si.subprocess,
-        "Popen",
-        lambda *a, **k: pytest.fail("目录应由 os.startfile 打开"),
-    )
-    r = client.post("/api/shell/open", json={"path": f'"{target}"'})
-    assert r.status_code == 200
-    assert r.json() == {
-        "ok": True,
-        "path": str(target.resolve()),
-        "message": "已在文件管理器中打开：My Folder 目录",
-    }
-    assert opened == [str(target.resolve())]
-
-
-def test_shell_open_route_reports_empty_and_missing_path(client, tmp_path):
-    r = client.post("/api/shell/open", json={})
-    assert r.status_code == 200
-    assert r.json() == {"ok": False, "message": "路径为空"}
-
-    missing = tmp_path / "nope" / "missing.txt"
-    r = client.post("/api/shell/open", json={"path": str(missing)})
-    assert r.status_code == 200
-    body = r.json()
-    assert body["ok"] is False
-    assert "路径不存在" in body["message"]
-
-
-# ======================================================================
-# 3. 设置页里的即时开关（注册开关实际挂在 /api/settings/update，不在 /api/shell/*）
+# 2. 设置页里的即时开关
 # ======================================================================
 
 
@@ -368,7 +210,7 @@ def settings_env(tmp_path, monkeypatch):
         else importlib.import_module("downloadkit.routes.settings")
     )
 
-    state = {"general": {"clipboard_watch": True, "system_context_menu": True}}
+    state = {"general": {"clipboard_watch": True}}
     saved = []
 
     def fake_save(config):
@@ -426,84 +268,18 @@ def test_settings_update_toggles_clipboard_watch_immediately(settings_env, monit
     assert settings_env.saved[-1] == {"general": {"clipboard_watch": True}}
 
 
-def test_settings_update_toggles_system_context_menu_immediately(settings_env, monkeypatch):
-    client = _settings_client(settings_env.module)
-    fake = FakeWinReg()
-    monkeypatch.setattr(si, "is_windows", lambda: True)
-    monkeypatch.setattr(si, "_winreg", lambda: fake)
-    monkeypatch.setattr(si, "_launcher", lambda: (PREFIX, ICON))
-
-    r = client.post("/api/settings/update", json={"general": {"system_context_menu": True}})
-    assert r.status_code == 200, r.text
-    assert r.json()["status"] == "ok"
-    assert r.json()["settings"]["general"]["system_context_menu"] is True
-    assert settings_env.saved == [{"general": {"system_context_menu": True}}]
-    assert si.get_status()["enabled"] is True
-    for name, (rel, label, arg) in ENTRY_SPECS.items():
-        full = rf"Software\Classes\{rel}"
-        assert fake.node(full).values[""] == (label, fake.REG_SZ)
-        assert fake.node(full).values["Icon"] == (ICON, fake.REG_SZ)
-        assert fake.node(full + r"\command").values[""] == (
-            f"{PREFIX} {arg}",
-            fake.REG_SZ,
-        )
-    assert all(op[1] == fake.HKEY_CURRENT_USER for op in fake.ops)
-    assert fake.flatten(fake.HKEY_LOCAL_MACHINE) == {}
-
-    r = client.post("/api/settings/update", json={"general": {"system_context_menu": False}})
-    assert r.status_code == 200, r.text
-    assert r.json()["settings"]["general"]["system_context_menu"] is False
-    assert settings_env.saved[-1] == {"general": {"system_context_menu": False}}
-    assert si.get_status()["enabled"] is False
-    for _name, (rel, _label, _arg) in ENTRY_SPECS.items():
-        assert not fake.exists(rf"Software\Classes\{rel}")
-    assert fake.flatten(fake.HKEY_LOCAL_MACHINE) == {}
-
-
-def test_settings_update_system_menu_failure_returns_500(settings_env, monkeypatch):
-    client = _settings_client(settings_env.module)
-    fake = FakeWinReg()
-
-    def fail(op, hive, path):
-        if op == "SetValueEx" and path.endswith(r"*\shell\DownloadKit"):
-            return OSError("拒绝写入")
-        return None
-
-    fake.fail_writes = fail
-    monkeypatch.setattr(si, "is_windows", lambda: True)
-    monkeypatch.setattr(si, "_winreg", lambda: fake)
-    monkeypatch.setattr(si, "_launcher", lambda: (PREFIX, ICON))
-
-    r = client.post("/api/settings/update", json={"general": {"system_context_menu": True}})
-    assert r.status_code == 500
-    detail = r.json()["detail"]
-    assert "更新系统右键菜单失败" in detail
-    assert "拒绝写入" in detail
-    assert si.get_status()["enabled"] is False
-
-
-def test_settings_update_system_menu_is_noop_on_non_windows(settings_env, monkeypatch):
-    client = _settings_client(settings_env.module)
-    monkeypatch.setattr(si, "is_windows", lambda: False)
-
-    def _forbidden():
-        raise AssertionError("非 Windows 不应打开注册表")
-
-    monkeypatch.setattr(si, "_winreg", _forbidden)
-    r = client.post("/api/settings/update", json={"general": {"system_context_menu": True}})
-    assert r.status_code == 200, r.text
-    assert settings_env.saved == [{"general": {"system_context_menu": True}}]
-    assert settings_env.state["general"]["system_context_menu"] is True
-
-
 # ======================================================================
-# 4. 路由挂载顺序（只读源码，不 import server）
+# 3. 路由挂载顺序与右键链路已移除（只读源码，不 import server）
 # ======================================================================
 
 
-def test_server_registers_clipboard_shell_router_before_static_mount():
+def test_server_registers_clipboard_router_before_static_mount():
     src = (ROOT / "server.py").read_text(encoding="utf-8")
-    assert "from downloadkit.routes.clipboard_shell import router as clipboard_shell_router" in src
-    include_at = src.index("app.include_router(clipboard_shell_router)")
+    assert "from downloadkit.routes.clipboard import router as clipboard_router" in src
+    include_at = src.index("app.include_router(clipboard_router)")
     mount_at = src.index('app.mount("/", StaticFiles')
-    assert include_at < mount_at, "M3 路由必须注册在静态兜底挂载之前，否则会被吞成 404/405"
+    assert include_at < mount_at, "剪贴板路由必须注册在静态兜底挂载之前，否则会被吞成 404/405"
+    # 2026-12-31 移除资源管理器右键菜单：/api/shell/* 与启动同步 HKCU 不得回归
+    assert "/api/shell" not in src
+    assert "shell_integration" not in src
+    assert "system_context_menu" not in src

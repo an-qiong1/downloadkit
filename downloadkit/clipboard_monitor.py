@@ -351,25 +351,6 @@ class ClipboardMonitor:
                 return True
             return False
 
-    def read_current_suggestion(self) -> dict | None:
-        """供系统右键「下载剪贴板链接」即时读取当前剪贴板（不走轮询去重）。"""
-        text = read_clipboard_text()
-        if not isinstance(text, str) or not text.strip():
-            return None
-        clipped = text[:MAX_TEXT_LEN]
-        digest = _text_digest(clipped)
-        suggestion = detect_supported_link(clipped)
-        with self._lock:
-            self._last_digest = digest
-            if not suggestion:
-                return None
-            now = time.time()
-            self._pending = None
-            self._remember(suggestion["url"], now)
-            suggestion = dict(suggestion)
-            suggestion["detected_at"] = now
-        return suggestion
-
 
 # 全局实例
 clipboard_monitor = ClipboardMonitor()

@@ -153,7 +153,7 @@ from downloadkit.routes.system import (
 )
 from downloadkit.routes.plugin import router as plugin_router
 from downloadkit.routes.update import router as update_router
-from downloadkit.routes.clipboard_shell import router as clipboard_shell_router
+from downloadkit.routes.clipboard import router as clipboard_router
 from downloadkit.routes.tools import router as tools_router
 from downloadkit.routes.music import (
     router as music_router,
@@ -412,8 +412,8 @@ app.include_router(plugin_router)
 # --- 自动更新路由（/api/update/*，M2）---
 app.include_router(update_router)
 
-# --- 剪贴板感知 / 系统右键路由（/api/clipboard/*、/api/shell/*，M3）---
-app.include_router(clipboard_shell_router)
+# --- 剪贴板感知路由（/api/clipboard/*，M3）---
+app.include_router(clipboard_router)
 
 # --- 媒体工具（ffmpeg 按需下载）路由（/api/tools/ffmpeg/*，M4）---
 app.include_router(tools_router)
@@ -523,26 +523,13 @@ async def startup_event():
 
     _track_task(_auto_check_update(), name="update-auto-check")
 
-    # 剪贴板感知 + 系统右键（M3）：启动监听，按配置同步 HKCU 菜单（幂等）
+    # 剪贴板感知（M3）：按配置启动监听
     try:
         from downloadkit import clipboard_monitor as _clipboard_mod
-        from downloadkit import shell_integration as _shell_mod
         gen = cfg.get("general", {}) or {}
         _clipboard_mod.clipboard_monitor.set_enabled(bool(gen.get("clipboard_watch", True)))
-        if _shell_mod.is_windows():
-            want_menu = bool(gen.get("system_context_menu", True))
-            menu_state = _shell_mod.get_status()
-            if want_menu:
-                _shell_mod.set_enabled(True)
-            elif menu_state.get("enabled") or any(
-                item.get("key_exists") for item in (menu_state.get("entries") or {}).values()
-            ):
-                # 只要注册表里还留着任一右键菜单键（哪怕是旧版失效路径），
-                # 用户关了开关就该清掉。用 registered 判断会漏掉旧路径残留键
-                # （registered=False），导致菜单仍显示、开关形同虚设。
-                _shell_mod.set_enabled(False)
     except Exception as e:
-        logger.warning(f"初始化剪贴板感知/系统右键失败（不影响启动）: {e}")
+        logger.warning(f"初始化剪贴板感知失败（不影响启动）: {e}")
 
     # 注册清理回调，清理 _downloads 字典
     def cleanup_downloads():

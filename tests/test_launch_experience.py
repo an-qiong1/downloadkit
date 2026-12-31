@@ -167,9 +167,8 @@ def test_stale_service_json_is_ignored_and_cleaned(monkeypatch, isolated_home):
     monkeypatch.setattr(run, "check_port", lambda p: True)
     assert run.read_service_state(validate=True) is None
     assert not state.exists(), "僵尸 service.json 应被自动清理"
-    # 清理后唤醒与转发都按无活跃实例处理
+    # 清理后唤醒按无活跃实例处理
     assert run._wake_via_service() is False
-    assert run._forward_shell_action({"action": "download_clipboard"}) is False
 
 
 def test_cleanup_stale_service_state_cleans_dead_pid_and_closed_port(
@@ -335,31 +334,14 @@ def test_wake_timeout_is_classified(monkeypatch, isolated_home):
     shown = []
     monkeypatch.setattr(run, "show_error_dialog",
                         lambda title, msg: shown.append((title, msg)))
-    run._notify_existing_instance_failure(action_failed=True)
-    assert shown and "右键动作未能转发" in shown[0][1]
-
-
-def test_forward_shell_action_404_marks_old_instance(monkeypatch, isolated_home):
-    logs = []
-    monkeypatch.setattr(run, "log", lambda msg: logs.append(str(msg)))
-    run._write_service_state(8799)
-    monkeypatch.setattr(run, "check_port", lambda p: True)
-
-    def raise_404(*a, **k):
-        raise run.urllib.error.HTTPError(
-            "http://x/api/shell/action", 404, "Not Found", {}, io.BytesIO(b""))
-
-    monkeypatch.setattr(run.urllib.request, "urlopen", raise_404)
-    assert run._forward_shell_action({"action": "download_clipboard"}) is False
-    assert run._last_instance_issue["kind"] == "old_version_404"
-    assert any("旧版" in line and "/api/shell/action" in line for line in logs), logs
+    run._notify_existing_instance_failure()
+    assert shown and "未能唤起已有窗口" in shown[0][1]
 
 
 def test_main_prompts_when_wake_fails_instead_of_silent_exit():
     """二次启动失败不能再静默退出：main 必须调用可感知提示。"""
     src = (ROOT / "run.py").read_text(encoding="utf-8")
     assert src.count("_notify_existing_instance_failure()") >= 1
-    assert "_notify_existing_instance_failure(action_failed=True)" in src
     assert "未能唤出已有窗口（可能为无界面后台实例），静默退出" not in src
 
 

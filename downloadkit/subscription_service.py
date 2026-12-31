@@ -429,7 +429,7 @@ def open_creator_folder(sec_uid: str) -> dict:
     if not rec:
         raise ValueError("没有订阅这个创作者")
     from .batch_adapter import resolve_author_root_smart
-    from .shell_integration import open_in_explorer
+    from .explorer import open_in_explorer
 
     target = resolve_author_root_smart(sec_uid, rec.get("nickname") or "")
     if not target.exists():
