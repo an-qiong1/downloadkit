@@ -40,6 +40,8 @@ desktop = [
     "Pillow>=10.0",
     # 端口残留进程兜底清理（run.py _force_kill_port）
     "psutil>=5.9",
+    # uvicorn 的 C 语言 HTTP 解析器（方案 A T4 启动加速）
+    "httptools>=0.6",
 ]
 douyin = [
     "playwright>=1.40",

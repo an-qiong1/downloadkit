@@ -267,3 +267,59 @@ def test_window_api_minimize_maximize_close(run_mod):
 def test_frameless_resize_hook_rejects_invalid_hwnd(run_mod):
     """无效句柄不抛异常、不装钩子（窗口照常可用，只是没边缘缩放）。"""
     assert run_mod._apply_frameless_resize(0) is False
+
+
+# ======================================================================
+# T4 启动加速
+# ======================================================================
+
+
+def test_httptools_in_desktop_extra():
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    desktop = text.split("desktop = [", 1)[1].split("]", 1)[0]
+    assert "httptools" in desktop
+
+
+def test_uvicorn_http_impl_prefers_httptools_with_fallback(run_mod, monkeypatch):
+    """装了 httptools 就用它，缺了回落 auto（不能让启动直接失败）。"""
+    import builtins
+    import sys
+
+    monkeypatch.delitem(sys.modules, "httptools", raising=False)
+    fake = type(sys)("httptools")  # 假模块：find/import 都能过
+    monkeypatch.setitem(sys.modules, "httptools", fake)
+    assert run_mod._uvicorn_http_impl() == "httptools"
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *a, **k):
+        if name == "httptools":
+            raise ImportError("no httptools")
+        return real_import(name, *a, **k)
+
+    monkeypatch.delitem(sys.modules, "httptools", raising=False)
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    assert run_mod._uvicorn_http_impl() == "auto"
+
+
+def test_uvicorn_config_uses_fast_options():
+    src = (ROOT / "run.py").read_text(encoding="utf-8")
+    cfg = src.split("config = uvicorn.Config(", 1)[1][:600]
+    assert "http=_uvicorn_http_impl()" in cfg
+    assert 'loop="asyncio"' in cfg
+    assert 'lifespan="on"' in cfg
+
+
+def test_preload_webview_optional(run_mod, monkeypatch):
+    """pywebview 有 preload 才调（6.2.1 没有就跳过并返回 False）。"""
+    import sys
+    import types
+
+    monkeypatch.setitem(sys.modules, "webview", types.SimpleNamespace())
+    assert run_mod._preload_webview() is False
+
+    calls = []
+    monkeypatch.setitem(sys.modules, "webview",
+                        types.SimpleNamespace(preload=lambda: calls.append(1)))
+    assert run_mod._preload_webview() is True
+    assert calls == [1]

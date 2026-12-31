@@ -757,6 +757,37 @@ def center_xy(width: int, height: int) -> tuple:
         return None, None
 
 
+def _uvicorn_http_impl() -> str:
+    """方案 A T4：有 httptools 就用 C 解析器（启动/请求更快），没有回落 auto。"""
+    try:
+        import httptools  # noqa: F401
+        return "httptools"
+    except Exception:
+        return "auto"
+
+
+def _preload_webview() -> bool:
+    """方案 A T4：预热 WebView2（有 preload API 才调）。
+
+    PLAN_NATIVE_FEEL_A.md 原写 webview.WebView.preload()，但本机
+    pywebview 6.2.1 没有任何 preload API（dir(webview) 无 preload）。
+    这里做成「有就调用、没有就跳过并记日志」，将来 pywebview 补上了自动生效。
+    """
+    try:
+        import webview
+        preload = getattr(webview, "preload", None)
+        if preload is None:
+            preload = getattr(getattr(webview, "WebView", None), "preload", None)
+        if callable(preload):
+            preload()
+            log("webview 预热完成")
+            return True
+        log("pywebview 无 preload API，跳过预热")
+    except Exception:
+        log(f"webview 预热失败（忽略）:\n{traceback.format_exc()}")
+    return False
+
+
 def make_uvicorn_log_config():
     """Build a uvicorn log_config that won't touch sys.stdout/sys.stderr.isatty().
 
@@ -1382,6 +1413,10 @@ def main():
             log_level="warning",
             reload=False,
             log_config=log_config,
+            # 方案 A T4：C 解析器 + 显式 asyncio 事件循环 + 明确打开 lifespan
+            http=_uvicorn_http_impl(),
+            loop="asyncio",
+            lifespan="on",
         )
         log("uvicorn Config created")
     except Exception:
@@ -1417,7 +1452,7 @@ def main():
         if check_port(PORT):
             log(f"Port {PORT} is listening")
             break
-        time.sleep(0.2)
+        time.sleep(0.05)  # T4：原来 0.2s 一跳，最坏白等 0.2s
     else:
         log(f"Server failed to listen on {URL} within 15s")
         show_error_dialog("DownloadKit - 启动失败", f"后端服务在 15 秒内未监听 {URL}")
@@ -1518,6 +1553,9 @@ def main():
         log("已注册窗口唤醒钩子")
     except Exception as e:
         log(f"注册窗口唤醒钩子失败（不影响使用）: {e}")
+
+    # 方案 A T4：预热 WebView（pywebview 有 preload API 才生效）
+    _preload_webview()
 
     # webview.start() blocks until all windows are closed
     log("webview.start() - blocking until window closes")
