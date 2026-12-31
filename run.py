@@ -986,13 +986,15 @@ def _start_tray(window) -> bool:
         ).start()
 
     def _quit(icon, item=None):
+        # 托盘「彻底退出」：与「关闭窗口=隐藏到托盘」明确区分，点了必真退
+        log("托盘：彻底退出")
         _tray_state["really_quit"] = True
         try:
             # 走窗口销毁，触发 closed -> uvicorn should_exit -> 进程退出，
             # 与用户点 X 的退出路径完全一致，不另开一条收尾逻辑
             window.destroy()
         except Exception:
-            log(f"托盘「退出」失败:\n{traceback.format_exc()}")
+            log(f"托盘「彻底退出」失败:\n{traceback.format_exc()}")
         try:
             icon.stop()
         except Exception:
@@ -1008,7 +1010,7 @@ def _start_tray(window) -> bool:
                 pystray.MenuItem("打开下载目录", _open_dir),
                 pystray.MenuItem("检查订阅更新", _check_subs),
                 pystray.Menu.SEPARATOR,
-                pystray.MenuItem("退出", _quit),
+                pystray.MenuItem("彻底退出", _quit),
             ),
         )
     except Exception:

@@ -149,3 +149,27 @@ def test_psutil_declared_in_desktop_extra():
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     desktop = text.split("desktop = [", 1)[1].split("]", 1)[0]
     assert "psutil" in desktop
+
+
+# ======================================================================
+# T2 托盘「彻底退出」
+# ======================================================================
+
+
+def test_tray_menu_has_quit_item_after_separator():
+    """托盘菜单末项必须是「彻底退出」，且在分隔线之后（防误触）。"""
+    src = (ROOT / "run.py").read_text(encoding="utf-8")
+    body = src.split("def _start_tray", 1)[1].split("def main", 1)[0]
+    assert 'pystray.MenuItem("彻底退出", _quit)' in body
+    seg = body.split("pystray.Menu.SEPARATOR", 1)[1]
+    assert "彻底退出" in seg
+    assert 'MenuItem("退出"' not in body, "旧的「退出」文案会让人分不清是隐藏还是退出"
+
+
+def test_tray_quit_sets_really_quit_and_destroys_window():
+    """「彻底退出」必须绕过隐藏拦截：先 really_quit=True 再 destroy，并停托盘图标。"""
+    src = (ROOT / "run.py").read_text(encoding="utf-8")
+    body = src.split("def _quit", 1)[1].split("pystray.Icon(", 1)[0]
+    assert '_tray_state["really_quit"] = True' in body
+    assert "window.destroy()" in body
+    assert "icon.stop()" in body
