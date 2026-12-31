@@ -7,6 +7,24 @@
 
 ## [Unreleased]
 
+### 新增：视频解析支持 X（Twitter），YouTube 补齐登录态 Cookie（2026-12-31）
+
+- **新增 X 平台解析下载**：`downloadkit/x_video.py`（基于 yt-dlp twitter extractor，支持 `x.com` / `twitter.com` 单条帖文 `/status/<id>`；progressive mp4 无需 ffmpeg 合并；多视频帖文取第一条）；`video_service.detect_platform`、`/api/video/parse`、`/api/video/download`、批量解析/下载与 CLI `parse`/`video` 全链路接入 `platform='x'`
+- **域名判定防误伤**：X 平台必须按 hostname 匹配（`x.com` 是 `netflix.com` 的子串，旧式 `in` 判断会误判）；`detect_platform` 与前端 `resource.js` 的 `detectPlatform` 同步用 host 精确/子域规则
+- **YouTube 鉴权硬化**：`youtube.py` 解析与下载统一走 `downloadkit/ytdlp_auth.py`（按平台代理 + `config.cookie.youtube_path` Cookie 文件）；Netscape cookies.txt 直接作 `cookiefile`，单行 `name=value`/JSON 自动转临时 Netscape 文件用后清理；「Sign in to confirm you're not a bot」等英文报错翻成中文可操作提示；`extract_video_id` 补 `live/`、`embed/`
+- **X 鉴权与报错**：同样支持 `config.cookie.x_path`；帖文无视频、需登录/年龄限制等给出中文提示；代理配置新增 `x` 平台键（`config.toml [proxy].x`）
+- **前端**：资源解析页输入框/平台标签支持 X；平台标签 `plat-x` 样式；设置 → 网络代理新增「X」专属代理输入（缓存戳 `resource.js` 20261231a / `settings.js` 20261231b / `main.css` 20261231d）
+- **测试**：新增 `tests/test_x_platform.py`（平台识别、X 解析/下载分发、路由、yt-dlp Cookie 与报错翻译）
+
+### 修复：回退无边框标题栏 + 登录文案统一 + 实况/订阅归档修正（2026-12-31 二修）
+
+- **回退无边框自绘标题栏（T3 部分回退）**：`run.py` 删除 `_WindowApi` / `_apply_frameless_resize` 与 `js_api` 注入，`_build_window_kwargs` 恢复 `frameless` 默认（系统原生标题栏）；`index.html` 删除 `.dk-titlebar` 标记，`main.css` 删除 `.dk-titlebar` 样式，`app.js` 桌面壳只保留「禁默认右键菜单」。原因：WebView2 铺满客户区，顶层窗口的 `WM_NCHITTEST` 收不到边缘鼠标，无法拖边缩放；原生标题栏缩放与按钮悬停区域由系统负责。缓存戳 `main.css`/`app.js` → `20261231c`
+- **登录状态统一为「已登录」**：`douyin-login.js` / `bilibili-login.js` 的 `loggedInText()` 不再拼昵称（网易云/酷狗 `detail` 为空），toast 改为「当前已登录」；缓存戳 → `20261231a`
+- **实况只保留 animated**：删除 `douyin/api.py` 的 MOTIONFIX 实况静态图分支（不再往 images 多下一份）；新增 `_find_existing_other_type()` 跨分类判重：同作品已在 animated/images/videos 其它分类落过盘就直接复用，不再重复下载（防实况↔视频↔图文解析漂移多存副本）
+- **类型识别防线**：`_browser.py` 的 `fetch_creator` 收集 `/note/`、`/slides/` 作品到 `CreatorInfo.note_ids`；订阅入队/持久化/恢复传递 `kind`，`_work_link` 对 note 类作品生成 `/note/` 地址；`resolve_stream` 落地页被重定向到图文/实况页时抛错，交回 `resolve_note` 判定为 IMAGE/ANIMATED
+- **本机数据整理**：`Downloads/DownloadKit/王真乐` 全部并入 `阿延`（71 个文件移动，0 冲突），`王真乐` 目录删除；按实况清理 22 个 images 静态图副本、2 个 videos 误存 mp4（`douyin_7709345102305678666 2026-11-18.mp4`、`douyin_7719533745909158758 2026-12-15.mp4`）与 `images/_重复副本_20261218`；`work_index.db` 22 行路径从 `王真乐` 改为 `阿延` 并剔除已清理文件；备份在 `Downloads/DownloadKit/_backup_20261231_合并前/`
+- **测试**：新增 `tests/test_type_guards.py`（9 项）；更新 `tests/test_native_feel.py` T3（回退断言）、`tests/test_douyin_naming.py`（6→5 处）；全量主套件 **2672 passed / 6 skipped**（257.9s）；重新打包 `dist/downloadkit_v0.9.2.exe`（15:58:16），headless 冒烟启动正常（`/health` ok、日志无 frameless 钩子）
+
 ## [0.9.2] - 2026-12-31
 
 ### 发版：0.9.2 重新打包并发布（2026-12-31）

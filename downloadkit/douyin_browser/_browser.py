@@ -473,6 +473,13 @@ class DouyinBrowser:
                 for m in (VIDEO_ID_RE.search(link) for link in links)
                 if m
             }, reverse=True)
+            # 记下 /note/ /slides/ 类链接：订阅下载时直接给 /note/ 地址，
+            # 免得被 /video/ 页的实况小视频流带偏成普通视频
+            note_ids = {
+                m.group(1) for l in links
+                if (m := VIDEO_ID_RE.search(l))
+                and re.search(r"/(?:note|slides)/", l)
+            }
 
             # 诊断：整页有多少 /video/ 链接、被过滤掉多少。
             # 过滤数为 0 说明页脚推荐没渲染（正常），不为 0 才值得关注。
@@ -513,6 +520,7 @@ class DouyinBrowser:
                 nickname=work_author or nickname,
                 avatar=avatar,
                 video_ids=video_ids,
+                note_ids=note_ids,
             )
         finally:
             await page.close()
@@ -695,6 +703,15 @@ class DouyinBrowser:
                 timeout=90000,
             )
             await page.wait_for_timeout(PAGE_SETTLE_MS)
+
+            # /video/ 被重定向到图文/实况页：这其实是 note 类作品。
+            # 必须抛异常让上层改走 resolve_note，绝不能把页面里的
+            # 实况小视频流当普通视频下成 mp4（之前多出 videos 副本的根因）。
+            landed = page.url or ""
+            if re.search(r"/(?:note|slides)/", landed):
+                raise RuntimeError(
+                    f"落地页是图文/实况（{landed}），改用图文解析: {aweme_id}"
+                )
 
             # 触发播放，让浏览器自己去请求视频流
             try:

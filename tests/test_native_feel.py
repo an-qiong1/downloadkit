@@ -1,6 +1,6 @@
 """方案 A「去 Web 味」微调测试（docs/PLAN_NATIVE_FEEL_A.md）。
 
-T1 端口残留清理 / T2 托盘彻底退出 / T3 无边框标题栏 / T4 启动加速。
+T1 端口残留清理 / T2 托盘彻底退出 / T3 去 Web 味（标题栏已回退原生） / T4 启动加速。
 全部走 monkeypatch，不启动真实服务、不弹真实窗口。
 """
 
@@ -190,83 +190,44 @@ def test_font_stack_is_system_native():
     assert "Inter" not in line
 
 
-def test_titlebar_markup_and_cache_stamps():
+def test_custom_titlebar_rolled_back_to_native():
+    """T3 无边框自绘标题栏已回退：WebView2 铺满客户区，顶层 WM_NCHITTEST
+    收不到边缘鼠标，窗口无法拖边缩放。改回系统原生标题栏，缩放与按钮
+    悬停区域由系统负责。"""
     html = (ROOT / "downloadkit/static/index.html").read_text(encoding="utf-8")
-    assert 'id="dk-titlebar"' in html
-    for bid in ("dk-win-min", "dk-win-max", "dk-win-close"):
-        assert f'id="{bid}"' in html, f"标题栏缺按钮 {bid}"
-    assert "pywebview-drag-region" in html, "标题栏拖拽区必须带 pywebview-drag-region"
-    # 桌面标题栏只在 .dk-desktop 下显示，浏览器里保持隐藏
+    assert 'id="dk-titlebar"' not in html
+    assert "dk-win-min" not in html
+    assert "pywebview-drag-region" not in html
     css = (ROOT / "downloadkit/static/css/main.css").read_text(encoding="utf-8")
-    assert ".dk-titlebar { display: none; }" in css
-    assert "html.dk-desktop .dk-titlebar" in css
-    # 改了 CSS/JS 必须 bump 缓存戳
-    assert "css/main.css?v=20261231b" in html
-    assert "js/app.js?v=20261231b" in html
-
-
-def test_desktop_chrome_js_wires_buttons_and_blocks_context_menu():
+    assert "dk-titlebar" not in css
+    assert "dk-desktop" not in css
     js = (ROOT / "downloadkit/static/js/app.js").read_text(encoding="utf-8")
-    block = js.split("桌面端外壳", 1)[1]
-    assert "dk-desktop" in block
-    assert "platform === 'edgechromium'" in block
-    for fn in ("minimize", "toggle_maximize", "close"):
-        assert f"callApi('{fn}')" in block, f"标题栏没接 {fn}"
-    assert "contextmenu" in block and "preventDefault" in block
-    assert 'input, textarea, [contenteditable="true"], [data-native-menu]' in block, \
+    assert "dk-desktop" not in js
+    assert "toggle_maximize" not in js
+    assert "pywebview.api" not in js
+    # 桌面壳禁默认右键菜单（保留项）
+    assert "contextmenu" in js and "preventDefault" in js
+    assert 'input, textarea, [contenteditable="true"], [data-native-menu]' in js, \
         "输入框等可原生右键的区域必须放行"
+    # 改了 CSS/JS 必须 bump 缓存戳
+    assert "css/main.css?v=20261231d" in html
+    assert "js/app.js?v=20261231c" in html
 
 
-def test_window_kwargs_frameless_and_drag_region_only(run_mod):
-    api = run_mod._WindowApi()
-    kwargs = run_mod._build_window_kwargs("http://x", 1, 2, js_api=api)
-    assert kwargs["frameless"] is True
-    assert kwargs["easy_drag"] is False, "整窗可拖会干扰正文选择/拖拽，只能拖标题栏"
-    assert kwargs["js_api"] is api
-    # 不传 js_api 时也不写空键
-    assert "js_api" not in run_mod._build_window_kwargs("http://x", 1, 2)
+def test_window_kwargs_use_native_frame(run_mod):
+    kwargs = run_mod._build_window_kwargs("http://x", 1, 2)
+    assert kwargs.get("frameless", False) is False
+    assert "easy_drag" not in kwargs
+    assert "js_api" not in kwargs
+    assert kwargs["resizable"] is True
+    assert kwargs["min_size"] == (run_mod.WINDOW_MIN_WIDTH, run_mod.WINDOW_MIN_HEIGHT)
 
 
-def test_window_api_minimize_maximize_close(run_mod):
-    class FakeWindow:
-        def __init__(self):
-            self.calls = []
-
-        def minimize(self):
-            self.calls.append("minimize")
-
-        def maximize(self):
-            self.calls.append("maximize")
-
-        def restore(self):
-            self.calls.append("restore")
-
-        def destroy(self):
-            self.calls.append("destroy")
-
-    api = run_mod._WindowApi()
-    win = FakeWindow()
-    api._attach(win)
-    api.minimize()
-    api.close()
-    assert win.calls == ["minimize", "destroy"]
-
-    # 最大化状态：非最大化 → maximize 返回 True；已最大化 → restore 返回 False
-    win.calls.clear()
-    states = [False, True]
-    orig = run_mod._window_is_maximized
-    try:
-        run_mod._window_is_maximized = lambda w: states.pop(0)
-        assert api.toggle_maximize() is True
-        assert api.toggle_maximize() is False
-    finally:
-        run_mod._window_is_maximized = orig
-    assert win.calls == ["maximize", "restore"]
-
-
-def test_frameless_resize_hook_rejects_invalid_hwnd(run_mod):
-    """无效句柄不抛异常、不装钩子（窗口照常可用，只是没边缘缩放）。"""
-    assert run_mod._apply_frameless_resize(0) is False
+def test_run_py_has_no_frameless_hack():
+    src = (ROOT / "run.py").read_text(encoding="utf-8")
+    assert "class _WindowApi" not in src
+    assert "_apply_frameless_resize" not in src
+    assert "frameless=True" not in src
 
 
 # ======================================================================

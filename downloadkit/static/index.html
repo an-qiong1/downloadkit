@@ -8,26 +8,12 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-  <link rel="stylesheet" href="css/main.css?v=20261231b">
+  <link rel="stylesheet" href="css/main.css?v=20261231d">
   <link rel="stylesheet" href="css/plugin.css?v=20261221a">
   <link rel="stylesheet" href="css/update.css?v=20261227a">
 <link rel="stylesheet" href="css/interactions.css?v=20261220a">
 </head>
 <body>
-
-<!-- 桌面端自定义标题栏（仅 pywebview 桌面壳显示，浏览器里 CSS 隐藏；方案 A T3） -->
-<div class="dk-titlebar" id="dk-titlebar">
-  <div class="dk-titlebar-brand pywebview-drag-region">
-    <i data-lucide="download" class="dk-titlebar-icon"></i>
-    <span>DownloadKit</span>
-  </div>
-  <div class="dk-titlebar-drag pywebview-drag-region"></div>
-  <div class="dk-titlebar-controls">
-    <button type="button" class="dk-win-btn" id="dk-win-min" title="最小化" aria-label="最小化"><i data-lucide="minus"></i></button>
-    <button type="button" class="dk-win-btn" id="dk-win-max" title="最大化" aria-label="最大化"><i data-lucide="square" class="dk-ico-max"></i><i data-lucide="copy" class="dk-ico-restore"></i></button>
-    <button type="button" class="dk-win-btn dk-win-close" id="dk-win-close" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
-  </div>
-</div>
 
 <div class="app">
   <!-- 侧边栏遮罩 (移动端) -->
@@ -154,7 +140,7 @@
             <div class="search-box search-box-multi">
               <i data-lucide="link" class="search-icon"></i>
               <textarea class="search-input search-textarea" id="resource-input" rows="2"
-                        placeholder="粘贴链接或抖音口令，支持抖音、B站、YouTube、小红书等"></textarea>
+                        placeholder="粘贴链接或抖音口令，支持抖音、B站、YouTube、X、小红书等"></textarea>
               <button class="search-clear" id="resource-clear" title="清空"><i data-lucide="x"></i></button>
               <button class="search-btn" id="resource-btn" title="解析"><i data-lucide="arrow-right"></i></button>
             </div>
@@ -507,6 +493,7 @@
                   </div>
                   <div class="proxy-platforms">
                     <div class="f"><label class="f-label">YouTube</label><input class="search-input" id="setting-proxy-youtube" type="text" placeholder="留空则用全局"></div>
+                    <div class="f"><label class="f-label">X</label><input class="search-input" id="setting-proxy-x" type="text" placeholder="留空则用全局"></div>
                     <div class="f"><label class="f-label">抖音</label><input class="search-input" id="setting-proxy-douyin" type="text" placeholder="留空则用全局"></div>
                     <div class="f"><label class="f-label">B站</label><input class="search-input" id="setting-proxy-bilibili" type="text" placeholder="留空则用全局"></div>
                     <div class="f"><label class="f-label">小红书</label><input class="search-input" id="setting-proxy-xiaohongshu" type="text" placeholder="留空则用全局"></div>
@@ -623,7 +610,7 @@
                 <p>所有内容统一放在<b>总下载目录</b>下（默认 <code>~/Downloads/DownloadKit</code>），按类型分进子目录：</p>
                 <ul>
                   <li><code>music</code> — 音乐（网易云、QQ音乐、咪咕等）</li>
-                  <li><code>videos</code> — 视频（抖音、B站、YouTube、小红书）</li>
+                  <li><code>videos</code> — 视频（抖音、B站、YouTube、X、小红书）</li>
                   <li><code>images</code> — 图片</li>
                   <li><code>animated</code> — 实况照片</li>
                 </ul>
@@ -775,12 +762,12 @@
 <script src="js/utils.js?v=20261217o"></script>
 <script src="js/unified.js?v=20261204a"></script>
   <script src="js/music.js?v=20261227a"></script>
-<script src="js/resource.js?v=20261221a"></script>
+<script src="js/resource.js?v=20261231a"></script>
 <script src="js/files.js?v=20261219b"></script>
 <script src="js/queue.js?v=20261227a"></script>
-  <script src="js/settings.js?v=20261231a"></script>
-<script src="js/douyin-login.js?v=20261221a"></script>
-<script src="js/bilibili-login.js?v=20261221a"></script>
+  <script src="js/settings.js?v=20261231b"></script>
+<script src="js/douyin-login.js?v=20261231a"></script>
+<script src="js/bilibili-login.js?v=20261231a"></script>
 <script src="js/netease-login.js?v=20261217h"></script>
 <script src="js/kugou-login.js?v=20261217h"></script>
 <script src="js/audio-player.js?v=20261208a"></script>
@@ -792,6 +779,6 @@
 <script src="js/update.js?v=20261227b"></script>
 <script src="js/clipboard.js?v=20261231a"></script>
   <script src="js/ffmpeg-tools.js?v=20261221a"></script>
-<script src="js/app.js?v=20261231b"></script>
+<script src="js/app.js?v=20261231c"></script>
 </body>
 </html>

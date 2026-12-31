@@ -80,12 +80,18 @@ def detect_platform(url: str) -> str:
     return "douyin"
 
 
-def _work_link(platform: str, work_id: str) -> str:
-    """作品页链接（前端预览面板和任务 URL 都用它）。"""
+def _work_link(platform: str, work_id: str, kind: str = "") -> str:
+    """作品页链接（前端预览面板和任务 URL 都用它）。
+
+    kind 为 note / live_photo / image 时抖音用 /note/：图文/实况走 /video/
+    会被页面里的实况小视频流带偏成普通视频下载。
+    """
     if platform == "bilibili":
         return f"https://www.bilibili.com/video/{work_id}"
     if platform == "youtube":
         return f"https://www.youtube.com/watch?v={work_id}"
+    if kind in ("note", "live_photo", "image", "slides"):
+        return f"https://www.douyin.com/note/{work_id}"
     return f"https://www.douyin.com/video/{work_id}"
 
 
@@ -506,7 +512,8 @@ async def _apply_backfill(rec: dict, video_ids: list[str], watermark: str,
                           scope: str = "", scope_param: str = "",
                           order_keys: Optional[dict] = None,
                           titles: Optional[dict] = None,
-                          platform: str = "douyin") -> dict:
+                          platform: str = "douyin",
+                          note_ids: Optional[set] = None) -> dict:
     """按下载范围补下水位线之下的历史作品（P2-1）。
 
     与增量检查共用一套防重复：候选由 store.list_backfill_candidates
@@ -570,6 +577,7 @@ async def _apply_backfill(rec: dict, video_ids: list[str], watermark: str,
         ok, task_id, err = await _enqueue_video(
             aweme_id, sec_uid, nickname or rec.get("nickname") or "",
             platform=platform, title=titles.get(aweme_id, "") if titles else "",
+            kind="note" if (note_ids and aweme_id in note_ids) else "",
         )
         if ok:
             backfilled += 1
@@ -644,6 +652,7 @@ async def check_creator(
     platform = rec.get("platform") or "douyin"
     titles: dict = {}
     order_keys: Optional[dict] = None
+    note_ids: set = set()
     if platform == "bilibili":
         from . import bilibili_space as bspace
         binfo = await bspace.fetch_creator(sec_uid, max_scrolls=max_scrolls)
@@ -667,6 +676,7 @@ async def check_creator(
         video_ids = info.video_ids
         nickname_now = info.nickname
         avatar_now = info.avatar
+        note_ids = set(getattr(info, "note_ids", None) or ())
     fetched = len(video_ids)
 
     # 昵称/头像顺手补上（订阅时用 fetch_profile=false 加的多半是空的）
@@ -725,6 +735,7 @@ async def check_creator(
                 nickname=nickname_now or rec["nickname"],
                 scope=scope, scope_param=scope_param,
                 order_keys=order_keys, titles=titles, platform=platform,
+                note_ids=note_ids,
             )
             if bf["backfilled"] or bf["left"]:
                 result["queued"] = bf["backfilled"]
@@ -832,6 +843,7 @@ async def check_creator(
             ok, task_id, err = await _enqueue_video(
                 aweme_id, sec_uid, nickname_now or rec["nickname"],
                 platform=platform, title=titles.get(aweme_id, ""),
+                kind="note" if aweme_id in note_ids else "",
             )
             if ok:
                 fresh_queued += 1
@@ -854,6 +866,7 @@ async def check_creator(
         nickname=nickname_now or rec["nickname"],
         scope=scope, scope_param=scope_param,
         order_keys=order_keys, titles=titles, platform=platform,
+        note_ids=note_ids,
     )
     if bf["backfilled"]:
         result["queued"] += bf["backfilled"]
@@ -1004,9 +1017,12 @@ def _subscription_task_id(sec_uid: str, aweme_id: str) -> str:
 
 
 def _make_subscription_download_func(aweme_id: str, sec_uid: str, nickname: str,
-                                     platform: str = "douyin"):
-    """构造订阅作品下载函数（订阅入队与队列重启恢复共用）。"""
-    url = _work_link(platform, aweme_id)
+                                     platform: str = "douyin", kind: str = ""):
+    """构造订阅作品下载函数（订阅入队与队列重启恢复共用）。
+
+    kind 记录作品类型（note / live_photo 等），决定用 /note/ 还是 /video/ 链接。
+    """
+    url = _work_link(platform, aweme_id, kind)
     task_id = _subscription_task_id(sec_uid, aweme_id)
 
     async def _run_bilibili(task):
@@ -1059,7 +1075,8 @@ def _make_subscription_download_func(aweme_id: str, sec_uid: str, nickname: str,
 
 
 async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str,
-                         platform: str = "douyin", title: str = ""):
+                         platform: str = "douyin", title: str = "",
+                         kind: str = ""):
     """把一个作品塞进下载队列
 
     下载走 fetch_content + download_content，和界面上的「资源解析」
@@ -1070,7 +1087,7 @@ async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str,
     """
     from .download_queue import download_queue
 
-    url = _work_link(platform, aweme_id)
+    url = _work_link(platform, aweme_id, kind)
     task_id = _subscription_task_id(sec_uid, aweme_id)
 
     # 已在队列里就别重复加
@@ -1084,13 +1101,14 @@ async def _enqueue_video(aweme_id: str, sec_uid: str, nickname: str,
             platform=platform,
             title=f"[订阅] {nickname}" + (f" · {title[:30]}" if title else ""),
             download_func=_make_subscription_download_func(
-                aweme_id, sec_uid, nickname, platform=platform),
+                aweme_id, sec_uid, nickname, platform=platform, kind=kind),
             task_kind="subscription_video",
             payload={
                 "aweme_id": aweme_id,
                 "sec_uid": sec_uid,
                 "nickname": nickname,
                 "platform": platform,
+                "kind": kind,
             },
         )
     except Exception as e:

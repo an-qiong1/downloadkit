@@ -316,6 +316,7 @@ DEFAULT_CONFIG: dict = {
         "enabled": True,
         "global": "",
         "youtube": "",
+        "x": "",
         "douyin": "",
         "bilibili": "",
         "xiaohongshu": "",
@@ -323,6 +324,10 @@ DEFAULT_CONFIG: dict = {
     "cookie": {
         "douyin_path": "",
         "bilibili_path": "",
+        # YouTube / X 需要的 Cookie（Netscape cookies.txt 或 key=value 文本），
+        # 用于通过登录/机器人校验（YouTube 机房出口常触发）
+        "youtube_path": "",
+        "x_path": "",
     },
     "music": {
         # 网易云登录后优先走官方签名直链（VIP 音质：实测真 320k MP3）。

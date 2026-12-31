@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from .bilibili import parse_bilibili, download_bilibili_video
 from .douyin import (
@@ -33,17 +34,29 @@ from .generic_video import (
     build_file_stem,
 )
 from .utils import get_download_dir, get_download_subdir
+from .x_video import parse_x, download_x_video
 from .xiaohongshu import parse_xiaohongshu, download_xhs_content
 from .youtube import parse_youtube, download_youtube_video
 
 logger = logging.getLogger(__name__)
 
 
+def _is_x_host(url: str) -> bool:
+    """host 是否属于 X/Twitter（x.com / twitter.com 及其子域，仅 http/https）。"""
+    if not is_http_url(url):
+        return False
+    try:
+        host = (urlparse(url.strip()).hostname or "").lower()
+    except ValueError:
+        return False
+    return any(host == h or host.endswith("." + h) for h in ("x.com", "twitter.com"))
+
+
 def detect_platform(url: str) -> Optional[str]:
     """按域名判断链接属于哪个视频平台。
 
     Returns:
-        'douyin' / 'bilibili' / 'youtube' / 'xiaohongshu' /
+        'douyin' / 'bilibili' / 'youtube' / 'x' / 'xiaohongshu' /
         'generic'（任何 http(s) 链接的兜底，走 yt-dlp）/ None（非 http 链接）
     """
     if 'douyin.com' in url or 'tiktok.com' in url:
@@ -54,6 +67,9 @@ def detect_platform(url: str) -> Optional[str]:
         return 'youtube'
     elif 'xiaohongshu.com' in url or 'xhslink.com' in url:
         return 'xiaohongshu'
+    elif _is_x_host(url):
+        # 必须按 hostname 判定：'x.com' 是 'netflix.com' 的子串，不能 in 匹配
+        return 'x'
     elif is_http_url(url):
         # 兜底：任何 http(s) 链接交给 generic（L0 直链 / L1 网页）
         return 'generic'
@@ -130,6 +146,19 @@ async def parse_url(
         video = await parse_youtube(url)
         return {
             "platform": "youtube",
+            "url": url,
+            "title": video.title,
+            "author": video.author,
+            "cover": video.cover,
+            "content_type": "video",
+            "duration": video.duration,
+            "raw": video,
+        }
+
+    if platform == 'x':
+        video = await parse_x(url)
+        return {
+            "platform": "x",
             "url": url,
             "title": video.title,
             "author": video.author,
@@ -249,6 +278,13 @@ async def download_parsed(
         if raw is None:
             raw = await parse_youtube(url)
         p = await download_youtube_video(
+            raw, out, quality, task_id=task_id, rename_strategy=rename_strategy)
+        return [p]
+
+    if platform == 'x':
+        if raw is None:
+            raw = await parse_x(url)
+        p = await download_x_video(
             raw, out, quality, task_id=task_id, rename_strategy=rename_strategy)
         return [p]
 

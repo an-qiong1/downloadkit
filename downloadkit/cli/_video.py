@@ -15,7 +15,7 @@ from . import _core
 @_core.click.option("--name", "name_hint", default="",
               help="命名提示（书签标题等，参与文件名推导 suggested_name）")
 def parse(url: str, episodes: bool, as_json: bool, referer: str, name_hint: str):
-    """解析视频链接（抖音/B站/YouTube/小红书/通用网页），只看不下载。
+    """解析视频链接（抖音/B站/YouTube/X/小红书/通用网页），只看不下载。
 
     \b
     Examples:
@@ -77,7 +77,7 @@ def parse(url: str, episodes: bool, as_json: bool, referer: str, name_hint: str)
 @_core.click.option("-q", "--quality", default="best", show_default=True,
               type=_core.click.Choice(["best", "1080", "720", "480", "360"],
                                 case_sensitive=False),
-              help="画质（YouTube/generic 生效）")
+              help="画质（YouTube/X/generic 生效）")
 @_core.click.option("-e", "--episodes", is_flag=True, help="展开选集并批量下载")
 @_core.click.option("-n", "--select", "sel", default=None,
               help="选集选择（配合 -e：如 3 或 1,3 或 1-5 或 a=全部）")
@@ -85,7 +85,7 @@ def parse(url: str, episodes: bool, as_json: bool, referer: str, name_hint: str)
 @_core.click.option("--name", "name_hint", default="", help="命名提示（决定产物文件名）")
 def video(url: str, output: str | None, quality: str, episodes: bool,
           sel: str | None, referer: str, name_hint: str):
-    """解析并下载视频（抖音/B站/YouTube/小红书/通用网页与直链）。
+    """解析并下载视频（抖音/B站/YouTube/X/小红书/通用网页与直链）。
 
     \b
     Examples:

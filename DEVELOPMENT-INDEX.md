@@ -14,7 +14,7 @@
 | 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知（`clipboard_monitor.py`；资源管理器右键菜单已于 2026-12-31 移除）、ffmpeg 随包内置（只发完整版） |
 | 订阅 / 搜索 / 自动补下 | 12-27 三阶段开发完成并已提交（2026-12-31 统一验证）：① 订阅登录态分平台隔离 + 登录后只补跑被挡创作者；② 失败任务白名单自动补下（最多 2 次，歌单批次同样复用）；③ 多源检索单源 3.8s 超时 + 故障源 60s 冷却。设计与实施记录见 [archive/2026-12/下一步开发计划-2026-12-27.md](archive/2026-12/下一步开发计划-2026-12-27.md) |
 | 插件真机闭环 | 2026-12-18 已端到端验通（真实 Edge + 插件 v0.5.1 探针）：B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」；抖音真视频首次验通。用户自己 Edge 档仍需手动「重新加载」（MV3 硬限制） |
-| 下载引擎 | 沿用 yt-dlp，不自研；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除（文件仍在 `platforms/`，不在回退链） |
+| 下载引擎 | 沿用 yt-dlp，不自研；视频平台解析：抖音 / B站 / YouTube / X（2026-12-31 新增 `x_video.py`，host 精确匹配 x.com/twitter.com，`cookie.youtube_path`/`cookie.x_path` 支持登录态） / 小红书 / generic；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除（文件仍在 `platforms/`，不在回退链） |
 | 网易云 MUSIC_U | 源码读环境变量 `DLK_MUSIC_U`；旧 token 已于 2026-12-19 由用户重新扫码覆盖，安全事项关闭；AI 不重写 Git 历史 |
 | 抖音作品归档 | 一个作者一个目录 `<下载根>/<作者目录>/{videos,images,animated}/`；`resolve_author_root_smart()` 改名后认领旧目录（`find_claimed_author_dir`），不新建目录；历史目录已由 `scripts/migrate_author_dirs.py` 并入 `王真乐/`，索引外 65 个文件归位；「文件」页已改为平铺按下载时间倒序（12-19，不再按作者分组） |
 
@@ -129,7 +129,7 @@
 | T4 | 启动加速（`httptools`、`loop/lifespan` 显式配置、`_preload_webview` 可选预热、监听轮询 0.05s） | `run.py`、`pyproject.toml` | 已完成 |
 
 - 方案 B（Tauri 重写）仅在方案 A 真机验收后仍有硬痛点时再评估，不排期。
-- 坑：pywebview 6.2.1 没有 `WebView.preload()` API（做成有则调用、无则跳过）；winforms 的 `frameless=True` 不带缩放边框（已用 `_apply_frameless_resize` Win32 子类化补回）；js_api 上窗口引用必须放私有属性（否则 pywebview 反射 WinForms 对象导致日志刷爆）。
+- 坑：pywebview 6.2.1 没有 `WebView.preload()` API（做成有则调用、无则跳过）；winforms 的 `frameless=True` 在 WebView2 下无法拖边缩放（子窗口吃掉边缘 `WM_NCHITTEST`，2026-12-31 已回退系统原生标题栏，`_WindowApi`/`_apply_frameless_resize` 已删）；订阅作品链接要按 kind 走 `/note/`（图文/实况）或 `/video/`，实况只留 `animated` 合并文件。
 
 ### 待办（需真机/外部条件，择机）
 

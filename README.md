@@ -19,7 +19,7 @@
 
 - **音乐下载**：网易云、QQ 音乐、酷狗、酷我、汽水等多源，**六级回退（VIP 直链另计）**（平台直链 → gequbao → kuwo → kugou → soda → yt-dlp 兜底；VIP 官方直链单独走，不计入六级；itzo/migu 已作死源移除），MP3 带 ID3 标签；单曲 / 搜索选曲 / 歌单批量
   > 注：QQ 音乐单曲链接暂不支持解析，请用搜索选曲；歌单/搜索正常。
-- **视频下载**：抖音（无水印）、B站、YouTube、小红书，外加 generic 兜底（任意网页/直链）
+- **视频下载**：抖音（无水印）、B站、YouTube、X（Twitter）、小红书，外加 generic 兜底（任意网页/直链）
 - **资源解析**：`L0 直链 → L1 yt-dlp 静态解析 → L2 浏览器嗅探` 三层降级；多行输入批量解析、播放页选集展开、多流勾选、解析期 Referer 透传
 - **探测能力**：书签 HTML 导入 → 批量并发探测 → 勾选批量下载，按剧名建子目录；已并入资源解析页，不再有独立 Tab
 - **创作者订阅**：抖音创作者自动检查更新，水位线防重复；下载范围 `only_new / backfill_n / all`；定时双模式（间隔 / 每天时刻 + 抖动）；卡片显示上次检查状态
@@ -37,7 +37,7 @@
 **体验与环境**
 
 - **抖音扫码登录**：登录态持久化，扫码只需一次；浏览器优先系统 Edge，Playwright Chromium 兜底
-- **代理三态**：关闭 / 跟随系统 / 手动，可按平台覆盖（YouTube / B站 / 抖音 / 小红书），带测试连接
+- **代理三态**：关闭 / 跟随系统 / 手动，可按平台覆盖（YouTube / X / B站 / 抖音 / 小红书），带测试连接
 - **桌面集成**：系统托盘常驻、开机自启、关闭窗口最小化到托盘（订阅检查不中断）、托盘菜单快捷项
 - **媒体工具 ffmpeg 内置**：完整版随包携带 ffmpeg/ffprobe，合并/转码开箱即用，无需额外配置
 - **设置导出/导入**、解答页（FAQ + 报错对照 + 全文搜索）、窗口内一键改下载目录
@@ -125,7 +125,7 @@ B站视频合并需要 `ffmpeg`：打包版已内置，开箱即用；源码运�
 | `playlist <歌单链接>` | 歌单解析 + 批量下载（QQ音乐 / 网易云） |
 | `download <歌曲链接>` | 按链接直接下单曲 |
 | `douyin <链接或分享文本>` | 抖音无水印下载，`-o` 输出根目录 |
-| `parse <链接>` | **只解析不下载**：抖音/B站/YouTube/小红书/任意网页，`--json` 机器可读、`-e` 展开选集、`--referer`、`--name` |
+| `parse <链接>` | **只解析不下载**：抖音/B站/YouTube/X/小红书/任意网页，`--json` 机器可读、`-e` 展开选集、`--referer`、`--name` |
 | `video <链接>` | 解析 + 下载，`-q best/1080/720/480/360`、`-o` 输出目录、`-e` + `-n 1,3/1-5/a` 批量选集 |
 | `queue …` | 队列管理（需服务在跑）：`list [all/active/done/failed]`、`pause/resume/cancel/retry <id>`、`retry-failed`、`rm <id>`、`open <id>` |
 | `subscribe …` | 订阅管理（需服务在跑）：`list`、`add <sec_uid> [-n 名称]`、`rm <creator>`、`scope <creator> [all|history|digg]`、`poller on|off|set <mode>` |
@@ -183,7 +183,7 @@ downloadkit/              # 核心 Python 包
 ├── playlist.py           # 歌单解析
 ├── platforms/            # 音乐平台适配（netease, qqmusic, gequbao, kuwo, kugou, soda, mda；itzo/migu 已移出回退链）
 ├── douyin.py / douyin_browser.py  # 抖音解析（包：API/浏览器/图文/实况）与订阅抓取
-├── bilibili.py / youtube.py / xiaohongshu.py / generic_video.py
+├── bilibili.py / youtube.py / x_video.py / xiaohongshu.py / generic_video.py
 ├── subscription.py       # 创作者订阅（水位线、下载范围）
 ├── subscription_service.py  # 订阅业务（预览、单查、补下、登录态隔离）
 ├── poller.py             # 定时检查（间隔 / 每天时刻 + 抖动 + 退避）
@@ -321,7 +321,7 @@ A:
 
 ### Q: 支持哪些视频平台？
 
-A: 抖音/TikTok、B站、YouTube、小红书，以及任意网页（generic + 浏览器嗅探兜底）。
+A: 抖音/TikTok、B站、YouTube、X（Twitter）、小红书，以及任意网页（generic + 浏览器嗅探兜底）。
 
 ### Q: 下载的文件保存在哪里？
 

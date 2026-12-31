@@ -22,6 +22,7 @@ import httpx
 from downloadkit.video_service import detect_platform
 from downloadkit.bilibili import parse_bilibili, download_bilibili_video
 from downloadkit.youtube import parse_youtube, download_youtube_video
+from downloadkit.x_video import parse_x, download_x_video
 from downloadkit.xiaohongshu import parse_xiaohongshu, download_xhs_content
 from downloadkit.douyin import fetch_content, download_content, ContentType
 from downloadkit.generic_video import (
@@ -204,7 +205,18 @@ async def api_video_parse(req: VideoParseRequest):
                 "content_type": "video",
                 "duration": video.duration,
             }
-        
+
+        elif platform == 'x':
+            video = await parse_x(url)
+            return {
+                "platform": "x",
+                "title": video.title,
+                "author": video.author,
+                "cover": video.cover,
+                "content_type": "video",
+                "duration": video.duration,
+            }
+
         elif platform == 'xiaohongshu':
             content = await parse_xiaohongshu(url)
             return {
@@ -287,7 +299,12 @@ def _make_video_download_func(task_id: str, req: VideoDownloadRequest):
                 video = await parse_youtube(url)
                 filepath = await download_youtube_video(video, get_download_subdir('videos'), req.quality, task_id=task_id, rename_strategy=rename_strategy)
                 filenames = [filepath.name]
-            
+
+            elif platform == 'x':
+                video = await parse_x(url)
+                filepath = await download_x_video(video, get_download_subdir('videos'), req.quality, task_id=task_id, rename_strategy=rename_strategy)
+                filenames = [filepath.name]
+
             elif platform == 'xiaohongshu':
                 content = await parse_xiaohongshu(url)
                 filepaths = await download_xhs_content(content, get_download_dir(), task_id=task_id, rename_strategy=rename_strategy)
@@ -701,6 +718,14 @@ async def api_batch_parse(req: BatchParseRequest):
                         "cover": video.cover, "content_type": "video",
                         "duration": video.duration, "status": "success",
                     }
+                if platform == "x":
+                    video = await parse_x(url)
+                    return {
+                        "url": url, "platform": platform,
+                        "title": video.title, "author": video.author,
+                        "cover": video.cover, "content_type": "video",
+                        "duration": video.duration, "status": "success",
+                    }
                 if platform == "xiaohongshu":
                     content = await parse_xiaohongshu(url)
                     return {
@@ -781,7 +806,12 @@ def _make_batch_video_download_func(task_id: str, req: BatchDownloadRequest,
                         video = await parse_youtube(url)
                         filepath = await download_youtube_video(video, get_download_subdir('videos'), req.quality, task_id=task_id, rename_strategy=rename_strategy)
                         _downloads[task_id]["files"].append(filepath.name)
-                    
+
+                    elif platform == 'x':
+                        video = await parse_x(url)
+                        filepath = await download_x_video(video, get_download_subdir('videos'), req.quality, task_id=task_id, rename_strategy=rename_strategy)
+                        _downloads[task_id]["files"].append(filepath.name)
+
                     elif platform == 'xiaohongshu':
                         content = await parse_xiaohongshu(url)
                         filepaths = await download_xhs_content(content, get_download_dir(), task_id=task_id, rename_strategy=rename_strategy)

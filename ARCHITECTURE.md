@@ -55,6 +55,8 @@ DownloadKit 是一个多平台资源下载工具，采用前后端分离架构�
 │  ├── douyin.py (抖音)                                       │
 │  ├── bilibili.py (B站)                                     │
 │  ├── youtube.py (YouTube)                                  │
+│  ├── x_video.py (X / Twitter)                              │
+│  ├── ytdlp_auth.py (yt-dlp 代理/Cookie 公共选项)            │
 │  └── xiaohongshu.py (小红书)                               │
 └─────────────────────────────────────────────────────────────┘
                               │
@@ -166,7 +168,9 @@ DownloadKit 是一个多平台资源下载工具，采用前后端分离架构�
 - `bilibili.py`: B站解析
   - DASH格式分离
   - FFmpeg合并
-- `youtube.py`: YouTube解析（基于yt-dlp）
+- `youtube.py`: YouTube解析（基于yt-dlp，支持 `cookie.youtube_path`）
+- `x_video.py`: X（Twitter）帖子视频解析下载（基于yt-dlp，支持 `cookie.x_path`）
+- `ytdlp_auth.py`: yt-dlp 公共鉴权（按平台代理 + Cookie 文件转换 + 中文报错）
 - `xiaohongshu.py`: 小红书解析
 
 ### 基础设施层

@@ -66,8 +66,9 @@
   // 后端在扫码流程里也可能已经判定「登录成功」但流程尚未收尾
   // （要关窗口、重拉无头实例，约 2-3 秒）。这时 logged_in 已经是 true，
   // 不该继续显示「等待扫码…」—— 用户会以为没反应。
-  function loggedInText(detail) {
-    return '已登录' + (detail ? '：' + detail : '');
+  // 四平台统一显示「已登录」，不拼账号昵称（与右侧平台汇总口径一致）
+  function loggedInText() {
+    return '已登录';
   }
 
   function poll() {
@@ -127,7 +128,7 @@
     var logged = d.logged_in || d.status === 'success';
     if (logged) {
       setButtons('logged');
-      setStatus('已登录' + (d.detail ? '：' + d.detail : ''), 'var(--success)');
+      setStatus('已登录', 'var(--success)');
       setBox('');
     } else {
       setButtons('idle');
@@ -151,7 +152,7 @@
         setButtons('logged');
         setStatus(loggedInText(d.detail), 'var(--success)');
         setBox('当前已是登录状态。如需换账号，先点「退出登录」再扫码。');
-        toast('当前已登录：' + (d.detail || ''), 'info');
+        toast('当前已登录', 'info');
         if (typeof window.dkRefreshSubLoginAlert === 'function') {
           window.dkRefreshSubLoginAlert();
         }

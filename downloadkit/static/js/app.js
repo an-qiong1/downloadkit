@@ -370,60 +370,23 @@
   }).catch(function() {});
 })();
 
-// ========== 桌面端外壳（方案 A T3：自定义标题栏 + 去 Web 味） ==========
-// 只在 pywebview 桌面壳里生效：给 <html> 加 .dk-desktop（CSS 据此显示标题栏），
-// 绑定最小化/最大化/关闭按钮，并拦掉网页默认右键菜单。浏览器里什么都不做。
+// ========== 桌面壳：禁用网页默认右键菜单（方案 A T3 保留项） ==========
+// 自定义无边框标题栏已回退为系统原生标题栏（WebView2 铺满客户区导致边缘缩放失效）；
+// 这里只保留「桌面壳里拦掉网页右键菜单」，输入框 / 文本域 / 可编辑区 /
+// 标了 data-native-menu 的区域放行。浏览器里什么都不做。
 (function() {
   function isDesktopShell() {
     return !!(window.pywebview && window.pywebview.platform === 'edgechromium');
   }
-  function callApi(fn) {
-    try {
-      var api = window.pywebview && window.pywebview.api;
-      if (api && typeof api[fn] === 'function') {
-        var ret = api[fn]();
-        return ret && typeof ret.then === 'function' ? ret : Promise.resolve(ret);
-      }
-    } catch (e) {}
-    return Promise.resolve(null);
-  }
-  function syncMaxState(maxed) {
-    document.documentElement.classList.toggle('is-maximized', !!maxed);
-    var btn = document.getElementById('dk-win-max');
-    if (btn) {
-      var label = maxed ? '还原' : '最大化';
-      btn.title = label;
-      btn.setAttribute('aria-label', label);
-    }
-  }
-  function initDesktopChrome() {
-    if (!isDesktopShell() || document.documentElement.classList.contains('dk-desktop')) return;
-    document.documentElement.classList.add('dk-desktop');
-
-    var minBtn = document.getElementById('dk-win-min');
-    var maxBtn = document.getElementById('dk-win-max');
-    var closeBtn = document.getElementById('dk-win-close');
-    if (minBtn) minBtn.addEventListener('click', function() { callApi('minimize'); });
-    if (maxBtn) maxBtn.addEventListener('click', function() {
-      callApi('toggle_maximize').then(function(maxed) {
-        if (typeof maxed === 'boolean') syncMaxState(maxed);
-      });
-    });
-    if (closeBtn) closeBtn.addEventListener('click', function() { callApi('close'); });
-
-    var bar = document.getElementById('dk-titlebar');
-    if (bar) bar.addEventListener('dblclick', function(e) {
-      if (e.target && e.target.closest && e.target.closest('.dk-titlebar-controls')) return;
-      if (maxBtn) maxBtn.click();
-    });
-
-    // 禁掉网页默认右键菜单（输入框 / 文本域 / 可编辑区 / 标了 data-native-menu 的放行）
+  function initDesktopMenu() {
+    if (!isDesktopShell() || window.__dkDesktopMenuBound) return;
+    window.__dkDesktopMenuBound = true;
     document.addEventListener('contextmenu', function(e) {
       var t = e.target;
       if (t && t.closest && t.closest('input, textarea, [contenteditable="true"], [data-native-menu]')) return;
       e.preventDefault();
     });
   }
-  if (isDesktopShell()) initDesktopChrome();
-  window.addEventListener('pywebviewready', initDesktopChrome, { once: true });
+  if (isDesktopShell()) initDesktopMenu();
+  window.addEventListener('pywebviewready', initDesktopMenu, { once: true });
 })();

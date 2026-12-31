@@ -36,7 +36,7 @@ def resolve_mode(proxy_config: Optional[dict]) -> str:
 
     if pc.get("enabled", True) is False:
         return "off"
-    for key in ("global", "youtube", "bilibili", "douyin", "xiaohongshu"):
+    for key in ("global", "youtube", "x", "bilibili", "douyin", "xiaohongshu"):
         if str(pc.get(key) or "").strip():
             return "manual"
     return DEFAULT_MODE
@@ -179,7 +179,7 @@ def get_proxy_for_platform(platform: str, config: dict = None) -> Optional[str]:
         实际行为就是「走系统代理」，推 system 保证升级不改行为）
 
     Args:
-        platform: 平台名称 ('youtube', 'bilibili', 'douyin', 'xiaohongshu')
+        platform: 平台名称 ('youtube', 'x', 'bilibili', 'douyin', 'xiaohongshu')
         config: 整份配置字典（可选）；不传 = 按空配置解析（默认 system）
 
     Returns:
@@ -250,7 +250,7 @@ if __name__ == "__main__":
         print("未检测到系统代理")
     
     # 测试各平台代理
-    for platform in ['youtube', 'bilibili', 'douyin', 'xiaohongshu']:
+    for platform in ['youtube', 'x', 'bilibili', 'douyin', 'xiaohongshu']:
         proxy = get_proxy_for_platform(platform)
         if proxy:
             print(f"{platform}代理: {proxy}")

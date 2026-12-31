@@ -9,6 +9,10 @@ class CreatorInfo:
     nickname: str = ""
     avatar: str = ""
     video_ids: list[str] = field(default_factory=list)
+    # 链接是 /note/ 或 /slides/ 的作品 ID：全是图文/实况类，
+    # 订阅下载时必须直接走 /note/ 链接，不能一律拼 /video/
+    # （/video/ 页会捕获到实况小视频流，误当普通视频下成 mp4）
+    note_ids: set[str] = field(default_factory=set)
 
 
 @dataclass

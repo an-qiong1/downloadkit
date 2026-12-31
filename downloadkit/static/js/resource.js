@@ -8,6 +8,10 @@
     if (url.includes('bilibili.com') || url.includes('b23.tv')) return 'bilibili';
     if (url.includes('youtube.com') || url.includes('youtu.be')) return 'youtube';
     if (url.includes('xiaohongshu.com') || url.includes('xhslink.com')) return 'xiaohongshu';
+    // X/Twitter 必须按 hostname 判定：'x.com' 是 'netflix.com' 的子串，不能 includes
+    var xHost = '';
+    try { xHost = (new URL(url)).hostname.toLowerCase(); } catch (e) { xHost = ''; }
+    if (/(^|\.)(x\.com|twitter\.com)$/.test(xHost)) return 'x';
     // 兜底：任何 http(s) 链接走 generic（直链 m3u8/mp4 或普通网页）
     if (/^https?:\/\//i.test(url)) return 'generic';
     return null;
@@ -177,7 +181,7 @@
 
     var platformLabels = {
       'douyin': '抖音', 'bilibili': 'B站', 'youtube': 'YouTube',
-      'xiaohongshu': '小红书', 'generic': '网页'
+      'x': 'X', 'xiaohongshu': '小红书', 'generic': '网页'
     };
 
     var successCount = results.filter(function(r) { return r.status === 'success'; }).length;
@@ -350,7 +354,7 @@
 
     var platformLabels = {
       'douyin': '抖音', 'bilibili': 'B站', 'youtube': 'YouTube',
-      'xiaohongshu': '小红书', 'generic': '网页'
+      'x': 'X', 'xiaohongshu': '小红书', 'generic': '网页'
     };
     var plabel = platformLabels[platform] || platformLabels.douyin;
     // footer 的 platform-tag 用到 p.bg/p.color/p.label（批量函数同名局部量），
@@ -398,6 +402,9 @@
         unavailableMsg = '暂不支持在线预览' + (data.duration ? ' · 时长 ' + data.duration + ' 秒' : '') + (qText ? ' · ' + qText : '');
       } else if (platform === 'generic') {
         unavailableMsg = '网页视频 · 已解析，点击下载';
+        if (data.duration) unavailableMsg += ' · 时长 ' + data.duration + ' 秒';
+      } else if (platform === 'x') {
+        unavailableMsg = 'X 视频 · 已解析，点击下载';
         if (data.duration) unavailableMsg += ' · 时长 ' + data.duration + ' 秒';
       }
       html += '<div class="preview-unavailable">' +

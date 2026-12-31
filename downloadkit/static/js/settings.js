@@ -76,7 +76,7 @@
         // 旧配置没有 mode 字段：与服务端 proxy.resolve_mode 同一套推导，
         // 两边不一致会出现「界面显示手动、实际走系统代理」的分裂
         proxyMode = proxy.enabled === false ? 'off'
-          : (proxy.global || proxy.youtube || proxy.douyin ||
+          : (proxy.global || proxy.youtube || proxy.x || proxy.douyin ||
              proxy.bilibili || proxy.xiaohongshu) ? 'manual'
           : 'system';
       }
@@ -85,6 +85,7 @@
       systemProxyValue = data.proxy_system || '';
       $('#setting-proxy-global').value = proxy.global || '';
       $('#setting-proxy-youtube').value = proxy.youtube || '';
+      $('#setting-proxy-x').value = proxy.x || '';
       $('#setting-proxy-douyin').value = proxy.douyin || '';
       $('#setting-proxy-bilibili').value = proxy.bilibili || '';
       $('#setting-proxy-xiaohongshu').value = proxy.xiaohongshu || '';
@@ -225,7 +226,7 @@
   function updateProxyFields() {
     var mode = currentProxyMode();
     var fields = [
-      'setting-proxy-global', 'setting-proxy-youtube',
+      'setting-proxy-global', 'setting-proxy-youtube', 'setting-proxy-x',
       'setting-proxy-douyin', 'setting-proxy-bilibili', 'setting-proxy-xiaohongshu'
     ];
     fields.forEach(function(id) {
@@ -362,6 +363,7 @@
       mode: currentProxyMode(),
       global: $('#setting-proxy-global').value || '',
       youtube: $('#setting-proxy-youtube').value || '',
+      x: $('#setting-proxy-x').value || '',
       douyin: $('#setting-proxy-douyin').value || '',
       bilibili: $('#setting-proxy-bilibili').value || '',
       xiaohongshu: $('#setting-proxy-xiaohongshu').value || ''
@@ -399,7 +401,7 @@
     
     var defaults = {
       general: { download_dir: 'downloads', download_dir_music: '', download_dir_video: '', download_dir_animated: '', download_dir_images: '', max_concurrent: 3, log_level: 'INFO', rename_strategy: 'skip', motion_photo_default: true, history_max_records: 1000, close_to_tray: false, queue_resume_on_start: true, auto_check_update: true, clipboard_watch: true },
-      proxy: { mode: 'system', global: '', youtube: '', douyin: '', bilibili: '', xiaohongshu: '' }
+      proxy: { mode: 'system', global: '', youtube: '', x: '', douyin: '', bilibili: '', xiaohongshu: '' }
       // 不含 cookie 段：界面已经没有 Cookie 输入框，重置后没法再手动填。
       // 把登录态一起清掉等于「点一下恢复默认就得重新扫码登录」，
       // 不是用户对「恢复默认设置」的预期。

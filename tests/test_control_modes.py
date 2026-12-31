@@ -36,7 +36,8 @@ def test_three_modes_present_with_expected_counts():
     # 标签在上的控件变成 总目录 + 4 个分类目录 + 代理/账号区说明行 = 10 处；
     # 2026-12-21 通用页精简：日志级别、历史记录条数两个高级项删除，
     # 下拉/数字右对齐 .f-row 从 4 处降到 2 处（重名策略、最大并发）。
-    assert len(re.findall(r'class="f-label"', SETTINGS)) == 10, "标签在上的控件数量变了"
+    # 2026-12-31：代理平台新增 X 专属输入（setting-proxy-x），10 → 11 处。
+    assert len(re.findall(r'class="f-label"', SETTINGS)) == 11, "标签在上的控件数量变了"
     assert len(re.findall(r'class="f-row"', SETTINGS)) == 2, \
         "下拉右对齐应为 2 处（重名策略、最大并发）"
     # 2026-12-31：移除「资源管理器右键菜单」开关后为 6 处

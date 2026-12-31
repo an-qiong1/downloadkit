@@ -137,6 +137,45 @@ async def fetch_content(input_text: str) -> DouyinContent:
     return content
 
 
+def _find_existing_other_type(content, base: str, output_dir) -> List[Path]:
+    """跨分类判重：同一作品已在别的分类目录落过盘就返回已有文件。
+
+    解析类型会漂移（实况被当视频、图文被当视频解析），各分类分支只查
+    自己目录就会把同一作品在不同目录各存一份。这里按统一 base（标题+日期）
+    和旧命名 douyin_<id> 交叉查其它分类，命中就不重复下载。
+    """
+    aid = content.item_id
+    vd = _resolve_out_dir('videos', output_dir)
+    ad = _resolve_out_dir('animated', output_dir)
+    idd = _resolve_out_dir('images', output_dir)
+
+    def _hit(d: Path, names) -> List[Path]:
+        for n in names:
+            p = d / n
+            if p.is_file():
+                return [p]
+        return []
+
+    if content.content_type == ContentType.VIDEO:
+        # 已按实况/图文下过 → 不再下成视频（实况小视频误判的防线）
+        hit = _hit(ad, [f"{base}_motion_1.jpg", f"douyin_{aid}_motion_1.jpg"])
+        if hit:
+            return hit
+        for ext in ('webp', 'jpg', 'jpeg', 'png'):
+            hit = _hit(idd, [f"{base}_1.{ext}", f"douyin_{aid}_1.{ext}"])
+            if hit:
+                return hit
+    elif content.content_type == ContentType.IMAGE:
+        # 已按实况下过 → 不再下静态图副本；已按视频下过 → 不再下图文
+        hit = _hit(ad, [f"{base}_motion_1.jpg", f"douyin_{aid}_motion_1.jpg"])
+        if hit:
+            return hit
+        hit = _hit(vd, [f"{base}.mp4", f"douyin_{aid}.mp4"])
+        if hit:
+            return hit
+    return []
+
+
 async def download_content(
     content: DouyinContent,
     output_dir: str | Path | None = None,
@@ -179,6 +218,18 @@ async def download_content(
     
     # 统一成 Path；None 保留 None（表示「用配置的分类目录」）
     output_dir = Path(output_dir) if output_dir is not None else None
+
+    # 跨分类判重：同作品已在别的分类落过盘就复用，不再多存一份
+    if rename_strategy != "overwrite":
+        existing_other = _find_existing_other_type(
+            content, build_download_base(content), output_dir)
+        if existing_other:
+            logger.info(
+                f"[Download] 同作品已在其他分类存在，跳过本次下载: "
+                f"{existing_other[0].name}"
+            )
+            content.file_path = str(existing_other[0])
+            return existing_other
 
     downloaded = []
 
@@ -343,33 +394,6 @@ async def download_content(
                 except Exception as e:
                     logger.info(f"[Download] [{pair_label}] 合并失败: {e}，保留原始文件")
                     downloaded.extend([img_path, vid_path])
-
-            # MOTIONFIX20261128_IMAGES 实况作品除 motion 配对外，把全部
-            # 静态图（含实况封面帧）也下到 images 目录——否则混合作品里
-            # 的普通图会被整批漏掉。
-            images_dir = _resolve_out_dir('images', output_dir)
-            base_all = build_download_base(content)
-            for idx, img in enumerate(content.images):
-                from ..utils import check_download_status
-                check_download_status(task_id)
-                filepath = images_dir / f"{base_all}_{idx+1}.{img.file_ext}"
-                if rename_strategy != "overwrite":
-                    existing = _existing_target([
-                        filepath,
-                        images_dir / f"douyin_{content.item_id}_{idx+1}.{img.file_ext}",
-                    ])
-                    if existing:
-                        downloaded.append(existing)
-                        continue
-                logger.info(f"[Download][MOTIONFIX] 静态图 {idx+1}/{len(content.images)}: {filepath.name}")
-                if is_browser:
-                    filepath = await _browser_download_image(
-                        browser, img, filepath, task_id, rename_strategy)
-                else:
-                    await download_file(client, img.url, filepath, task_id, rename_strategy=rename_strategy)
-                filepath = _align_ext(filepath)
-                downloaded.append(filepath)
-
         else:
             # 普通图文下载
             images_dir = _resolve_out_dir('images', output_dir)

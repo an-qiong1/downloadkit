@@ -309,9 +309,11 @@ def build_download_func(task_kind: str, payload: dict, task_id: str) -> Callable
         nickname = str(payload.get("nickname") or "")
         if not aweme_id:
             return None
-        # 入队 payload 里保存了 platform（douyin/bilibili/youtube）；重建时必须带上，
+        # 入队 payload 里保存了 platform（douyin/bilibili/youtube/x）；重建时必须带上，
         # 否则非抖音订阅会落回默认的抖音抓取/链接分支。
         platform = str(payload.get("platform") or "douyin")
-        return _make_subscription_download_func(aweme_id, sec_uid, nickname, platform=platform)
+        kind = str(payload.get("kind") or "")
+        return _make_subscription_download_func(
+            aweme_id, sec_uid, nickname, platform=platform, kind=kind)
 
     return None
