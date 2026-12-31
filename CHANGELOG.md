@@ -7,6 +7,78 @@
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-31
+
+### 发版：0.9.6 打包（2026-12-31）
+
+- 版本号 `0.9.5 → 0.9.6`：`pyproject.toml` / `downloadkit/__init__.py` / `downloadkit/cli/_core.py` / `static/index.html` / `build/installer/downloadkit.iss` 五处同步 + `routes/settings.py` 兜底；重打 `dist/downloadkit_v0.9.6.exe` / `dist/DownloadKit_v0.9.6_portable.zip`
+- 本版纳入 0.9.3–0.9.5 全部改动（音源扩充、酷狗登录态 VIP 取流、扫码登录修复等）以及下方两节网易云二维码消失修复、超长错配拦截 416 分支补齐
+
+### 修复：网易云扫码登录成功后二维码不消失（2026-12-31）
+
+- **前端** `static/js/netease-login.js`：轮询到 `login_running && logged_in`（判定已登录但流程未收尾）时立即 `stopPolling()` + `showQr(false)`，不等收尾事件；`refresh()` 在非运行态也 `stopPolling()` + `showQr(false)`，刷新/切页后不再残留旧码。缓存戳 → `20261231c`
+- **后端** `netease_login.py`：终态（成功 / 失败 / 超时 / 取消 / 子进程提前 EOF）统一 `_clear_qr()`——置空 `qr_image` 并删除临时 PNG；`snapshot().qr_ready` 只在运行中才可能为 true，`qr_image_path()` 在终态一律返回 None（`/login/qr-image` 404）。`_run_flow` 补 EOF 兜底：子进程没发终态就退出时状态收口为 `failed`（"登录流程已中断"），不再永远停在 `waiting`/`login_running=true`
+- **验证**：无头 Chromium 三场景（成功后收尾 / 已登录未收尾 / 超时）实测二维码出现 → 消失、`img src` 清空、轮询停止；`tests/test_netease_login.py` 新增 QR 清理、EOF 兜底、前端 JS 断言共 5 项
+
+### 修复：超长错配拦截补齐续传 416 分支（2026-12-31）
+
+- `downloader.py` `_stream_download` 的 416（服务器称"已下完"）分支此前只查试听片段、不查超长：循环/合集类超长产物会被当完整文件收下。现补 `_looks_like_overlong_async`（命中即删产物、记失败原因、让位下一级源）；同分支试听命中由 `_drop_empty_artifact`（只删 0 字节）改为真正 `unlink` + 清 `_partial_source`，避免试听片断残留
+- **测试**：`tests/test_overlong_guard.py` 新增 2 项（416 超长拒收并删文件 / 416 正常时长照常接收），该文件共 7 项
+
+## [0.9.5] - 2026-12-31
+
+### 发版：0.9.5 修复酷狗扫码登录不出二维码（2026-12-31）
+
+- 版本号 `0.9.4 → 0.9.5`：五处同步 + `routes/settings.py` 兜底；重打 `dist/downloadkit_v0.9.5.exe` / `DownloadKit_v0.9.5_portable.zip`
+
+### 修复：酷狗/网易云扫码登录点「扫码登录」后二维码不出现（2026-12-31）
+
+- **根因**：`static/js/kugou-login.js` / `netease-login.js` 只有 `pollTimer` 变量和 `stopPolling()`，**从头到尾没有 `setInterval(poll, ...)`**；点登录后只 `poll()` 一次。后端 `/login/start` 异步出码（先设备注册再取出码，1~3 秒），首次 poll 时 `qr_ready` 还是 false，之后再没查询 → 二维码永远不显示，状态也不刷新
+- **修复**：两处 `startLogin` 先 `stopPolling()` 再 `pollTimer = setInterval(poll, POLL_MS)`（2000ms）后 `poll()`；`refresh()` 发现 `login_running` 同样恢复定时器（页面刷新/重进也能接上）。缓存戳 `kugou-login.js` / `netease-login.js` → `20261231a`
+- **验证**：Playwright 无头 Chromium 按真实时序回放（start 立即返回 qr_ready=false，1.5s 后变 true）→ 点登录后 status 轮询 4 次、`/qr-image` 成功加载、登录框显示、按钮变「取消登录」；`node --check` 通过
+
+### 修复：酷狗歌单识别失败无提示 + 概念版 token 歌单通道兼容（2026-12-31）
+
+- **前端提示**：`collections.js` 账号歌单读取失败时直接显示后端原因（如「酷狗登录态失效或被风控，请重新扫码登录。」），不再只显示笼统的「读取失败」；缓存戳 → `20261231b`
+- **酷狗歌单双通道**：扫码登录已改走概念版渠道（`login_appid=3116`），`get_account_playlists` / `_fetch_playlist_tracks` / `_android_post` 支持 `channel="concept"`（appid=3116 / clientver=11430 / 概念版签名盐）；`_playlist_channels()` 按账号登录渠道排顺序（概念版账号先 concept 再 standard，老账号先 standard 再 concept），命中后固定通道
+- **测试**：`tests/test_kugou_login.py` mock 签名补 `channel=None`；`test_kugou_login` / `test_kugou_vip_url` / `test_downloader` / `test_engine_health` / `test_platforms` / `test_native_feel` / `test_version_sync` / `test_account_*` 共 180 passed
+
+## [0.9.4] - 2026-12-31
+
+### 发版：0.9.4 重新打包（2026-12-31）
+
+- 版本号 `0.9.3 → 0.9.4`：`pyproject.toml` / `downloadkit/__init__.py` / `downloadkit/cli/_core.py` / `static/index.html` / `build/installer/downloadkit.iss` 五处同步，`routes/settings.py` 兜底常量同步；`tests/test_version_sync.py` 守护
+- 重新打包 `build/build-release.ps1`：产出 `dist/downloadkit_v0.9.4.exe`、`dist/DownloadKit_v0.9.4_portable.zip`、`.sha256`、`SHA256SUMS.txt`、`BUILD_INFO.json`
+- 本版把另一窗口的未发版改动正式纳入：**酷狗登录态 VIP 取流通道**、**ID3 漏打标签修复**、**账号歌单「下载选中」无反应修复**，以及 0.9.3 的音乐源扩充与 X 平台解析等全部内容
+
+### 新增：酷狗登录态 VIP 官方取流（2026-12-31）
+
+- **`platforms/kugou.py` 新增 `/v5/url` 登录态通道**：匿名接口（trackercdn / getSongInfo）对 VIP/付费曲返回 `status=2`，改为带登录态 token/userid 走 `gateway.kugou.com/v5/url`（标准版 appid=1005 与概念版 `busi_type=concept` 两条通道都试，按 `login_appid` 决定先后；概念版 token 不通用标准版参数，免费曲走标准版、概念版 VIP 曲走概念版）；签名 3080 = `md5(salt + sorted k=v + salt)`，key = `md5(hash + KEY_SALT + appid + mid + userid)`；音质按 320 → 128 回落
+- **`search_and_get_url` 支持 `song_hash`**：歌单里给了原始 FileHash 时先用它走 VIP 直链（原唱正品比搜索匹配更准），失败再回落搜索 + 匿名链
+- **测试**：新增 `tests/test_kugou_vip_url.py`
+
+### 修复：ID3 漏打标签 + 账号歌单「下载选中」无反应（2026-12-31）
+
+- **`tagger.py` 无 ID3 头 MP3 写标签失败**：`MP3(path, ID3=ID3)` 对裸 MP3 不抛异常而是 `tags=None`，只在异常分支 `add_tags()` 会让写帧时 `AttributeError`（6 首漏打标签的根因）；改为 `if audio.tags is None: audio.add_tags()`；新增 `tests/test_tagger.py`
+- **`static/js/collections.js`「下载选中」静默无反应**：`missing_indices` 是下标数组而选中集合存的是 `selKey(s, i)`，原代码把下标直接塞进 Set 导致 `syncChecks` 全不勾、`downloadSelected` 筛不出曲目；改为按 `acct.songs[i]` 转成 selKey 再加入，筛空时给出中文提示不再静默 return
+- **`routes/account.py` 大歌单入队卡死**：逐首入队时传 `persist=False`，循环后统一 `download_queue.persist_now()`，避免每加一首全量重写状态文件（O(n²) 卡事件循环，前端表现为提交后一直没反应）；清掉重复的一行局部 import
+- **测试**：`tests/test_account_batch_enqueue.py` / `test_account_player.py` 补对应断言
+
+## [0.9.3] - 2026-12-31
+
+### 发版：0.9.3 重新打包（2026-12-31）
+
+- 版本号 `0.9.2 → 0.9.3`：`pyproject.toml` / `downloadkit/__init__.py` / `downloadkit/cli/_core.py` / `static/index.html` / `build/installer/downloadkit.iss` 五处同步，`routes/settings.py` 兜底常量同步；`tests/test_version_sync.py` 守护
+- 重新打包 `build/build-release.ps1`：产出 `dist/downloadkit_v0.9.3.exe`、`dist/DownloadKit_v0.9.3_portable.zip`、`.sha256`、`SHA256SUMS.txt`、`BUILD_INFO.json`
+- 本版内容：音乐源扩充（咪咕复活 + 歌曲客备源）+ 下方 12-31 未发版改动（X 平台解析、YouTube Cookie、无边框回退、酷狗 VIP 通道等）
+
+### 新增：音乐下载源扩充——咪咕复活 + 歌曲客备源（2026-12-31）
+
+- **新增歌曲客源 `downloadkit/platforms/gequke.py`**：歌曲宝同级备源。流程 `GET /search?s=<kw>` 解析表格行（`/song/<id>` + 标题 + 歌手）→ `GET /song/<id>` 取 `play_id` / `mp3_type` / `appData` 后置校验 → `POST /api/music`（表单 `id=<play_id>&type=<mp3_type>`，必须带 `X-Requested-With: Http` + `X-Custom-Header: Key` + `Origin`/`Referer`，缺了 403）换酷我 CDN 直链；匹配沿用 `matching.rank_candidates` 只收 TIER_EXACT / TIER_ARTIST，候选换链失败（`code=100`）顺延下一条（最多 2 条）；aac 链由 `_ensure_mp3` 转 mp3。插在 `gequbao` 之后、`kuwo` 之前，`resolve_play_url` 同步加入
+- **咪咕源复活 `downloadkit/platforms/migu.py`**：旧接口 `scr_search_tag` 已成 SPA 壳；改用 `pd.musicapp.migu.cn/MIGUM2.0/v1.0/content/search_all.do` 搜索 + `c.musicapp.migu.cn/MIGUM2.0/v2.1/content/listen-url` 取直链，必须带 App 头 `Android_migu/7.41.13` + `channel: 0146832` + `version: 7.41.13`（缺了返回 299996）。无登录态只有 PQ 档（128k mp3 整曲 3.5–5MB），HQ/SQ 回 `cannotCode=440006`（需会员）；搜索走 `matching.pick_best`（TIER_EXACT/ARTIST），保留源失效冷却。插在 `kugou` 之后、`soda` 之前，`resolve_play_url` 同步加入
+- **调研结论（未接入）**：musicdl（PolyForm 非商用，不搬代码）、music-lib（AGPL）仅参考接口；第三方中转接口今日实测不可用（栖杰 Meting `type=url` 返回空体、`type=search` 返回 `[]`；海棠 `kw.php` 要求 id、`wy.php` 空、`qq.php` 超时）；2t58 403、fangpiw/gequhai 403、xmfwav 音频 CDN 不可达；汽水整曲签名（sodam）需本机装汽水客户端 + node，暂缓
+- **测试**：新增 `tests/test_gequke.py`（7 项：解析/择优/后置校验/候选顺延）；`test_platforms.py` 新增咪咕择优 4 项；`test_engine_health.py` 改 `test_migu_wired_into_chain` + `test_gequke_wired_into_chain`；`tests/conftest.py` 全局 autouse 默认把 `migu_search` / `gequke_search` 置 None（防止旧用例真联网）
+
 ### 新增：视频解析支持 X（Twitter），YouTube 补齐登录态 Cookie（2026-12-31）
 
 - **新增 X 平台解析下载**：`downloadkit/x_video.py`（基于 yt-dlp twitter extractor，支持 `x.com` / `twitter.com` 单条帖文 `/status/<id>`；progressive mp4 无需 ffmpeg 合并；多视频帖文取第一条）；`video_service.detect_platform`、`/api/video/parse`、`/api/video/download`、批量解析/下载与 CLI `parse`/`video` 全链路接入 `platform='x'`

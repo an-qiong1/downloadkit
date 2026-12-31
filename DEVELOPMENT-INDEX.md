@@ -8,13 +8,13 @@
 | 项 | 现状 |
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。2026-12-07 用户确认 UI 收工；12-18~19 完成设置页结构重做、一屏一个标题、首屏示例引导、失败胶囊换行、弹窗样式统一、芯片触控区 32px、文件页改平铺按时间倒序。规范见 [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md)（带真机截图） |
-| 软件 | **v0.9.2**（`pyproject.toml` / `__init__.py` / cli / index.html / installer 五处同步，`test_version_sync.py` 守护）。2026-12-31 基于 12-27 三阶段 + 更新整改 + 移除右键菜单 + 方案 A「去 Web 味」重新打包（`dist/downloadkit_v0.9.2.exe` / 便携 zip / sha256 / BUILD_INFO）并发布 GitHub Release `v0.9.2`；方案 A 真机验收仍待用户（见 §4 1.5） |
+| 软件 | **v0.9.6**（`pyproject.toml` / `__init__.py` / cli / index.html / installer 五处同步，`test_version_sync.py` 守护）。2026-12-31 基于 12-27 三阶段 + 更新整改 + 移除右键菜单 + 方案 A「去 Web 味」重新打包（`dist/downloadkit_v0.9.2.exe` / 便携 zip / sha256 / BUILD_INFO）并发布 GitHub Release `v0.9.2`（方案 A 真机验收待用户，见 §4 1.5）。12-31 晚 0.9.3：咪咕源复活 + 歌曲客备源 + X 平台解析 + 无边框回退，重打包 `dist/downloadkit_v0.9.3.exe`；21:20 0.9.4 纳入酷狗登录态 VIP 取流 + ID3/「下载选中」修复，重打包 `dist/downloadkit_v0.9.4.exe`；21:40 0.9.5 修扫码登录不出二维码（补定时轮询）+ 歌单失败提示/概念版通道兼容，重打包 `dist/downloadkit_v0.9.5.exe`；夜间 0.9.6 纳入网易云扫码登录成功后二维码不消失（前后端双兜底）+ 超长错配拦截补齐 `_stream_download` 416 续传分支，重打包 `dist/downloadkit_v0.9.6.exe`；本次 0.9.3–0.9.6 全部改动已 git 提交 |
 | 浏览器插件 | v0.5.2（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；含 native host `hello` 握手；抖音页面识别/悬停/批量，通用网页仅有限识别/媒体嗅探；agent 端点仅支持抖音；native host 在 `native-host/`；分发包 `dist/DownloadKit_Plugin_v0.5.2_portable.zip` |
-| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准：**2026-12-31 0.9.2 发版**（主套件 2628 passed / 6 skipped + `test_e2e_full_flow.py` 38 passed = 2666 passed / 6 skipped，报告 `全量测试-2026-12-31-0.9.2*.txt`） |
+| 测试基线 | 最近实测：**2026-12-31 0.9.6 发版主套件 2708 passed / 6 skipped**（167s，按红线 `--ignore=tests/test_e2e_full_flow.py --ignore=tests/test_server_entry.py`；`test_netease_login.py` / `test_overlong_guard.py` 等定向 106 passed）；历史全量报告在 `docs/测试报告/`（最近：2026-12-31 0.9.2 发版，主套件 2628 passed / 6 skipped + e2e 38 passed） |
 | 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知（`clipboard_monitor.py`；资源管理器右键菜单已于 2026-12-31 移除）、ffmpeg 随包内置（只发完整版） |
 | 订阅 / 搜索 / 自动补下 | 12-27 三阶段开发完成并已提交（2026-12-31 统一验证）：① 订阅登录态分平台隔离 + 登录后只补跑被挡创作者；② 失败任务白名单自动补下（最多 2 次，歌单批次同样复用）；③ 多源检索单源 3.8s 超时 + 故障源 60s 冷却。设计与实施记录见 [archive/2026-12/下一步开发计划-2026-12-27.md](archive/2026-12/下一步开发计划-2026-12-27.md) |
 | 插件真机闭环 | 2026-12-18 已端到端验通（真实 Edge + 插件 v0.5.1 探针）：B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」；抖音真视频首次验通。用户自己 Edge 档仍需手动「重新加载」（MV3 硬限制） |
-| 下载引擎 | 沿用 yt-dlp，不自研；视频平台解析：抖音 / B站 / YouTube / X（2026-12-31 新增 `x_video.py`，host 精确匹配 x.com/twitter.com，`cookie.youtube_path`/`cookie.x_path` 支持登录态） / 小红书 / generic；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除（文件仍在 `platforms/`，不在回退链） |
+| 下载引擎 | 沿用 yt-dlp，不自研；视频平台解析：抖音 / B站 / YouTube / X（2026-12-31 新增 `x_video.py`，host 精确匹配 x.com/twitter.com，`cookie.youtube_path`/`cookie.x_path` 支持登录态） / 小红书 / generic；音乐回退链（平台直链→gequbao→gequke→kuwo→kugou→migu→soda→yt-dlp；VIP 登录态直链另计，`platforms/kugou.py` 的登录态 `/v5/url` 双通道也在链内）：2026-12-31 新增 gequke（歌曲客，`platforms/gequke.py`）、migu 换新接口复活（search_all.do + listen-url）；itzo 仍为死源（文件仍在 `platforms/`，不在回退链）。音乐落盘后统一过试听/超长错配判据（`_looks_like_preview_async` / `_looks_like_overlong_async`），VIP / 流式 / 416 续传 / yt-dlp 四个入口均已拦 |
 | 网易云 MUSIC_U | 源码读环境变量 `DLK_MUSIC_U`；旧 token 已于 2026-12-19 由用户重新扫码覆盖，安全事项关闭；AI 不重写 Git 历史 |
 | 抖音作品归档 | 一个作者一个目录 `<下载根>/<作者目录>/{videos,images,animated}/`；`resolve_author_root_smart()` 改名后认领旧目录（`find_claimed_author_dir`），不新建目录；历史目录已由 `scripts/migrate_author_dirs.py` 并入 `王真乐/`，索引外 65 个文件归位；「文件」页已改为平铺按下载时间倒序（12-19，不再按作者分组） |
 
@@ -92,7 +92,7 @@
 
 ### 双版本号口径
 
-23. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.2 = `pyproject.toml` / `__init__.py` / cli / index.html / installer。两套独立，别混；改版本号跑 `tests/test_version_sync.py`。
+23. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.6 = `pyproject.toml` / `__init__.py` / cli / index.html / installer。两套独立，别混；改版本号跑 `tests/test_version_sync.py`。
 
 ### 软件 UI 口径（2026-12-07 收工）
 
@@ -115,9 +115,9 @@
 
 | # | 事项 | 现状 / 下一步 |
 |---|---|---|
-| — | **无**（0.9.2 已打包并发 GitHub Release `v0.9.2`，2026-12-31） | 下一轮开工先看 §4「待办」里的 1.5 真机验收结论；不再有发版遗留 |
+| — | **无**（0.9.6 已打包 `dist/downloadkit_v0.9.6.exe` 并 git 提交，2026-12-31；含 0.9.3–0.9.6 全部改动） | 下一轮开工先看 §4「待办」里的 1.5 真机验收结论；不再有发版遗留 |
 
-### P1：方案 A「去 Web 味」（代码与测试已完成 2026-12-31，待真机验收 + 随 0.1 重打包；计划见 [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md)）
+### P1：方案 A「去 Web 味」（代码与测试已完成 2026-12-31，待真机验收 + 随下一版重打包；计划见 [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md)）
 
 > 2026-12-31 纳入总纲并当日实施完成：T1–T4 各自单独 commit，原文档勾选已同步；全量 2628 + e2e 38 通过（报告 `全量测试-2026-12-31-方案A*.txt`）。真机验收项（标题栏视觉/拖拽/边缘缩放/托盘「彻底退出」/冷启动计时）留给 1.5。
 
@@ -136,12 +136,15 @@
 | # | 事项 | 依赖 / 说明 |
 |---|---|---|
 | 1.1 | 大歌单 / 真实弱网真机压测 | 需真实公开歌单链接（几十首）与可控网络；记录字段见 `archive/2026-12/整改记录-2026-12-27.md` §3；不得用 mock 结果代替真机验收 |
-| 1.2 | 网易云扫码登录成功后二维码不消失 | 用户 2026-12-19 拍板**暂不修改，仅记录**；改前需先复现并确认触发条件 |
 | 1.3 | 用户自己 Edge 档插件确认 | 在 `edge://extensions` 对本地扩展点一次「重新加载」升到 v0.5.2（MV3 硬限制，程序无法代劳）；顺带确认 native host 被浏览器唤起自动拉起桌面软件这条路径（探针独立实例不等于用户档） |
 | 1.4 | 重复文件只读扫描（优化建议 7） | 锦上添花，未排期；只报告不自动删 |
-| 1.5 | 方案 A 真机验收（用 0.9.2 打包版） | 需启动真实桌面窗口：标题栏显示/拖拽/最小化/最大化/关闭、四边缩放、正文选择与输入框右键正常、托盘「彻底退出」、冷启动体感；不通过就按 T1–T4 定位返工 |
+| 1.5 | 方案 A 真机验收（用 0.9.6 打包版） | 需启动真实桌面窗口：标题栏显示/拖拽/最小化/最大化/关闭、四边缩放、正文选择与输入框右键正常、托盘「彻底退出」、冷启动体感；不通过就按 T1–T4 定位返工 |
 
 ### 已完成收口（不再当待办）
+
+- 2026-12-31 **网易云扫码登录成功后二维码不消失**（原待办 1.2，12-19 曾暂缓）：前端 `netease-login.js` 已登录分支/刷新分支停轮询 + 收起二维码；后端 `netease_login.py` 终态统一 `_clear_qr()`（清 `qr_image`、删临时 PNG、`qr_ready`/`qr_image_path` 终态失效）+ `_run_flow` EOF 兜底收口为 failed；无头 Chromium 三场景验证通过（已随 0.9.6 打包，见 CHANGELOG [0.9.6]）
+- 2026-12-31 **超长错配拦截补齐**：VIP / 流式 / yt-dlp 之外再补 `_stream_download` 416 续传分支（命中删产物 + 让位下一级源）；`tests/test_overlong_guard.py` 7 项通过（已随 0.9.6 打包，见 CHANGELOG [0.9.6]）
+- 2026-12-31 0.9.3–0.9.6 打包并提交：gequke 备源 + migu 复活、酷狗登录态 VIP 取流 + ID3/「下载选中」修复、扫码登录不出二维码 + 歌单失败提示 + 概念版通道兼容、网易云扫码成功后二维码不消失、超长拦截 416 分支（最终产物 `dist/downloadkit_v0.9.6.exe`）
 
 - 2026-12-31 0.9.2 重打包发版：版本号 0.9.1→0.9.2（五处 + settings 兜底 + run.py 动态提示），全量主套件 2628 passed / 6 skipped + e2e 38 passed；旧 0.9.1 产物移入 `downloadkit_历史产物存档/dist_previous_0.9.1_20261231`；发布 GitHub Release `v0.9.2`
 - 打磨路线第 0–5 步（12-17 第 0–4 步收尾，第 5 步日常循环已进入）
