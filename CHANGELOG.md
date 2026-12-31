@@ -7,6 +7,16 @@
 
 ## [Unreleased]
 
+
+### 新增：方案 A「去 Web 味」微调 T1–T4（2026-12-31）
+
+- **T1 端口残留清理**：`run.py` 新增 `_is_own_process()` / `_force_kill_port()`，端口被占时用 psutil 找监听 pid，只强杀 `DownloadKit*.exe` 或 `python run.py` 的残留进程（连子进程），其他程序不动；3 秒内没释放则照旧 `find_available_port` 顺延。uvicorn `bind_socket` 本身已 `setsockopt(SO_REUSEADDR)`（且 `uvicorn.Config` 无 `socket_options` 参数），未改 `find_available_port`。`pyproject.toml` desktop extra 新增 `psutil>=5.9`
+- **T2 托盘「彻底退出」**：托盘菜单末项文案由「退出」改为「彻底退出」（先 `really_quit=True` 再 `window.destroy()` + `icon.stop()`，并记日志），与「关闭窗口=隐藏到托盘」明确区分；`_on_closing` 逻辑不变
+- **T3 前端去 Web 味**：`main.css` 的 `--font` 改为系统字体栈（Segoe UI → Microsoft YaHei UI → system-ui，去掉未随包分发的 Inter）；`index.html` 顶部新增 `.dk-titlebar` 自定义标题栏（logo + `pywebview-drag-region` 拖拽区 + 最小化/最大化/关闭）；`app.js` 末尾新增桌面外壳 IIFE，仅 `pywebview` edgechromium 壳里加 `html.dk-desktop` 并绑定按钮（`minimize` / `toggle_maximize` / `close`，双击标题栏最大化），桌面壳内拦默认右键菜单（输入框/textarea/contenteditable/`[data-native-menu]` 放行）；`run.py` `_build_window_kwargs` 改 `frameless=True, easy_drag=False, js_api=_WindowApi`；`_apply_frameless_resize()` 用 Win32 子类化（WS_THICKFRAME + WM_NCCALCSIZE/WM_NCHITTEST）补回 frameless 下缺失的边缘缩放，最大化按显示器工作区收边；缓存戳 `main.css`/`app.js` → `20261231b`
+- **T4 启动加速**：desktop extra 新增 `httptools>=0.6`；`uvicorn.Config` 加 `http=_uvicorn_http_impl()`（有 httptools 用 C 解析器，缺了回落 auto）、`loop="asyncio"`、`lifespan="on"`；监听轮询间隔 0.2s → 0.05s；`_preload_webview()` 在 `webview.start()` 前调用（本机 pywebview 6.2.1 无 preload API，有则调用、无则记日志跳过）
+- **测试**：新增 `tests/test_native_feel.py`（17 项覆盖 T1–T4）；headless 冒烟确认窗口创建成功且 `frameless resize hook installed` 无报错
+- **验证**：全量主套件 **2628 passed / 6 skipped**（143.28s），`test_e2e_full_flow.py` **38 passed**（111.68s）；改动的 `app.js` `node --check`、`run.py` `py_compile` 通过；报告 `docs/测试报告/全量测试-2026-12-31-方案A*.txt`。**验收项待真机复验**（标题栏视觉/拖拽/边缘缩放/托盘彻底退出/冷启动计时）
+
 ### 移除：资源管理器右键菜单（2026-12-31）
 
 - 用户拍板整条移除（前后端 + 本机注册表），剪贴板感知与设置里的「识别剪贴板里的媒体链接」保留
