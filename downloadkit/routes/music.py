@@ -203,10 +203,14 @@ def _make_music_download_func(task_id: str, song):
                     "file_size": task.file_size,
                 })
             else:
+                # 带上 downloader 记录的具体失败原因（超时/429/试听限制等），
+                # 队列层才能按白名单判断是否值得自动重试
+                from downloadkit import downloader as _downloader
+                err_msg = _downloader.get_last_failure_reason(task_id) or "Download failed"
                 task.status = TaskStatus.FAILED
-                task.error = "Download failed"
+                task.error = err_msg
                 _downloads[task_id].update({
-                    "status": "failed", "error": "Download failed",
+                    "status": "failed", "error": err_msg,
                     "progress": task.progress,
                 })
         except CancelException:

@@ -40,6 +40,11 @@ DEFAULT_RELEASE_PAGE = "https://github.com/an-qiong1/downloadkit/releases/latest
 DOWNLOAD_CHUNK_SIZE = 64 * 1024
 DOWNLOAD_CONNECT_TIMEOUT = 15.0
 DOWNLOAD_READ_TIMEOUT = 60.0
+# 成功结果短期复用，避免前端心跳/用户连续点击反复消耗匿名 GitHub API 配额。
+UPDATE_CHECK_CACHE_TTL = 300.0
+UPDATE_RATE_LIMIT_BACKOFF = 60.0
+SHA256_FETCH_ATTEMPTS = 3
+SHA256_RETRY_DELAY = 0.25
 
 
 class UpdateError(Exception):
@@ -57,6 +62,7 @@ class UpdateNotFound(UpdateError):
 _STATE_LOCK = threading.RLock()
 _DOWNLOAD_CANCEL = threading.Event()
 _DOWNLOAD_THREAD: threading.Thread | None = None
+_RATE_LIMIT_UNTIL = 0.0
 
 _STATE: dict = {
     "status": "idle",          # idle / checking / up_to_date / available / downloading / downloaded / installing / error
@@ -70,6 +76,7 @@ _STATE: dict = {
     "asset_url": "",
     "asset_size": 0,
     "asset_sha256": "",
+    "verification_mode": "",
     "downloaded_path": "",
     "downloaded_version": "",
     "downloaded_bytes": 0,
@@ -81,6 +88,11 @@ _STATE: dict = {
     "error": "",
     "message": "",
     "last_checked": 0.0,
+    # 以下下划线字段仅进程内使用，不通过 /api/update/* 返回。
+    "_cache_key": "",
+    "_cache_at": 0.0,
+    "_cached_fields": {},
+    "_from_cache": False,
 }
 
 
@@ -243,10 +255,100 @@ def _proxy_for_update(config: dict | None = None) -> str | None:
         return None
 
 
+def _rate_limit_remaining(now: float | None = None) -> float:
+    """距离 GitHub 限流退避结束还剩多少秒。"""
+    current = time.time() if now is None else now
+    with _STATE_LOCK:
+        return max(0.0, float(_RATE_LIMIT_UNTIL) - current)
+
+
+def _set_rate_limit(seconds: float) -> None:
+    """记录退避截止时间；多次 429 取较晚者，不缩短已有退避。"""
+    global _RATE_LIMIT_UNTIL
+    try:
+        wait = float(seconds)
+    except (TypeError, ValueError):
+        wait = UPDATE_RATE_LIMIT_BACKOFF
+    wait = max(1.0, min(wait, 3600.0))
+    with _STATE_LOCK:
+        _RATE_LIMIT_UNTIL = max(float(_RATE_LIMIT_UNTIL), time.time() + wait)
+
+
+def _retry_after_seconds(resp: httpx.Response) -> float:
+    """优先遵循 GitHub 的 Retry-After / X-RateLimit-Reset，缺省退避 60 秒。"""
+    raw = (resp.headers.get("retry-after") or "").strip()
+    if raw.isdigit():
+        return float(raw)
+    reset = (resp.headers.get("x-ratelimit-reset") or "").strip()
+    if reset.isdigit():
+        delta = float(int(reset) - int(time.time()))
+        if delta > 0:
+            return delta
+    return UPDATE_RATE_LIMIT_BACKOFF
+
+
+def _update_cache_key(current: str | None = None) -> str:
+    return "|".join([
+        _update_api_url(),
+        str(current if current is not None else get_current_version()),
+        current_edition(),
+    ])
+
+
+def _remember_check_cache(cache_key: str) -> None:
+    """成功检查后记住公开结果字段，供 TTL 内直接复用或限流时兜底。"""
+    with _STATE_LOCK:
+        _STATE["_cache_key"] = cache_key
+        _STATE["_cache_at"] = time.time()
+        _STATE["_from_cache"] = False
+        _STATE["_cached_fields"] = {
+            key: value for key, value in _STATE.items() if not key.startswith("_")
+        }
+
+
+def _restore_cached_check(cache_key: str) -> dict | None:
+    """限流期间恢复上次成功检查结果；不覆盖更新的下载态。"""
+    with _STATE_LOCK:
+        cached = _STATE.get("_cached_fields")
+        if not isinstance(cached, dict) or not cached:
+            return None
+        if _STATE.get("_cache_key") != cache_key:
+            return None
+        current = dict(_STATE)
+        restored = dict(cached)
+        downloaded_path = str(current.get("downloaded_path") or "")
+        if (
+            current.get("status") == "downloaded"
+            and downloaded_path
+            and Path(downloaded_path).is_file()
+            and current.get("downloaded_version") == restored.get("latest_version")
+        ):
+            for key in (
+                "status", "downloaded_path", "downloaded_version",
+                "downloaded_bytes", "progress", "message",
+            ):
+                if key in current:
+                    restored[key] = current[key]
+        restored["error"] = ""
+        restored["_from_cache"] = True
+        _STATE.update(restored)
+        _STATE["_cache_key"] = cache_key
+    return get_status_snapshot()
+
+
 def get_status_snapshot() -> dict:
     with _STATE_LOCK:
-        state = dict(_STATE)
+        # 下划线字段（缓存/内部数据）不通过 API 暴露。
+        state = {key: value for key, value in _STATE.items() if not key.startswith("_")}
+        from_cache = bool(_STATE.get("_from_cache"))
     state["current_version"] = get_current_version()
+    if not state.get("verification_mode"):
+        state["verification_mode"] = (
+            "sha256" if state.get("asset_sha256")
+            else ("size_pe" if state.get("asset_url") else "")
+        )
+    state["from_cache"] = from_cache
+    state["retry_after"] = _rate_limit_remaining()
     state["frozen"] = is_frozen()
     state["edition"] = current_edition()
     state["can_self_update"] = bool(state.get("update_available") and state.get("asset_url") and state.get("frozen"))
@@ -273,15 +375,18 @@ def _set_state(**updates) -> None:
 
 
 def reset_state_for_tests() -> None:  # pragma: no cover - 供后续 M5 单测隔离用
+    global _RATE_LIMIT_UNTIL
     with _STATE_LOCK:
         _STATE.update({
             "status": "idle", "latest_version": "", "release_name": "", "release_notes": "",
             "release_url": _release_page_url(), "published_at": "", "asset_name": "",
-            "asset_url": "", "asset_size": 0, "asset_sha256": "", "downloaded_path": "",
+            "asset_url": "", "asset_size": 0, "asset_sha256": "", "verification_mode": "", "downloaded_path": "",
             "downloaded_version": "", "downloaded_bytes": 0, "progress": 0.0,
             "update_available": False, "can_self_update": False, "error": "",
             "message": "", "last_checked": 0.0,
+            "_cache_key": "", "_cache_at": 0.0, "_cached_fields": {}, "_from_cache": False,
         })
+    _RATE_LIMIT_UNTIL = 0.0
     _DOWNLOAD_CANCEL.clear()
 
 
@@ -314,6 +419,7 @@ def fetch_latest_release(api_url: str | None = None, timeout: float = 10.0,
     if resp.status_code == 404:
         raise UpdateNotFound("暂未找到已发布的版本")
     if resp.status_code in (403, 429):
+        _set_rate_limit(_retry_after_seconds(resp))
         raise UpdateError("更新源访问受限（可能是请求过频），请稍后再试")
     if resp.status_code != 200:
         raise UpdateError(f"检查更新失败（HTTP {resp.status_code}）")
@@ -371,9 +477,17 @@ def _pick_exe_asset(assets: list, version: str, edition: str) -> dict | None:
     return candidates[0]
 
 
+def _sleep_before_retry(seconds: float) -> None:
+    time.sleep(seconds)
+
+
 def _find_sha256_from_release_assets(assets: list, target_name: str,
                                       proxy: str | None = None) -> str:
-    """从 release 附件里找 <asset>.sha256 或 SHA256SUMS.txt 中的哈希。"""
+    """从 release 附件里找 <asset>.sha256 或 SHA256SUMS.txt 中的哈希。
+
+    校验和文件偶发受 GitHub 限流影响，遇到 429/5xx/网络错误时做少量重试；
+    404 或不含目标文件名的清单不重试，继续尝试下一份校验附件。
+    """
     if not target_name:
         return ""
     checksum_assets: list[dict] = []
@@ -392,13 +506,23 @@ def _find_sha256_from_release_assets(assets: list, target_name: str,
         if not url:
             continue
         headers = {"Accept": "application/octet-stream"}
-        try:
-            with _http_client(10.0, proxy) as client:
-                resp = client.get(url, headers=headers)
-            if resp.status_code != 200:
-                continue
-            text = resp.text
-        except Exception:
+        text = None
+        for attempt in range(SHA256_FETCH_ATTEMPTS):
+            retryable = True
+            try:
+                with _http_client(10.0, proxy) as client:
+                    resp = client.get(url, headers=headers)
+                if resp.status_code == 200:
+                    text = resp.text
+                    break
+                retryable = resp.status_code in (403, 429) or resp.status_code >= 500
+                if not retryable:
+                    break
+            except Exception:
+                pass
+            if attempt + 1 < SHA256_FETCH_ATTEMPTS:
+                _sleep_before_retry(SHA256_RETRY_DELAY * (attempt + 1))
+        if text is None:
             continue
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         target_low = target_name.lower()
@@ -425,31 +549,83 @@ def _find_sha256_from_release_assets(assets: list, target_name: str,
     return ""
 
 
-def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
-    """检查最新版本并更新状态；不会抛出网络错误（写进 state.error）。"""
+def check_for_update(config: dict | None = None, timeout: float = 10.0, *,
+                     force: bool = False) -> dict:
+    """检查最新版本并更新状态；不会抛出网络错误（写进 state.error）。
+
+    非 force 调用成功结果在 UPDATE_CHECK_CACHE_TTL 内直接复用；手动检查
+    （force=True）跳过新鲜缓存，但 GitHub 429/403 限流退避仍然生效，
+    按 Retry-After / X-RateLimit-Reset 退避，期间优先返回上次成功缓存。
+    """
+    current = get_current_version()
+    cache_key = _update_cache_key(current)
+    now = time.time()
+    should_restore = False
     with _STATE_LOCK:
         if _STATE.get("status") in ("checking", "downloading", "installing"):
             return get_status_snapshot()
         was_downloaded = _STATE.get("status") == "downloaded"
-        _STATE.update({"status": "checking", "error": "", "message": "正在检查更新…"})
-    current = get_current_version()
+        cached_key = str(_STATE.get("_cache_key") or "")
+        cache_at = float(_STATE.get("_cache_at") or 0.0)
+        cache_fresh = (
+            not force
+            and cached_key == cache_key
+            and cache_at > 0
+            and (now - cache_at) < UPDATE_CHECK_CACHE_TTL
+            and _STATE.get("status") != "error"
+        )
+        if cache_fresh:
+            _STATE["_from_cache"] = True
+            _STATE["error"] = ""
+            return get_status_snapshot()
+        if _rate_limit_remaining(now) > 0:
+            if cached_key == cache_key and _STATE.get("_cached_fields"):
+                should_restore = True
+            else:
+                message = "更新源访问受限（可能是请求过频），请稍后再试"
+                _STATE.update({
+                    "status": "error", "error": message, "message": message,
+                    "last_checked": now, "_from_cache": False,
+                })
+                return get_status_snapshot()
+        else:
+            _STATE.update({
+                "status": "checking", "error": "", "message": "正在检查更新…",
+                "_from_cache": False,
+            })
+    if should_restore:
+        restored = _restore_cached_check(cache_key)
+        if restored is not None:
+            return restored
+        with _STATE_LOCK:
+            _STATE.update({
+                "status": "checking", "error": "", "message": "正在检查更新…",
+                "_from_cache": False,
+            })
     proxy = _proxy_for_update(config)
     try:
         release = fetch_latest_release(timeout=timeout, proxy=proxy)
     except UpdateNotFound:
         _set_state(status="up_to_date", update_available=False, latest_version="",
                    release_name="", release_notes="", published_at="",
-                   asset_name="", asset_url="", asset_size=0, asset_sha256="",
+                   asset_name="", asset_url="", asset_size=0, asset_sha256="", verification_mode="",
                    downloaded_path="", downloaded_version="", downloaded_bytes=0,
                    progress=0.0, can_self_update=False, error="", last_checked=time.time(),
                    message="暂未找到已发布的版本（发布页暂为空）")
+        _remember_check_cache(cache_key)
         return get_status_snapshot()
     except UpdateError as exc:
-        _set_state(status="error", error=str(exc), message=str(exc), last_checked=time.time())
+        if _rate_limit_remaining() > 0:
+            restored = _restore_cached_check(cache_key)
+            if restored is not None:
+                return restored
+        _set_state(status="error", error=str(exc), message=str(exc),
+                   last_checked=time.time(), _from_cache=False)
         return get_status_snapshot()
     except Exception as exc:  # noqa: BLE001
         _set_state(status="error", error=f"检查更新失败：{exc}",
-                   message=f"检查更新失败：{exc}", last_checked=time.time())
+                   message=f"检查更新失败：{exc}", last_checked=time.time(),
+                   _from_cache=False)
         return get_status_snapshot()
 
     latest_version = str(release.get("tag_name") or release.get("name") or "").strip()
@@ -457,7 +633,7 @@ def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
         latest_version = latest_version[1:]
     if not latest_version:
         _set_state(status="error", error="发布信息缺少版本号", message="发布信息缺少版本号",
-                   last_checked=time.time())
+                   last_checked=time.time(), _from_cache=False)
         return get_status_snapshot()
 
     newer = is_newer_version(latest_version, current)
@@ -490,10 +666,12 @@ def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
             "asset_url": asset_url,
             "asset_size": asset_size,
             "asset_sha256": asset_sha256,
+            "verification_mode": "sha256" if asset_sha256 else ("size_pe" if asset_url else ""),
             "update_available": newer,
             "can_self_update": bool(newer and asset_url and is_frozen()),
             "error": "",
             "last_checked": time.time(),
+            "_from_cache": False,
         }
         if newer:
             updates["status"] = "downloaded" if old_downloaded else "available"
@@ -514,6 +692,7 @@ def check_for_update(config: dict | None = None, timeout: float = 10.0) -> dict:
             updates["progress"] = 0.0
             updates["downloaded_bytes"] = 0
         _STATE.update(updates)
+    _remember_check_cache(cache_key)
     return get_status_snapshot()
 
 
@@ -532,7 +711,8 @@ def start_download(api_url: str | None = None, timeout: float = 10.0) -> dict:
             return get_status_snapshot()
         if current_status == "installing":
             raise UpdateError("正在安装更新，请稍候")
-    if not _STATE.get("update_available") or not _STATE.get("asset_url"):
+        has_update = bool(_STATE.get("update_available") and _STATE.get("asset_url"))
+    if not has_update:
         snapshot = check_for_update(timeout=timeout)
         if not snapshot.get("update_available"):
             if snapshot.get("status") == "error":
@@ -559,6 +739,7 @@ def start_download(api_url: str | None = None, timeout: float = 10.0) -> dict:
             "downloaded_bytes": 0,
             "downloaded_path": "",
             "downloaded_version": "",
+            "verification_mode": "sha256" if asset_sha256 else "size_pe",
             "error": "",
             "message": f"正在下载新版本 v{latest_version}…",
         })
@@ -639,6 +820,7 @@ def _download_worker(asset_url: str, target: Path, tmp: Path, expected_size: int
                 "downloaded_path": str(target),
                 "downloaded_version": str(_STATE.get("latest_version") or ""),
                 "asset_sha256": expected_sha256 or actual,
+                "verification_mode": "sha256" if expected_sha256 else "size_pe",
                 "error": "",
                 "message": "新版本已下载，点击「重启并更新」完成升级",
             })
@@ -743,6 +925,7 @@ def install_update(downloaded_path: str | None = None) -> dict:
             return get_status_snapshot()
         src = str(downloaded_path or _STATE.get("downloaded_path") or "")
         expected_sha = str(_STATE.get("asset_sha256") or "")
+        expected_size = int(_STATE.get("asset_size") or 0)
         new_version = str(_STATE.get("downloaded_version") or _STATE.get("latest_version") or "")
     if not src or not Path(src).is_file():
         raise UpdateError("更新包尚未下载或文件已丢失，请重新下载")
@@ -750,6 +933,8 @@ def install_update(downloaded_path: str | None = None) -> dict:
     current_exe = Path(sys.executable).resolve()
     if new_exe == current_exe:
         raise UpdateError("更新包路径与当前程序相同，无法替换")
+    if expected_size > 0 and new_exe.stat().st_size != expected_size:
+        raise UpdateError("更新包大小不一致，请重新下载")
     if expected_sha:
         digest = hashlib.sha256()
         with open(new_exe, "rb") as handle:

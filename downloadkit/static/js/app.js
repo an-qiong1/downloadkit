@@ -239,13 +239,23 @@
     function applySubLoginAlert(p) {
       if (!alertEl) return;
       var expired = !!(p && p.needs_login);
+      var blockedCount = expired ? (parseInt(p.login_blocked_count, 10) || 0) : 0;
       alertEl.hidden = !expired;
       if (expired) {
         if (alertText) {
-          alertText.textContent = '抖音登录态已失效，订阅检查已暂停，重新扫码后会自动重试。';
+          if (blockedCount > 0) {
+            alertText.textContent = '抖音登录失效：' + blockedCount +
+              ' 位抖音创作者暂停；B站/YouTube 照常检查。重新扫码后会自动补跑这 ' +
+              blockedCount + ' 位创作者。';
+          } else {
+            alertText.textContent = '抖音登录失效：抖音创作者暂停；' +
+              'B站/YouTube 照常检查。重新扫码后会自动重试并补跑被挡创作者。';
+          }
         }
         if (!lastNeedsLogin && typeof toast === 'function') {
-          toast('抖音登录已失效，请重新扫码', 'error');
+          toast(blockedCount > 0
+            ? '抖音登录失效：' + blockedCount + ' 位抖音创作者暂停，重新扫码后自动补跑'
+            : '抖音登录已失效，请重新扫码', 'error');
         }
       }
       lastNeedsLogin = expired;

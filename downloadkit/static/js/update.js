@@ -51,6 +51,7 @@
     var releaseBtn = byId('update-release-btn');
     var notesWrap = byId('update-notes');
     var notesText = byId('update-notes-text');
+    var verifyEl = byId('update-verify');
 
     var edition = st.edition === 'lite' ? '轻量版' : '完整版';
     if (currentEl) {
@@ -87,8 +88,33 @@
       } else {
         text = '点击「检查更新」看看有没有新版本。';
       }
+      if (st.from_cache && st.status !== 'checking' && st.status !== 'downloaded') {
+        text += ' · 来自上次检查缓存';
+      }
+      if (st.status === 'error' && Number(st.retry_after) > 0) {
+        text += '（约 ' + Math.ceil(Number(st.retry_after)) + ' 秒后可重试）';
+      } else if (st.from_cache && Number(st.retry_after) > 0) {
+        text += ' · 更新源限流中，约 ' + Math.ceil(Number(st.retry_after)) + ' 秒后可重新检查';
+      }
       statusEl.className = tone;
       statusEl.textContent = text;
+    }
+
+    if (verifyEl) {
+      var verifyMode = st.verification_mode || (st.asset_sha256 ? 'sha256' : (st.asset_url ? 'size_pe' : ''));
+      var showVerify = !!st.asset_url && !!verifyMode
+        && (!!st.update_available || st.status === 'downloaded' || st.status === 'available')
+        && st.status !== 'error';
+      verifyEl.hidden = !showVerify;
+      if (showVerify) {
+        if (verifyMode === 'sha256') {
+          verifyEl.className = 'update-verify is-sha256';
+          verifyEl.textContent = '校验方式：文件大小 + SHA256 + PE 头';
+        } else {
+          verifyEl.className = 'update-verify is-warning';
+          verifyEl.textContent = '未获取到 SHA256 校验和：仅校验大小 / PE 头';
+        }
+      }
     }
 
     if (checkBtn) {

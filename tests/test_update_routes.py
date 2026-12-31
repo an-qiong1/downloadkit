@@ -12,6 +12,7 @@ import asyncio
 import os
 import sys
 import threading
+import time
 import types
 
 import httpx
@@ -35,6 +36,8 @@ def _isolate_update_routes(monkeypatch, tmp_path):
     monkeypatch.setattr(updater, "_STATE", dict(_INITIAL_STATE))
     monkeypatch.setattr(updater, "_DOWNLOAD_CANCEL", threading.Event())
     monkeypatch.setattr(updater, "_DOWNLOAD_THREAD", None)
+    monkeypatch.setattr(updater, "_RATE_LIMIT_UNTIL", 0.0)
+    monkeypatch.setattr(updater, "_sleep_before_retry", lambda seconds: None)
     monkeypatch.setattr(updater, "_proxy_for_update", lambda config=None: None)
     monkeypatch.setattr(updater, "get_current_version", lambda: "0.9.0")
     yield
@@ -122,8 +125,8 @@ def test_status_maps_unexpected_error_to_500(client, monkeypatch):
 def test_check_route_calls_updater_and_returns_snapshot(client, monkeypatch):
     calls = []
 
-    def fake_check():
-        calls.append("check")
+    def fake_check(*, force=False):
+        calls.append(force)
         return {"status": "up_to_date", "message": "当前已是最新版本 v0.9.0"}
 
     monkeypatch.setattr(updater, "check_for_update", fake_check)
@@ -133,11 +136,11 @@ def test_check_route_calls_updater_and_returns_snapshot(client, monkeypatch):
         "status": "up_to_date",
         "message": "当前已是最新版本 v0.9.0",
     }
-    assert calls == ["check"]
+    assert calls == [True]  # 手动检查必须跳过 TTL 缓存
 
 
 def test_check_route_maps_unexpected_error_to_500(client, monkeypatch):
-    def boom():
+    def boom(*, force=False):
         raise RuntimeError("网络层炸了")
 
     monkeypatch.setattr(updater, "check_for_update", boom)
@@ -175,6 +178,73 @@ def test_check_route_end_to_end_404_is_up_to_date_without_real_network(
     assert data["update_available"] is False
     assert data["error"] == ""
     assert seen == [api_url]
+
+
+def test_check_route_manual_check_skips_fresh_cache(client, monkeypatch):
+    api_url = "https://updates.example.test/api/latest"
+    monkeypatch.setenv("DOWNLOADKIT_UPDATE_API", api_url)
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json={
+            "tag_name": "v9.9.9",
+            "assets": [{
+                "name": "downloadkit_v9.9.9.exe",
+                "browser_download_url": "https://updates.example.test/downloads/app.exe",
+                "size": 100,
+            }],
+        })
+
+    monkeypatch.setattr(
+        updater,
+        "_http_client",
+        lambda timeout, proxy: httpx.Client(
+            transport=httpx.MockTransport(handler),
+            timeout=timeout,
+            follow_redirects=True,
+        ),
+    )
+    first = client.post("/api/update/check").json()
+    second = client.post("/api/update/check").json()
+    assert first["from_cache"] is False
+    assert second["from_cache"] is False
+    assert second["status"] == "available"
+    assert len(seen) == 2  # 两次手动点击都实际检查，只被缓存 TTL 跳过
+
+
+def test_check_route_manual_check_during_backoff_returns_cache_without_request(client, monkeypatch):
+    api_url = "https://updates.example.test/api/latest"
+    monkeypatch.setenv("DOWNLOADKIT_UPDATE_API", api_url)
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json={
+            "tag_name": "v9.9.9",
+            "assets": [{
+                "name": "downloadkit_v9.9.9.exe",
+                "browser_download_url": "https://updates.example.test/downloads/app.exe",
+                "size": 100,
+            }],
+        })
+
+    monkeypatch.setattr(
+        updater,
+        "_http_client",
+        lambda timeout, proxy: httpx.Client(
+            transport=httpx.MockTransport(handler),
+            timeout=timeout,
+            follow_redirects=True,
+        ),
+    )
+    first = client.post("/api/update/check").json()
+    updater._RATE_LIMIT_UNTIL = time.time() + 60
+    second = client.post("/api/update/check").json()
+    assert first["from_cache"] is False
+    assert second["from_cache"] is True
+    assert second["retry_after"] > 0
+    assert len(seen) == 1  # 手动检查也不能绕过 429 退避期
 
 
 # ------------------------------------------------------------------

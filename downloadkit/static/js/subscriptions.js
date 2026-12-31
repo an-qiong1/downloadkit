@@ -255,6 +255,12 @@
       window.dkApplySubLoginAlert(p);
     }
 
+    var blockedN = parseInt(p.login_blocked_count, 10) || 0;
+    var loginBlockedHtml = '抖音登录失效：' + blockedN +
+      ' 位抖音创作者暂停；B站/YouTube 照常检查。重新扫码后会自动补跑这 ' +
+      blockedN + ' 位创作者（自动重试上一轮检查） ' +
+      '<button type="button" class="btn btn-tonal btn-sm" data-act="go-login">去重新扫码</button>';
+
     if (!box) return;
     if (!p.enabled && !p.needs_login) {
       box.hidden = true;
@@ -266,8 +272,7 @@
     if (!p.enabled && p.needs_login) {
       box.className = 'status-msg error';
       box.hidden = false;
-      box.innerHTML = '登录已失效，请到「设置 → 账号登录」重新扫码；扫码成功后会自动重试上一轮检查 ' +
-        '<button type="button" class="btn btn-tonal btn-sm" data-act="go-login">去重新扫码</button>';
+      box.innerHTML = loginBlockedHtml;
       return;
     }
 
@@ -294,9 +299,12 @@
     }
 
     if (p.needs_login) {
-      lines.push('登录已失效，请到「设置 → 账号登录」重新扫码；' +
-                 '扫码成功后会自动重试上一轮检查 ' +
-                 '<button type="button" class="btn btn-tonal btn-sm" data-act="go-login">去重新扫码</button>');
+      lines.push(loginBlockedHtml);
+    }
+
+    if (p.login_retry_pending) {
+      lines.push('登录已恢复，正在自动补跑被暂停的 <b>' + blockedN +
+                 '</b> 位抖音创作者…');
     }
 
     if (inBackoff) {
@@ -546,9 +554,14 @@
         }
         return line;
       });
+      var blockedN = parseInt(r.login_blocked_count, 10) ||
+        ((r.login_blocked && r.login_blocked.length) || 0);
       var head = '检查完成';
       if (r.rate_limited) head = '触发抖音风控，已自动退避';
-      else if (r.needs_login) head = '登录已失效，请重新扫码';
+      else if (r.needs_login) {
+        head = '抖音登录失效：' + blockedN + ' 位抖音创作者暂停；B站/YouTube 照常检查' +
+               (blockedN ? '。重新扫码后会自动补跑这 ' + blockedN + ' 位创作者' : '');
+      }
       showMsg(head + '\n' + (lines.join('\n') || '没有可检查的订阅'),
                (r.rate_limited || r.needs_login) ? 'error' : 'ok');
       toast('检查完成：发现 ' + r.new_found + ' 个，入队 ' + r.queued + ' 个',

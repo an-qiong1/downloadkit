@@ -54,6 +54,12 @@ CONFIG_RELOAD_SECONDS = 30
 # 但不设为 0 —— 用户点完开关紧接着又点别的是常态，给 15 秒缓冲
 FIRST_RUN_DELAY_SECONDS = 15
 
+# 扫码成功后等待登录流程释放浏览器、补跑被挡创作者的最长等待（秒）。
+# 登录成功分支要关闭有头窗口、重新拉起无头实例并复核登录态，
+# 期间 run_round 会因「登录窗口打开中」被跳过；保留待补跑标记继续等到窗口结束。
+LOGIN_RETRY_WAIT_SECONDS = 60.0
+LOGIN_RETRY_POLL_SECONDS = 0.1
+
 
 def _clamp_int(value, lo: int, hi: int, default: int) -> int:
     """把任意配置值裁进 [lo, hi]，非法值回落到 default"""
@@ -137,7 +143,10 @@ _state = {
     "last_result": {},         # 上一轮 check_all 的摘要
     "consecutive_failures": 0,
     "backoff_until": "",       # 风控退避截止时间
-    "needs_login": False,      # 上一轮因未登录中断
+    "needs_login": False,      # 存在被登录态挡住的抖音创作者
+    "login_blocked": [],       # 被抖音登录态挡住的创作者 [{sec_uid,nickname,platform}]
+    "login_blocked_count": 0,
+    "login_retry_pending": False,  # 扫码成功后是否正在/等待补跑被挡创作者
     "next_run_at": "",         # 计划中的下次执行时间
 }
 
@@ -167,6 +176,9 @@ def reset_for_enable() -> None:
     _state["consecutive_failures"] = 0
     _state["backoff_until"] = ""
     _state["needs_login"] = False
+    _state["login_blocked"] = []
+    _state["login_blocked_count"] = 0
+    _state["login_retry_pending"] = False
 
     # 立刻给出「下次检查」的预估。否则要等调度线程从 30s 的配置轮询里
     # 醒来才会写入 next_run_at，这半分钟界面上什么都不显示，
@@ -208,6 +220,9 @@ def status() -> dict:
         "consecutive_failures": _state["consecutive_failures"],
         "backoff_until": _state["backoff_until"],
         "needs_login": _state["needs_login"],
+        "login_blocked": [dict(b) for b in (_state.get("login_blocked") or [])],
+        "login_blocked_count": int(_state.get("login_blocked_count", 0) or 0),
+        "login_retry_pending": bool(_state.get("login_retry_pending", False)),
         "retry_pending": bool(_retry_task is not None and not _retry_task.done()),
         "next_run_at": _state.get("next_run_at", ""),
         "interval_range": {"min": MIN_INTERVAL, "max": MAX_INTERVAL},
@@ -217,7 +232,8 @@ def status() -> dict:
     out["last_result"] = {
         k: last.get(k)
         for k in ("total", "queued", "new_found", "errors",
-                  "rate_limited", "needs_login", "message")
+                  "rate_limited", "needs_login", "login_blocked_count",
+                  "message")
         if k in last
     }
     return out
@@ -238,7 +254,8 @@ def _backoff_minutes(base_interval: int, failures: int) -> int:
 
 async def run_round(manual: bool = False, download: bool = True,
                     max_new: int | None = None,
-                    scope: str = "", scope_param: str = "") -> dict:
+                    scope: str = "", scope_param: str = "",
+                    only_sec_uids: Optional[list[str]] = None) -> dict:
     """跑一轮检查。
 
     自动轮询和手动「检查全部更新」都走这里，靠 round_lock 串起来，
@@ -296,16 +313,20 @@ async def run_round(manual: bool = False, download: bool = True,
         _state["next_run_at"] = ""
         try:
             from . import subscription_service as svc
-            result = await svc.check_all(
+            check_kwargs = dict(
                 download=download, max_new=effective_max_new,
                 scope=scope, scope_param=scope_param,
             )
+            if only_sec_uids is not None:
+                check_kwargs["only_sec_uids"] = list(only_sec_uids)
+            result = await svc.check_all(**check_kwargs)
         except Exception as e:
             # check_all 自己会捕获大部分异常，走到这里说明是意外
             logger.error(f"轮询异常: {e}", exc_info=True)
             result = {"error": str(e), "results": [], "total": 0, "queued": 0,
                       "new_found": 0, "errors": 1,
-                      "rate_limited": False, "needs_login": False}
+                      "rate_limited": False, "needs_login": False,
+                      "login_blocked": [], "login_blocked_count": 0}
         finally:
             _state["running"] = False
 
@@ -318,61 +339,104 @@ async def run_round(manual: bool = False, download: bool = True,
     return result
 
 
-def on_login_success() -> bool:
-    """扫码登录成功：清掉失效标记，并在登录任务收尾后立即重试上一轮。
+def _blocked_sec_uids() -> list[str]:
+    """当前被抖音登录态挡住的创作者 ID 列表（去重保序）。"""
+    out: list[str] = []
+    for b in (_state.get("login_blocked") or []):
+        if not isinstance(b, dict):
+            continue
+        sec = b.get("sec_uid")
+        if sec and sec not in out:
+            out.append(sec)
+    return out
 
-    只在上一轮确实因登录失效中断（needs_login=True）且有启用中的订阅时
-    安排一次手动轮次；已有重试任务在跑时不重复安排。返回是否安排了重试。
+
+def on_login_success() -> bool:
+    """扫码登录成功：只精准补跑上一轮被登录态挡住的抖音创作者。
+
+    不重跑其他平台（B站/YouTube 本来就照常检查过），也不重跑已成功的抖音
+    创作者。命中登录流程尚未释放浏览器时，待补跑标记保留到补跑真正执行。
+
+    返回是否安排了补跑任务。
     """
     global _retry_task
-    if not _state.get("needs_login"):
+    blocked = _blocked_sec_uids()
+    if not blocked:
+        # 没有待补跑的被挡创作者；顺手清掉可能残留的失效标记
+        if _state.get("needs_login"):
+            _state["needs_login"] = False
         return False
 
     _state["needs_login"] = False
     try:
-        if not store.list_creators(enabled_only=True):
-            return False
+        enabled = {c["sec_uid"] for c in store.list_creators(enabled_only=True)}
     except Exception as e:
         logger.warning(f"登录恢复后读取订阅失败，跳过自动重试: {e}")
         return False
 
+    targets = [sec for sec in blocked if sec in enabled]
+    if not targets:
+        # 被挡的创作者都被暂停或移除，没有可补跑对象
+        _state["login_blocked"] = []
+        _state["login_blocked_count"] = 0
+        return False
+
     if _retry_task is not None and not _retry_task.done():
         return False
+    _state["login_retry_pending"] = True
     try:
-        _retry_task = asyncio.create_task(_retry_after_login())
+        _retry_task = asyncio.create_task(_retry_after_login(targets))
     except RuntimeError as e:
+        _state["login_retry_pending"] = False
         logger.warning(f"登录恢复后无法安排自动重试（无事件循环）: {e}")
         return False
-    logger.info("登录已恢复，安排立即重试订阅检查")
+    logger.info(f"登录已恢复，安排精准补跑 {len(targets)} 位被阻塞的抖音创作者")
     return True
 
 
-async def _retry_after_login() -> None:
-    """等登录流程释放浏览器后，自动补跑一轮订阅检查。"""
+async def _retry_after_login(sec_uids: list[str]) -> None:
+    """等登录流程释放浏览器后，只补跑被登录态挡住的创作者。
+
+    如果补跑时登录窗口还没关闭（run_round 被 skipped=login）或另一轮占着锁
+    （skipped=busy），不能提前清掉待补跑状态：login_blocked 保留，
+    等窗口结束后继续重试，直到真正跑完或超过等待上限。
+    """
     global _retry_task
     current = asyncio.current_task()
     try:
         from .douyin import is_login_running
 
-        # 登录成功分支还在 _run_login 里收尾（扣掉 _login_task 需要等它返回），
-        # 此时直接 run_round 会被「登录窗口打开中」保护跳过，先等它结束。
-        for _ in range(100):            # 最多等 10 秒，避免无限等待
-            if not is_login_running():
-                break
-            await asyncio.sleep(0.1)
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + LOGIN_RETRY_WAIT_SECONDS
+        while True:
+            # 登录成功分支还在 _run_login 里收尾（扣掉 _login_task 需要等它返回），
+            # 此时直接 run_round 会被「登录窗口打开中」保护跳过，先等它结束。
+            while is_login_running() and loop.time() < deadline:
+                await asyncio.sleep(LOGIN_RETRY_POLL_SECONDS)
 
-        result = await run_round(manual=True)
-        if result.get("skipped"):
+            result = await run_round(manual=True, only_sec_uids=list(sec_uids))
+            if not result.get("skipped"):
+                logger.info(
+                    f"登录后自动补跑完成: 目标创作者 {len(sec_uids)} 位，"
+                    f"新作品 {result.get('new_found', 0)}，"
+                    f"入队 {result.get('queued', 0)}，"
+                    f"登录失效={bool(result.get('needs_login'))}"
+                )
+                return
+
+            reason = result.get("reason")
             logger.info(
-                f"登录后自动重试被跳过: {result.get('reason')} "
-                f"{result.get('message', '')}"
+                f"登录后自动补跑被跳过: {reason} {result.get('message', '')}"
             )
-        else:
-            logger.info(
-                f"登录后自动重试完成: 新作品 {result.get('new_found', 0)}，"
-                f"入队 {result.get('queued', 0)}，"
-                f"登录失效={bool(result.get('needs_login'))}"
-            )
+            if reason not in ("login", "busy"):
+                return
+            if loop.time() >= deadline:
+                logger.warning(
+                    "登录后自动补跑等待超时，保留待补跑标记（"
+                    f"{len(sec_uids)} 位创作者）"
+                )
+                return
+            await asyncio.sleep(max(LOGIN_RETRY_POLL_SECONDS, 0.2))
     except asyncio.CancelledError:
         raise
     except Exception as e:
@@ -380,6 +444,7 @@ async def _retry_after_login() -> None:
     finally:
         if _retry_task is current:
             _retry_task = None
+            _state["login_retry_pending"] = False
 
 
 def _record_round(result: dict, cfg: dict) -> None:
@@ -390,11 +455,23 @@ def _record_round(result: dict, cfg: dict) -> None:
     queued = int(result.get("queued", 0) or 0)
     new_found = int(result.get("new_found", 0) or 0)
     errors = int(result.get("errors", 0) or 0)
+    # 只有存在被抖音登录态挡住的创作者时才算 needs_login；
+    # 空轮 / 仅有普通失败都不算。
+    blocked = [dict(b) for b in (result.get("login_blocked") or [])
+               if isinstance(b, dict)]
+    has_login_block = bool(blocked)
+    _state["login_blocked"] = blocked
+    _state["login_blocked_count"] = len(blocked)
+    # 仅在存在被挡抖音创作者时才算登录失效；空轮 / 普通失败都不算
+    needs_login = has_login_block
 
     if result.get("rate_limited"):
         message = "触发抖音风控，已进入退避"
-    elif result.get("needs_login"):
-        message = "登录态失效，请重新扫码"
+    elif has_login_block:
+        message = (
+            f"抖音登录失效：{len(blocked)} 位抖音创作者暂停；"
+            "B站/YouTube 照常检查"
+        )
     elif errors:
         message = f"{errors} 个创作者检查失败"
     elif new_found:
@@ -408,7 +485,8 @@ def _record_round(result: dict, cfg: dict) -> None:
         "new_found": new_found,
         "errors": errors,
         "rate_limited": bool(result.get("rate_limited")),
-        "needs_login": bool(result.get("needs_login")),
+        "needs_login": needs_login,
+        "login_blocked_count": len(blocked),
         "message": message,
     }
 
@@ -422,10 +500,13 @@ def _record_round(result: dict, cfg: dict) -> None:
         )
         return
 
-    if result.get("needs_login"):
+    if needs_login:
         # 未登录不是风控，不清退避计数（两回事），但要提醒用户
         _state["needs_login"] = True
-        logger.warning("登录态失效，本轮中止，等用户重新扫码")
+        logger.warning(
+            f"抖音登录态失效，{len(blocked)} 位抖音创作者暂停，"
+            "B站/YouTube 照常完成，等用户重新扫码后精准补跑"
+        )
         return
 
     _state["needs_login"] = False
@@ -579,6 +660,7 @@ async def stop() -> None:
     if _retry_task is not None and not _retry_task.done():
         _retry_task.cancel()
     _retry_task = None
+    _state["login_retry_pending"] = False
     if _task is None:
         return
     _task.cancel()

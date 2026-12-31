@@ -276,19 +276,86 @@ async def test_check_all_skips_paused(env):
 
 
 @pytest.mark.asyncio
-async def test_check_all_stops_on_login_required(env, monkeypatch):
-    """没登录时立刻停下，不要对每个创作者都重试一遍"""
+async def test_check_all_login_required_blocks_all_douyin(env, monkeypatch):
+    """没登录时逐个记录阻塞状态，不中断整轮，也不重复探测登录态"""
     class Anon(FakeBrowser):
+        def __init__(self, ids):
+            super().__init__(ids)
+            self.login_calls = 0
+
         async def check_login_via_api(self):
+            self.login_calls += 1
             return False, "未登录"
 
-    env["browser"] = Anon(["1"])
+    browser = Anon(["1"])
+    env["browser"] = browser
     store.add_creator(SEC, "A")
     store.add_creator(OTHER, "B")
 
     r = await svc.check_all()
-    assert len(r["results"]) == 1
-    assert "error" in r["results"][0]
+    assert len(r["results"]) == 2
+    assert all("error" in x for x in r["results"])
+    assert r["needs_login"] is True
+    assert len(r["login_blocked"]) == 2
+    assert browser.login_calls == 1, "两个抖音创作者应复用同一次登录探测"
+    assert browser.fetch_calls == 0, "未登录不应去抓主页"
+
+
+@pytest.mark.asyncio
+async def test_check_all_blocks_only_douyin_and_probes_login_once(env, monkeypatch):
+    """抖音登录失效只挡抖音创作者：每轮最多探测一次，B站/YouTube 照常检查"""
+    class CountingAnon(FakeBrowser):
+        def __init__(self):
+            super().__init__(["1"])
+            self.login_calls = 0
+
+        async def check_login_via_api(self):
+            self.login_calls += 1
+            return False, "未登录"
+
+    browser = CountingAnon()
+    env["browser"] = browser
+    store.add_creator(SEC, "抖音A")
+    store.add_creator(OTHER, "抖音B")
+    store.add_creator("1001", "B站UP", platform="bilibili")
+    store.add_creator("UC_youtube", "油管频道", platform="youtube")
+
+    orig_check = svc.check_creator
+
+    async def routed_check(sec_uid, **kw):
+        rec = store.get_creator(sec_uid)
+        if (rec.get("platform") or "douyin") != "douyin":
+            return {"sec_uid": sec_uid, "nickname": rec["nickname"],
+                    "new_count": 0, "queued": 0, "platform": rec["platform"]}
+        return await orig_check(sec_uid, **kw)
+
+    monkeypatch.setattr(svc, "check_creator", routed_check)
+
+    r = await svc.check_all()
+
+    assert r["needs_login"] is True
+    assert r["rate_limited"] is False
+    assert browser.login_calls == 1, "一轮里每个抖音创作者都重复探测了登录态"
+    assert {b["sec_uid"] for b in r["login_blocked"]} == {SEC, OTHER}
+    assert r["login_blocked_count"] == 2
+    ok_platforms = {x.get("platform") for x in r["results"]
+                    if not x.get("error")}
+    assert ok_platforms == {"bilibili", "youtube"}, "B站/YouTube 被抖音登录失效拖累了"
+    for sec in (SEC, OTHER):
+        rec = store.get_creator(sec)
+        assert rec["last_result"].startswith("失败")
+        assert rec["last_checked"] is None, "被挡的抖音创作者不能污染基线"
+
+    # only_sec_uids 精准补跑：只检查指定创作者
+    seen = []
+    monkeypatch.setattr(svc, "check_creator",
+                        lambda sec_uid, **kw: seen.append(sec_uid) or _ok(sec_uid))
+    await svc.check_all(only_sec_uids=[SEC])
+    assert seen == [SEC]
+
+
+async def _ok(sec_uid):
+    return {"sec_uid": sec_uid, "new_count": 0, "queued": 0}
 
 
 @pytest.mark.asyncio

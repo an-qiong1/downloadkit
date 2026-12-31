@@ -127,3 +127,15 @@ def test_no_dangling_id_in_settings_js():
     assert "/api/settings/autostart" in js
     # 托盘开关走既有 general 段
     assert "close_to_tray" in js
+
+
+def test_update_card_explains_sha256_fallback_verification():
+    """asset_sha256 取不到时，更新卡片必须明示仅校验大小 / PE 头。"""
+    html = io.open(INDEX, encoding="utf-8").read()
+    js = io.open(os.path.join(STATIC, "js", "update.js"), encoding="utf-8").read()
+    css = io.open(os.path.join(STATIC, "css", "update.css"), encoding="utf-8").read()
+    assert 'id="update-verify"' in html
+    assert "未获取到 SHA256 校验和：仅校验大小 / PE 头" in js
+    assert "校验方式：文件大小 + SHA256 + PE 头" in js
+    assert "更新源限流中，约 " in js
+    assert ".update-verify" in css

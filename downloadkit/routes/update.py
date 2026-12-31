@@ -24,7 +24,9 @@ async def api_update_status():
 @router.post("/api/update/check")
 async def api_update_check():
     try:
-        return await asyncio.to_thread(updater.check_for_update)
+        # 这个接口只对应前端手动「检查更新」：跳过成功结果 TTL 缓存，
+        # 但 updater 内部的 429/403 退避窗口仍然生效。
+        return await asyncio.to_thread(updater.check_for_update, force=True)
     except Exception as exc:  # noqa: BLE001
         logger.exception("检查更新失败")
         raise HTTPException(500, f"检查更新失败：{exc}")

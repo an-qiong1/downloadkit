@@ -814,6 +814,21 @@
       // 每首状态回写到歌单预览
       applySongStates(info);
 
+      // 自动补下（2026-12-27）：批次终态后若安排了下一轮自动补下，
+      // 保持轮询并复用补下横幅显示“自动补下中（1/2 次）”
+      if (info.auto_retry_pending) {
+        var autoRound = parseInt(info.retry_count, 10) || 1;
+        var autoMax = parseInt(info.max_retry_count, 10) || 2;
+        state.batchTask = { task_id: task_id, total: total,
+                            completed: completed, failed: failed,
+                            cancelling: false };
+        showRetryFailed(failed, info);
+        updateBatchProgress(pct, total,
+          '自动补下中（' + autoRound + '/' + autoMax + ' 次）…');
+        setTimeout(function() { pollBatchProgress(task_id, total); }, 2000);
+        return;
+      }
+
       if (info.status === 'done' || info.status === 'cancelled' || info.status === 'failed') {
         $('#pl-batch-progress').classList.remove('show');
         state.lastBatch = { task_id: task_id, total: total };
@@ -860,11 +875,19 @@
     $('#pl-batch-label').textContent = label;
   }
   // ========== 补下失败项（P0-2） ==========
-  function showRetryFailed(n) {
+  function showRetryFailed(n, autoInfo) {
     var box = $('#pl-batch-retry');
     if (!box) return;
-    $('#pl-batch-retry-text').textContent =
-      '有 ' + n + ' 首失败，可以只补下这几首（已完成的不重下）';
+    if (autoInfo && autoInfo.auto_retry_pending) {
+      var autoRound = parseInt(autoInfo.retry_count, 10) || 1;
+      var autoMax = parseInt(autoInfo.max_retry_count, 10) || 2;
+      $('#pl-batch-retry-text').textContent =
+        '自动补下中（' + autoRound + '/' + autoMax + ' 次）：有 ' + n +
+        ' 首临时失败，稍后自动重试（已完成的不重下）';
+    } else {
+      $('#pl-batch-retry-text').textContent =
+        '有 ' + n + ' 首失败，可以只补下这几首（已完成的不重下）';
+    }
     box.hidden = false;
   }
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """下载队列持久化：状态文件读写、任务快照与重启恢复任务工厂。
 
-M1 说明（见 docs/下一步开发计划-2026-12-20.md）：
+M1 说明（见 archive/2026-12/下一步开发计划-2026-12-20.md）：
 - 只持久化「可重建」的队列任务（task_kind + payload）；外部协程登记的
   agent/插件任务没有可重建的下载函数，不落盘。
 - routes._state._downloads 是各路由轮的进度/界面状态表。重启后要让既有
@@ -79,6 +79,10 @@ def task_to_record(task) -> dict:
         "lane": str(getattr(task, "lane", "") or ""),
         "task_kind": str(getattr(task, "task_kind", "") or ""),
         "payload": _json_safe(payload if isinstance(payload, dict) else {}),
+        # 失败任务自动补下状态（重启后仍能继续待执行的自动重试）
+        "retry_count": int(getattr(task, "retry_count", 0) or 0),
+        "next_retry_at": float(getattr(task, "next_retry_at", 0.0) or 0.0),
+        "last_error_kind": str(getattr(task, "last_error_kind", "") or ""),
         "created_at": float(getattr(task, "created_at", 0.0) or 0.0),
         "updated_at": float(getattr(task, "updated_at", 0.0) or 0.0),
     }

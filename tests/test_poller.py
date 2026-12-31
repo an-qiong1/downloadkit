@@ -77,6 +77,8 @@ def clean_state():
     poller._state.update({
         "running": False, "rounds": 0, "last_run_at": "", "last_result": {},
         "consecutive_failures": 0, "backoff_until": "", "needs_login": False,
+        "login_blocked": [], "login_blocked_count": 0,
+        "login_retry_pending": False,
         "next_run_at": "",
     })
     yield
@@ -249,12 +251,15 @@ async def test_check_all_stops_on_rate_limit(temp_db, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_check_all_stops_on_login_required(temp_db, monkeypatch):
+async def test_check_all_blocks_each_douyin_on_login_required(temp_db, monkeypatch):
+    """登录失效只挡抖音创作者：逐个记录阻塞状态，不立即中断整轮"""
     _seed_creators(temp_db, 3)
     r = await _run_check_all(monkeypatch, [svc.LoginRequired("请先登录抖音")])
     assert r["needs_login"] is True
     assert r["rate_limited"] is False, "未登录绝不能被当成风控去退避"
-    assert len(r["results"]) == 1
+    assert len(r["results"]) == 3
+    assert len(r["login_blocked"]) == 3
+    assert all(x.get("login_blocked") for x in r["results"])
     assert r["stopped_at"]
 
 
@@ -342,13 +347,29 @@ def test_login_failure_is_not_backoff(cfg):
     assert poller._state["consecutive_failures"] == 1
 
     poller._record_round(
-        {"total": 1, "queued": 0, "new_found": 0, "errors": 0,
-         "rate_limited": False, "needs_login": True},
+        {"total": 1, "queued": 0, "new_found": 0, "errors": 1,
+         "rate_limited": False, "needs_login": True,
+         "login_blocked": [{"sec_uid": SEC, "nickname": "A",
+                            "platform": "douyin"}],
+         "login_blocked_count": 1},
         cfg=poller.load_settings(),
     )
     assert poller._state["needs_login"] is True
+    assert poller._state["login_blocked_count"] == 1
     assert poller._state["consecutive_failures"] == 1, "退避计数被未登录清掉了"
     assert poller._state["last_result"]["message"].find("登录") >= 0
+
+
+def test_record_round_needs_login_only_when_douyin_blocked(cfg):
+    """仅在存在被挡抖音创作者时设置 needs_login"""
+    poller._record_round(
+        {"total": 2, "queued": 0, "new_found": 0, "errors": 1,
+         "rate_limited": False, "needs_login": True,
+         "login_blocked": [], "login_blocked_count": 0},
+        cfg=poller.load_settings(),
+    )
+    assert poller._state["needs_login"] is False
+    assert poller._state["login_blocked_count"] == 0
 
 
 def test_ordinary_errors_back_off_too(cfg):
@@ -758,31 +779,41 @@ def test_poller_mode_rendered_in_js():
 async def test_run_round_returns_top_level_message(cfg, monkeypatch):
     """托盘读的是顶层 message；缺了它登录失效/风控只会笼统报「检查完成」"""
     async def fake_check_all(**kw):
-        return {"total": 1, "queued": 0, "new_found": 0, "errors": 0,
-                "rate_limited": False, "needs_login": True, "results": []}
+        return {"total": 1, "queued": 0, "new_found": 0, "errors": 1,
+                "rate_limited": False, "needs_login": True,
+                "login_blocked": [{"sec_uid": SEC, "nickname": "A",
+                                   "platform": "douyin"}],
+                "login_blocked_count": 1, "results": []}
 
     monkeypatch.setattr(svc, "check_all", fake_check_all)
     r = await poller.run_round(manual=True)
     assert r["needs_login"] is True
     assert "登录" in r.get("message", ""), "顶层 message 没带上登录失效提示"
     assert r["message"] == poller._state["last_result"]["message"]
+    assert poller.status()["login_blocked_count"] == 1
 
 
 @pytest.mark.asyncio
 async def test_login_success_retries_once_and_clears_flag(cfg, temp_db, monkeypatch):
     """扫码成功后应自动补跑一轮，不再等下一个间隔（daily 模式可能隔天）"""
     _seed_creators(temp_db, 1)
+    sec = f"{SEC}0"
     import downloadkit.douyin as douyin
     monkeypatch.setattr(douyin, "is_login_running", lambda: False)
     calls = {"n": 0}
 
     async def fake_check_all(**kw):
         calls["n"] += 1
+        calls["kw"] = kw
         return {"total": 1, "queued": 0, "new_found": 0, "errors": 0,
-                "rate_limited": False, "needs_login": False, "results": []}
+                "rate_limited": False, "needs_login": False,
+                "login_blocked": [], "results": []}
 
     monkeypatch.setattr(svc, "check_all", fake_check_all)
     poller._state["needs_login"] = True
+    poller._state["login_blocked"] = [{"sec_uid": sec, "nickname": "博主0",
+                                       "platform": "douyin"}]
+    poller._state["login_blocked_count"] = 1
 
     assert poller.on_login_success() is True
     assert poller._state["needs_login"] is False
@@ -790,7 +821,9 @@ async def test_login_success_retries_once_and_clears_flag(cfg, temp_db, monkeypa
     assert task is not None
     await asyncio.wait_for(task, 5)
     assert calls["n"] == 1, "登录恢复后没有自动补跑一轮"
+    assert calls["kw"].get("only_sec_uids") == [sec], "没有只补跑被挡创作者"
     assert poller._state["needs_login"] is False
+    assert poller._state["login_blocked"] == []
     assert poller.status()["retry_pending"] is False
 
     # 已经恢复后再通知一次，不能多跑
@@ -802,6 +835,9 @@ async def test_login_success_retries_once_and_clears_flag(cfg, temp_db, monkeypa
 @pytest.mark.asyncio
 async def test_login_success_without_creators_skips_retry(cfg, temp_db):
     poller._state["needs_login"] = True
+    poller._state["login_blocked"] = [{"sec_uid": f"{SEC}0",
+                                       "nickname": "博主0",
+                                       "platform": "douyin"}]
     assert poller.on_login_success() is False
     assert poller._state["needs_login"] is False
     assert poller._retry_task is None
@@ -813,6 +849,7 @@ async def test_login_success_retry_waits_for_login_flow_to_finish(
 ):
     """登录成功分支还在 _run_login 收尾，直接开跑会被登录保护挡掉"""
     _seed_creators(temp_db, 1)
+    sec = f"{SEC}0"
     import downloadkit.douyin as douyin
     state = {"running": True}
     monkeypatch.setattr(douyin, "is_login_running", lambda: state["running"])
@@ -821,10 +858,12 @@ async def test_login_success_retry_waits_for_login_flow_to_finish(
     async def fake_check_all(**kw):
         calls["n"] += 1
         return {"total": 0, "queued": 0, "new_found": 0, "errors": 0,
-                "results": []}
+                "login_blocked": [], "results": []}
 
     monkeypatch.setattr(svc, "check_all", fake_check_all)
     poller._state["needs_login"] = True
+    poller._state["login_blocked"] = [{"sec_uid": sec, "nickname": "博主0",
+                                       "platform": "douyin"}]
 
     assert poller.on_login_success() is True
     task = poller._retry_task
@@ -838,6 +877,7 @@ async def test_login_success_retry_waits_for_login_flow_to_finish(
 @pytest.mark.asyncio
 async def test_login_success_does_not_stack_retry_task(cfg, temp_db, monkeypatch):
     _seed_creators(temp_db, 1)
+    sec = f"{SEC}0"
     import downloadkit.douyin as douyin
     state = {"running": True}
     monkeypatch.setattr(douyin, "is_login_running", lambda: state["running"])
@@ -846,10 +886,12 @@ async def test_login_success_does_not_stack_retry_task(cfg, temp_db, monkeypatch
     async def fake_check_all(**kw):
         calls["n"] += 1
         return {"total": 0, "queued": 0, "new_found": 0, "errors": 0,
-                "results": []}
+                "login_blocked": [], "results": []}
 
     monkeypatch.setattr(svc, "check_all", fake_check_all)
     poller._state["needs_login"] = True
+    poller._state["login_blocked"] = [{"sec_uid": sec, "nickname": "博主0",
+                                       "platform": "douyin"}]
     assert poller.on_login_success() is True
     first = poller._retry_task
     # 重试还在排队时又来一次通知，不能叠出第二轮
@@ -863,11 +905,66 @@ async def test_login_success_does_not_stack_retry_task(cfg, temp_db, monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_login_retry_skipped_by_login_window_keeps_pending(
+    cfg, temp_db, monkeypatch
+):
+    """扫码触发的补跑被登录窗口挡掉时，不能提前清掉待补跑标记，窗口结束后继续"""
+    _seed_creators(temp_db, 1)
+    sec = f"{SEC}0"
+    import downloadkit.douyin as douyin
+
+    # 第 1 次：_retry_after_login 预等待 → 窗口已释放（False）
+    # 第 2 次：run_round 锁内保护 → 窗口又占着（True），本轮被跳过
+    # 之后：窗口真正关闭（False），继续重试直到成功
+    flags = iter([False, True, False, False])
+    monkeypatch.setattr(douyin, "is_login_running", lambda: next(flags, False))
+
+    calls = {"n": 0}
+
+    async def fake_check_all(**kw):
+        calls["n"] += 1
+        return {"total": 1, "queued": 0, "new_found": 0, "errors": 0,
+                "login_blocked": [], "results": []}
+
+    monkeypatch.setattr(svc, "check_all", fake_check_all)
+    poller._state["needs_login"] = True
+    poller._state["login_blocked"] = [{"sec_uid": sec, "nickname": "博主0",
+                                       "platform": "douyin"}]
+
+    seen = []
+    orig_run_round = poller.run_round
+
+    async def spy_run_round(*a, **kw):
+        r = await orig_run_round(*a, **kw)
+        seen.append((dict(r), list(poller._state["login_blocked"]),
+                     poller._state.get("login_retry_pending")))
+        return r
+
+    monkeypatch.setattr(poller, "run_round", spy_run_round)
+
+    assert poller.on_login_success() is True
+    task = poller._retry_task
+    await asyncio.wait_for(task, 5)
+
+    assert seen[0][0].get("skipped") is True
+    assert seen[0][0].get("reason") == "login"
+    assert seen[0][1], "补跑被跳过时提前清掉了待补跑标记"
+    assert seen[0][2] is True, "补跑被跳过时不能清除待补跑状态"
+    assert calls["n"] == 1, "窗口结束后没有继续重试"
+    assert len(seen) == 2 and not seen[1][0].get("skipped")
+    assert poller._state["login_blocked"] == []
+    assert poller.status()["login_retry_pending"] is False
+
+
+@pytest.mark.asyncio
 async def test_reset_for_enable_cancels_pending_retry(cfg, temp_db, monkeypatch):
     _seed_creators(temp_db, 1)
+    sec = f"{SEC}0"
     import downloadkit.douyin as douyin
     monkeypatch.setattr(douyin, "is_login_running", lambda: True)
     poller._state["needs_login"] = True
+    poller._state["login_blocked"] = [{"sec_uid": sec, "nickname": "博主0",
+                                       "platform": "douyin"}]
     assert poller.on_login_success() is True
     task = poller._retry_task
     poller.reset_for_enable()

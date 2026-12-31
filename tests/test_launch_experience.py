@@ -34,6 +34,21 @@ def isolated_home(monkeypatch):
     return tmp
 
 
+def test_run_log_is_isolated_to_pytest_tmp_path(tmp_path):
+    """P3-3：测试期间 run.log 只能写 tmp_path，不得触碰仓库根目录日志。"""
+    import run
+
+    root_log = ROOT / "downloadkit.log"
+    before = root_log.stat().st_mtime_ns if root_log.exists() else None
+    log_path = run._log_path()
+    assert log_path == tmp_path / "downloadkit.log"
+    run.log("pytest log isolation probe")
+    assert log_path.is_file()
+    assert "pytest log isolation probe" in log_path.read_text(encoding="utf-8")
+    after = root_log.stat().st_mtime_ns if root_log.exists() else None
+    assert after == before, "测试写入 run.log 时污染了仓库根目录 downloadkit.log"
+
+
 # ---------- 1. startup 防回潮 ----------
 
 def test_startup_event_has_no_local_import_of_download_queue():

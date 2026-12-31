@@ -160,13 +160,37 @@ async def _resolve_sec_uid(url: str) -> str:
     )
 
 
-async def _require_login() -> None:
+async def _require_login(login_state: Optional[tuple[bool, str]] = None) -> None:
+    """确认抖音登录态。
+
+    login_state 是 check_all 在本轮开始前探测一次的结果：传了就复用，
+    避免逐个抖音创作者重复调用 check_login_via_api()；没传（单查/补抓）
+    才现场探测。
+    """
+    if login_state is not None:
+        logged, detail = login_state
+        if not logged:
+            raise LoginRequired(f"请先在「设置 → 抖音账号登录」里登录抖音（{detail}）")
+        return
     browser = _browser()
     if browser is None:
         raise LoginRequired("后台浏览器未启动，请重启程序后重试")
     logged, detail = await browser.check_login_via_api()
     if not logged:
         raise LoginRequired(f"请先在「设置 → 抖音账号登录」里登录抖音（{detail}）")
+
+
+async def _probe_douyin_login() -> tuple[bool, str]:
+    """每轮检查开始前探测一次抖音登录态（最多一次）。"""
+    browser = _browser()
+    if browser is None:
+        return False, "后台浏览器未启动，请重启程序后重试"
+    try:
+        logged, detail = await browser.check_login_via_api()
+    except Exception as e:
+        logger.warning(f"探测抖音登录态失败: {e}")
+        return False, str(e)
+    return bool(logged), str(detail or "")
 
 
 # ==================================================================
@@ -576,6 +600,7 @@ async def check_creator(
     max_scrolls: int = CHECK_SCROLLS,
     scope: str = "",
     scope_param: str = "",
+    login_state: Optional[tuple[bool, str]] = None,
 ) -> dict:
     """检查一个创作者有没有新作品。
 
@@ -596,6 +621,8 @@ async def check_creator(
         scope: 临时覆盖下载范围（P2-3 手动检查策略），空 = 用该创作者
             自己设置的；只影响本轮，不写库
         scope_param: 配合 scope=backfill_n 的 N，空 = 用自己设置的
+        login_state: check_all 本轮探测好的抖音登录态 (logged, detail)；
+            None = 本函数自己调一次 _require_login
 
     Returns:
         检查结果摘要
@@ -634,7 +661,7 @@ async def check_creator(
         order_keys = {w.video_id: str(w.timestamp) for w in yinfo.works}
         titles = {w.video_id: w.title for w in yinfo.works}
     else:
-        await _require_login()
+        await _require_login(login_state)
         browser = _browser()
         info = await browser.fetch_creator(sec_uid, max_scrolls=max_scrolls)
         video_ids = info.video_ids
@@ -856,17 +883,21 @@ async def check_creator(
 
 
 async def check_all(download: bool = True, max_new: int = DEFAULT_MAX_NEW,
-                    scope: str = "", scope_param: str = "") -> dict:
-    """检查所有启用的订阅
+                    scope: str = "", scope_param: str = "",
+                    only_sec_uids: Optional[list[str]] = None) -> dict:
+    """检查所有启用的订阅（或 only_sec_uids 指定的创作者）
 
     串行执行，不并发。理由：
       · Chromium 独占一个页面，并发抓多个主页会互相踢掉
       · 抖音限流很严（今天实测已触发验证码中间页），
         并发请求只会让风控更敏感
 
-    遇到下面两种情况会**立即中断整轮**，不继续逐个试：
-      · RateLimited —— 已经触发风控，再敲只会更严
-      · LoginRequired —— 没登录，每个创作者都会以同样方式失败
+    分平台隔离：
+      · 每轮开始前最多探测一次抖音登录态；没登录只挡抖音创作者，
+        B站 / YouTube 不依赖抖音登录，照常检查
+      · 被挡的抖音创作者逐个记录失败状态（不写 last_checked / 基线），
+        并汇总进 login_blocked，供登录恢复后精准补跑
+      · RateLimited 仍然立即中断整轮（已经触发风控，再敲只会更严）
 
     Args:
         download: False = 只发现不入队
@@ -874,38 +905,73 @@ async def check_all(download: bool = True, max_new: int = DEFAULT_MAX_NEW,
         scope: 临时覆盖下载范围（P2-3 手动检查策略），空 = 各创作者
             自己设置的；逐个透传给 check_creator，不落库
         scope_param: 配合 scope=backfill_n 的 N
+        only_sec_uids: 只检查这些创作者（登录恢复后精准补跑用）；
+            None = 检查所有启用的订阅
 
     Returns:
         results / total / queued / new_found，
-        外加 needs_login、rate_limited、stopped_at 三个中断标记，
-        供轮询调度器决定「退避」还是「停下来等用户扫码」。
+        外加 needs_login、rate_limited、stopped_at、login_blocked 等标记，
+        供轮询调度器决定「退避」还是「等用户扫码」。
     """
     creators = store.list_creators(enabled_only=True)
+    if only_sec_uids is not None:
+        only = {str(s) for s in only_sec_uids if s}
+        creators = [c for c in creators if c["sec_uid"] in only]
+
+    # 每轮开始前最多探测一次抖音登录态，探测结果传给每个抖音创作者
+    login_state = None
+    if any((c.get("platform") or "douyin") == "douyin" for c in creators):
+        login_state = await _probe_douyin_login()
+
     results = []
+    login_blocked: list[dict] = []
     needs_login = False
     rate_limited = False
     stopped_at = ""
 
     for c in creators:
+        platform = c.get("platform") or "douyin"
+        extra = {}
+        if platform == "douyin" and login_state is not None:
+            extra["login_state"] = login_state
         try:
             r = await check_creator(c["sec_uid"], download=download,
                                     max_new=max_new,
-                                    scope=scope, scope_param=scope_param)
+                                    scope=scope, scope_param=scope_param,
+                                    **extra)
         except RateLimited as e:
             # 风控：停止本轮，后续交由调度器指数退避
             logger.warning(f"抖音触发风控，中断本轮检查：{e}")
             store.mark_creator_result(c["sec_uid"], f"失败：{e}")
             results.append({"sec_uid": c["sec_uid"], "nickname": c["nickname"],
-                            "error": str(e)})
+                            "platform": platform, "error": str(e)})
             rate_limited, stopped_at = True, c["nickname"] or c["sec_uid"]
             break
         except LoginRequired as e:
-            logger.warning(f"登录态失效，中断本轮检查：{e}")
+            if platform != "douyin":
+                # 非抖音平台不该走抖音登录校验；兜底按普通失败处理
+                logger.error(f"检查 {c['nickname'] or c['sec_uid']} 失败: {e}")
+                store.mark_creator_result(c["sec_uid"], f"失败：{e}")
+                results.append({"sec_uid": c["sec_uid"], "nickname": c["nickname"],
+                                "platform": platform, "error": str(e)})
+                continue
+            # 抖音登录失效：只记录这个创作者被挡，不中断整轮，
+            # B站 / YouTube 继续检查
+            logger.warning(
+                f"抖音登录态失效，暂停检查 {c['nickname'] or c['sec_uid']}：{e}"
+            )
             store.mark_creator_result(c["sec_uid"], f"失败：{e}")
             results.append({"sec_uid": c["sec_uid"], "nickname": c["nickname"],
+                            "platform": platform, "login_blocked": True,
                             "error": str(e)})
-            needs_login, stopped_at = True, c["nickname"] or c["sec_uid"]
-            break        # 没登录就别继续试了，全都会失败
+            login_blocked.append({
+                "sec_uid": c["sec_uid"],
+                "nickname": c["nickname"] or "",
+                "platform": platform,
+            })
+            needs_login = True
+            stopped_at = stopped_at or (c["nickname"] or c["sec_uid"])
+            continue
         except Exception as e:
             logger.error(f"检查 {c['nickname'] or c['sec_uid']} 失败: {e}",
                          exc_info=True)
@@ -914,7 +980,7 @@ async def check_all(download: bool = True, max_new: int = DEFAULT_MAX_NEW,
             # 成功，否则首查失败会被当成「已建基线」，水位线永远空着
             store.mark_creator_result(c["sec_uid"], f"失败：{e}")
             results.append({"sec_uid": c["sec_uid"], "nickname": c["nickname"],
-                            "error": str(e)})
+                            "platform": platform, "error": str(e)})
         else:
             results.append(r)
 
@@ -927,6 +993,8 @@ async def check_all(download: bool = True, max_new: int = DEFAULT_MAX_NEW,
         "rate_limited": rate_limited,
         "stopped_at": stopped_at,
         "errors": sum(1 for r in results if r.get("error")),
+        "login_blocked": login_blocked,
+        "login_blocked_count": len(login_blocked),
     }
 
 

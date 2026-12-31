@@ -34,6 +34,29 @@ logger = logging.getLogger(__name__)
 # 残留一律重下——宁可多下一次，也不产出拼接出来的坏文件。
 _partial_source: dict[str, str] = {}
 
+# 2026-12-27：记录某个任务最近一次下载失败的**具体原因**（task_id -> 文本）。
+# download_song 历史上把临时故障都吞成 return None，上层只看到
+# "Download failed" 无法判断该不该自动重试；这里只记原因、不改下载
+# 链的返回值/异常契约（超时仍 return None，不触发自动重试的误判只看分类）。
+_failure_reasons: dict[str, str] = {}
+
+
+def _note_failure(task_id, reason: str) -> None:
+    if task_id and reason:
+        _failure_reasons[str(task_id)] = str(reason)
+
+
+def get_last_failure_reason(task_id) -> str:
+    """读取（不清除）某任务最近一次下载失败的具体原因。"""
+    if not task_id:
+        return ""
+    return _failure_reasons.get(str(task_id), "")
+
+
+def _clear_failure_reason(task_id) -> None:
+    if task_id:
+        _failure_reasons.pop(str(task_id), None)
+
 # 单首歌的总下载预算（秒）。8 个源串行、每源 8-15s 超时，死歌最坏
 # 60-100 秒；这个闸门把它压到 90 秒内，让大批量歌单不至于被个别
 # 死链拖住整体进度。正常歌（第一个源就命中）通常 2-10 秒，远够用。
@@ -124,6 +147,7 @@ _SOURCE_TIMEOUT_PLATFORM = 12
 
 
 async def download_song(song: SongInfo, progress=None, task_id: str = None, output_dir: str | None = None) -> Path | None:
+    _clear_failure_reason(task_id)
     filename = sanitize_filename(f"{song.title} - {song.artist}")
     if output_dir:
         download_dir = Path(output_dir)
@@ -162,6 +186,7 @@ async def download_song(song: SongInfo, progress=None, task_id: str = None, outp
             f"[DL] 整首超过 {DOWNLOAD_TOTAL_BUDGET_SEC}s 预算，判失败: "
             f"{song.title} - {song.artist}"
         )
+        _note_failure(task_id, f"下载超时（超过 {DOWNLOAD_TOTAL_BUDGET_SEC}s 整首预算）")
         return None
     except (PauseException, CancelException):
         _drop_empty_artifact(filepath)
@@ -172,6 +197,8 @@ async def download_song(song: SongInfo, progress=None, task_id: str = None, outp
         raise CancelException("下载已取消")
     if not result:
         _drop_empty_artifact(filepath)
+        if not get_last_failure_reason(task_id):
+            _note_failure(task_id, "未找到可用音源")
 
     # ── 后处理：元数据补全 + ID3 打标签 ──────────────────────────
     if result and result.exists():
@@ -448,10 +475,12 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
         except asyncio.TimeoutError:
             logger.warning(
                 f"[{label}] 超过 {source_timeout}s 源级预算，跳过该源")
+            _note_failure(task_id, f"{label} 源级超时")
         except (PauseException, CancelException):
             raise
         except Exception as e:
             logger.error(f"[{label}] Error: {e}")
+            _note_failure(task_id, f"{label}: {type(e).__name__}: {e}")
 
     # Step 0: VIP 官方直链（网易云已登录时优先）
     # ── 2026-12-08 新增 ─────────────────────────────────────────────
@@ -581,10 +610,12 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
         except asyncio.TimeoutError:
             logger.warning(f"[soda] 超过 {_SOURCE_TIMEOUT_THIRD_PARTY}s 源级预算，"
                            f"跳过该源")
+            _note_failure(task_id, "soda 源级超时")
         except (PauseException, CancelException):
             raise
         except Exception as e:
             logger.error(f"[soda] Error: {e}")
+            _note_failure(task_id, f"soda: {type(e).__name__}: {e}")
 
     # Step 6: yt-dlp 兜底
     if not result:
@@ -595,6 +626,7 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
             raise
         except Exception as e:
             logger.error(f"[yt-dlp] Failed: {e}")
+            _note_failure(task_id, f"yt-dlp: {type(e).__name__}: {e}")
 
     return result
 
@@ -671,6 +703,7 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
                 if "text/html" in ct:
                     # 没写入任何字节，半截文件（若有）仍属于同一源，保留以便续传
                     logger.warning("[DL error] Got HTML instead of audio (wrong Referer?)")
+                    _note_failure(task_id, "格式不支持：返回网页而非音频")
                     return False
 
                 # 总大小：Content-Length 是本次响应的长度，加上已续传的字节
@@ -709,6 +742,7 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
         # m4a，这里转一道，避免"文件名写 mp3、里面装 AAC"（tagger 也打不进去）
         if not await _ensure_mp3(filepath):
             logger.warning("[DL error] 产物不是可接受的 MP3，丢弃")
+            _note_failure(task_id, "不支持的音频格式")
             filepath.unlink(missing_ok=True)
             _partial_source.pop(str(filepath), None)
             return False
@@ -735,6 +769,7 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
                 + "），丢弃并让位下一级源: "
                 + filepath.name
             )
+            _note_failure(task_id, "试听片段（会员/版权限制）")
             filepath.unlink(missing_ok=True)
             _partial_source.pop(str(filepath), None)
             return False
@@ -745,6 +780,7 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
         raise
     except Exception as e:
         logger.error(f"[DL error] {type(e).__name__}: {e}")
+        _note_failure(task_id, f"网络错误: {type(e).__name__}: {e}")
         return False
 
 

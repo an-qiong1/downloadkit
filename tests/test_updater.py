@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import httpx
@@ -42,6 +43,8 @@ def _isolate_updater(monkeypatch, tmp_path):
     monkeypatch.setattr(updater, "_STATE", dict(_INITIAL_STATE))
     monkeypatch.setattr(updater, "_DOWNLOAD_CANCEL", threading.Event())
     monkeypatch.setattr(updater, "_DOWNLOAD_THREAD", None)
+    monkeypatch.setattr(updater, "_RATE_LIMIT_UNTIL", 0.0)
+    monkeypatch.setattr(updater, "_sleep_before_retry", lambda seconds: None)
     # 默认不读取真实用户配置/系统代理；需要验证代理传递的用例自行覆盖。
     monkeypatch.setattr(updater, "_proxy_for_update", lambda config=None: None)
     yield
@@ -896,6 +899,8 @@ def test_check_for_update_available_full_flow(monkeypatch):
     assert snap["asset_url"] == EXE_URL
     assert snap["asset_size"] == 123456
     assert snap["asset_sha256"] == EXE_SHA
+    assert snap["verification_mode"] == "sha256"
+    assert snap["from_cache"] is False
     assert snap["update_available"] is True
     assert snap["can_self_update"] is False
     assert snap["frozen"] is False
@@ -1230,6 +1235,188 @@ def test_check_for_update_forwards_config_proxy_to_release_and_checksum(monkeypa
     assert captured[1]["timeout"] == 10.0
 
 
+def test_check_for_update_reuses_fresh_cache_without_second_request(monkeypatch):
+    _use_fake_api(monkeypatch)
+    calls = []
+    release = _release_payload("v9.9.9")
+
+    def handler(request):
+        calls.append(str(request.url))
+        return _release_handler(release)(request)
+
+    _install_transport(monkeypatch, handler)
+    first = updater.check_for_update()
+    second = updater.check_for_update()
+    assert first["from_cache"] is False
+    assert second["from_cache"] is True
+    assert second["status"] == "available"
+    assert second["asset_sha256"] == EXE_SHA
+    assert len(calls) == 2  # 首次 release API + 校验和；第二次命中缓存不发请求
+
+
+def test_check_for_update_force_skips_fresh_cache_but_respects_backoff(monkeypatch):
+    _use_fake_api(monkeypatch)
+    calls = []
+    release = _release_payload("v9.9.9")
+
+    def handler(request):
+        calls.append(str(request.url))
+        return _release_handler(release)(request)
+
+    _install_transport(monkeypatch, handler)
+    first = updater.check_for_update()
+    second = updater.check_for_update(force=True)
+    assert first["from_cache"] is False
+    assert second["from_cache"] is False
+    assert second["status"] == "available"
+    assert len(calls) == 4  # 手动 force 重新请求 release + 校验和
+
+    updater._RATE_LIMIT_UNTIL = time.time() + 60
+    during_backoff = updater.check_for_update(force=True)
+    assert during_backoff["from_cache"] is True
+    assert during_backoff["retry_after"] > 0
+    assert len(calls) == 4  # 退避期内即使 force 也不打更新源
+
+
+def test_check_for_update_refetches_after_cache_ttl_expires(monkeypatch):
+    _use_fake_api(monkeypatch)
+    calls = []
+    release = _release_payload("v9.9.9")
+
+    def handler(request):
+        calls.append(str(request.url))
+        return _release_handler(release)(request)
+
+    _install_transport(monkeypatch, handler)
+    updater.check_for_update()
+    updater._STATE["_cache_at"] = 0.0  # 模拟缓存过期
+    second = updater.check_for_update()
+    assert second["from_cache"] is False
+    assert len(calls) == 4  # 第二次重新请求 release + 校验和
+
+
+def test_check_for_update_429_uses_backoff_and_stale_cache_fallback(monkeypatch):
+    _use_fake_api(monkeypatch)
+    mode = {"value": "ok", "calls": 0}
+    release = _release_payload("v9.9.9")
+
+    def handler(request):
+        mode["calls"] += 1
+        if mode["value"] == "429":
+            return httpx.Response(429, headers={"Retry-After": "42"}, json={"message": "rate limited"})
+        if mode["value"] == "fail":
+            raise AssertionError("退避期间不应再请求更新源")
+        return _release_handler(release)(request)
+
+    _install_transport(monkeypatch, handler)
+    first = updater.check_for_update()
+    assert first["from_cache"] is False
+    updater._STATE["_cache_at"] = 0.0  # 让缓存过期，迫使下一次实际请求
+    mode["value"] = "429"
+    fallback = updater.check_for_update()
+    assert fallback["status"] == "available"
+    assert fallback["from_cache"] is True
+    assert fallback["asset_sha256"] == EXE_SHA
+    assert fallback["retry_after"] > 0
+    calls_after_429 = mode["calls"]
+    assert calls_after_429 == 3  # 1 次成功 release+checksum + 1 次 429 release
+
+    mode["value"] = "fail"
+    during_backoff = updater.check_for_update()
+    assert during_backoff["from_cache"] is True
+    assert during_backoff["status"] == "available"
+    assert mode["calls"] == calls_after_429
+
+
+def test_check_for_update_429_without_cache_errors_and_blocks_retry(monkeypatch):
+    _use_fake_api(monkeypatch)
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if len(calls) == 1:
+            return httpx.Response(
+                403,
+                headers={"X-RateLimit-Reset": str(int(__import__("time").time()) + 120)},
+                json={"message": "rate limited"},
+            )
+        raise AssertionError("退避期间不应再请求更新源")
+
+    _install_transport(monkeypatch, handler)
+    first = updater.check_for_update()
+    assert first["status"] == "error"
+    assert first["message"] == "更新源访问受限（可能是请求过频），请稍后再试"
+    assert first["retry_after"] > 0
+    assert first["from_cache"] is False
+    second = updater.check_for_update()
+    assert second["status"] == "error"
+    assert second["retry_after"] > 0
+    assert len(calls) == 1
+
+
+def test_find_sha256_retries_transient_429_then_succeeds(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(updater, "_sleep_before_retry", sleeps.append)
+    calls = []
+    assets = [{"name": EXE_NAME + ".sha256", "url": CHECKSUM_URL}]
+
+    def handler(request):
+        calls.append(str(request.url))
+        if len(calls) < 3:
+            return httpx.Response(429, text="rate limited")
+        return httpx.Response(200, text=f"{EXE_SHA}  {EXE_NAME}\n")
+
+    _install_transport(monkeypatch, handler)
+    assert updater._find_sha256_from_release_assets(assets, EXE_NAME) == EXE_SHA
+    assert len(calls) == 3
+    assert sleeps == [0.25, 0.5]
+
+
+def test_find_sha256_network_errors_retry_up_to_limit(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(updater, "_sleep_before_retry", sleeps.append)
+    calls = []
+    assets = [{"name": "SHA256SUMS.txt", "url": CHECKSUM_URL}]
+
+    def handler(request):
+        calls.append(str(request.url))
+        raise httpx.ConnectError("offline", request=request)
+
+    _install_transport(monkeypatch, handler)
+    assert updater._find_sha256_from_release_assets(assets, EXE_NAME) == ""
+    assert len(calls) == updater.SHA256_FETCH_ATTEMPTS
+    assert len(sleeps) == updater.SHA256_FETCH_ATTEMPTS - 1
+
+
+def test_find_sha256_does_not_retry_404(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(updater, "_sleep_before_retry", sleeps.append)
+    calls = []
+    assets = [{"name": EXE_NAME + ".sha256", "url": CHECKSUM_URL}]
+
+    def handler(request):
+        calls.append(str(request.url))
+        return httpx.Response(404, text="not found")
+
+    _install_transport(monkeypatch, handler)
+    assert updater._find_sha256_from_release_assets(assets, EXE_NAME) == ""
+    assert len(calls) == 1
+    assert sleeps == []
+
+
+def test_check_for_update_reports_size_pe_when_sha_unavailable(monkeypatch):
+    _use_fake_api(monkeypatch)
+    release = _release_payload(
+        "v9.9.9",
+        assets=[{"name": EXE_NAME, "browser_download_url": EXE_URL, "size": 123}],
+    )
+    _install_transport(monkeypatch, _release_handler(release))
+    snap = updater.check_for_update()
+    assert snap["asset_sha256"] == ""
+    assert snap["verification_mode"] == "size_pe"
+    assert snap["asset_url"] == EXE_URL
+
+
 # ------------------------------------------------------------------
 # start_download
 # ------------------------------------------------------------------
@@ -1507,6 +1694,7 @@ def test_download_worker_without_hash_accepts_mz_and_reports_no_hash(monkeypatch
     state = updater._STATE
     assert state["status"] == "downloaded"
     assert state["asset_sha256"] == ""
+    assert updater.get_status_snapshot()["verification_mode"] == "size_pe"
     assert state["downloaded_bytes"] == len(payload)
     assert state["progress"] == 1.0
     assert target.read_bytes() == payload
@@ -1832,6 +2020,7 @@ def test_reset_state_for_tests_clears_runtime_fields_and_cancel_event(monkeypatc
             "asset_url": "https://bad.example.test/a.exe",
             "asset_size": 123,
             "asset_sha256": "f" * 64,
+            "verification_mode": "sha256",
             "downloaded_path": "C:/x/a.exe",
             "downloaded_version": "9.9.9",
             "downloaded_bytes": 5,
@@ -1859,6 +2048,7 @@ def test_reset_state_for_tests_clears_runtime_fields_and_cancel_event(monkeypatc
         "asset_url": "",
         "asset_size": 0,
         "asset_sha256": "",
+        "verification_mode": "",
         "downloaded_path": "",
         "downloaded_version": "",
         "downloaded_bytes": 0,
@@ -1875,6 +2065,9 @@ def test_reset_state_for_tests_clears_runtime_fields_and_cancel_event(monkeypatc
     assert snap["frozen"] is False
     assert snap["edition"] == "full"
     assert updater._DOWNLOAD_CANCEL.is_set() is False
+    assert updater._STATE["_cache_at"] == 0.0
+    assert updater._STATE["_cached_fields"] == {}
+    assert updater._RATE_LIMIT_UNTIL == 0.0
 
 
 def test_reset_state_for_tests_uses_release_page_env(monkeypatch):
@@ -2185,6 +2378,21 @@ def test_install_update_rejects_sha_mismatch(monkeypatch, tmp_path):
     assert not list(updates_dir.glob("apply_update_*.ps1"))
     assert current_exe.read_bytes() == b"MZ-old"
     assert new_path.read_bytes().startswith(b"MZ")
+    assert updater._STATE["status"] == "downloaded"
+
+
+def test_install_update_rejects_size_mismatch(monkeypatch, tmp_path):
+    current_exe, new_path, _ = _prepare_install(monkeypatch, tmp_path)
+    updater._set_state(asset_size=new_path.stat().st_size + 1)
+    _FakePopen.calls.clear()
+    monkeypatch.setattr(updater.subprocess, "Popen", _FakePopen)
+    with pytest.raises(UpdateError) as excinfo:
+        updater.install_update()
+    assert str(excinfo.value) == "更新包大小不一致，请重新下载"
+    assert _FakePopen.calls == []
+    updates_dir = tmp_path / "localappdata" / "DownloadKit" / "updates"
+    assert not list(updates_dir.glob("apply_update_*.ps1"))
+    assert current_exe.read_bytes() == b"MZ-old"
     assert updater._STATE["status"] == "downloaded"
 
 

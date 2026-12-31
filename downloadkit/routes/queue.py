@@ -63,6 +63,10 @@ async def api_queue_status():
                 ),
                 "error": info.get("error", ""),
                 "url": info.get("url", ""),
+                "retry_count": int(info.get("retry_count") or (live.retry_count if live else 0) or 0),
+                "next_retry_at": float(info.get("next_retry_at") or (live.next_retry_at if live else 0.0) or 0.0),
+                "last_error_kind": info.get("last_error_kind") or (live.last_error_kind if live else ""),
+                "max_auto_retries": 2,
             }
             queue_status["tasks"].append(task_info)
             

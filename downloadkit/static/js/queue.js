@@ -37,6 +37,16 @@
     return s || String(err);
   }
 
+  // 失败任务自动补下状态：已排队等待第 N 次自动重试
+  function autoRetryText(task) {
+    if (!task || task.status !== 'failed') return '';
+    var next = Number(task.next_retry_at) || 0;
+    if (next <= 0) return '';
+    var max = Number(task.max_auto_retries) || 2;
+    var count = Number(task.retry_count) || 0;
+    return '等待自动重试（' + count + '/' + max + ' 次）';
+  }
+
   // 创建一行任务卡（仅在首次出现或筛选切换后重建时调用）
   function buildQueueRow(task, statusIcon) {
     var el = document.createElement('div');
@@ -269,8 +279,11 @@
       if (row.sig.eta !== etaText) { row.sig.eta = etaText; row.eta.textContent = etaText; }
     }
 
-    // 失败原因（M2）：失败时显示一句人话，不再只靠红图标
+    // 失败原因（M2）：失败时显示一句人话，不再只靠红图标；
+    // 已安排自动补下时追加“等待自动重试（1/2 次）”
     var errText = task.status === 'failed' ? readableError(task.error) : '';
+    var autoText = autoRetryText(task);
+    if (autoText) errText = errText ? (errText + ' · ' + autoText) : autoText;
     if (row.sig.err !== errText) {
       row.sig.err = errText;
       row.err.textContent = errText;

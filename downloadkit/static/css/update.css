@@ -54,6 +54,32 @@
   color: var(--md-error);
 }
 
+.update-verify {
+  padding: var(--md-space-2) var(--md-space-3);
+  border: 1px dashed var(--md-outline);
+  border-radius: var(--md-shape-sm);
+  background: var(--md-surface-container-low);
+  font: var(--md-font-body-sm);
+  line-height: 1.6;
+  color: var(--md-on-surface-variant);
+}
+
+.update-verify.is-warning {
+  border-color: var(--md-warning, var(--md-outline));
+  background: var(--md-warning-container, var(--md-surface-container-low));
+  color: var(--md-on-warning-container, var(--md-on-surface));
+}
+
+.update-verify.is-sha256 {
+  border-style: solid;
+  border-color: var(--md-success);
+  color: var(--md-on-success-container);
+}
+
+.update-verify[hidden] {
+  display: none !important;
+}
+
 .update-progress {
   display: flex;
   align-items: center;

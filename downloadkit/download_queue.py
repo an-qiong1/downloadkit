@@ -5,6 +5,8 @@
 
 import asyncio
 import logging
+import random
+import re
 import threading
 import time
 from pathlib import Path
@@ -14,6 +16,89 @@ from enum import Enum
 from .exceptions import CancelException, PauseException
 
 logger = logging.getLogger(__name__)
+
+
+# ── 失败任务自动补下（2026-12-27） ──────────────────────────────
+# 白名单：只有明确属于临时性故障的才自动重试，未知错误默认不补，
+# 避免在源站风控/死链上反复敲。
+AUTO_RETRY_MAX = 2
+# 第 1 次自动重试等 15~30s，第 2 次等 60~90s（区间内随机抖动）
+AUTO_RETRY_DELAY_RANGES = ((15.0, 30.0), (60.0, 90.0))
+
+RETRYABLE_ERROR_KINDS = frozenset({
+    "timeout", "source_timeout", "network", "rate_limited",
+    "server_error", "stream_interrupted", "incomplete_chunk",
+})
+PERMANENT_ERROR_KINDS = frozenset({
+    "login_required", "vip_required", "preview_only", "invalid_link",
+    "parse_failed", "unsupported_format",
+})
+
+# 顺序很重要：先判永久性错误（如「登录失效 401」不能被 5xx/429 误判），
+# 再判可重试的临时错误；都不命中返回 unknown（不自动重试）。
+_ERROR_KIND_PATTERNS = (
+    ("login_required", re.compile(
+        r"登录失效|登录态失效|未登录|请先登录|重新扫码|login required|"
+        r"not logged in|cookie\s*(?:失效|过期|expired)", re.I)),
+    ("preview_only", re.compile(r"试听|preview", re.I)),
+    ("vip_required", re.compile(
+        r"\bvip\b|会员|付费|黑胶|需要购买|paywall", re.I)),
+    ("invalid_link", re.compile(
+        r"无效链接|链接无效|链接.*失效|invalid url|url.*invalid", re.I)),
+    ("unsupported_format", re.compile(
+        r"不支持|unsupported|格式错误|非音频|返回\s*html|网页而非音频", re.I)),
+    ("parse_failed", re.compile(
+        r"解析不到|解析失败|无法解析|parse failed|cannot parse|"
+        r"no playable|未找到可用音源|无直链|未找到.*音源", re.I)),
+    ("incomplete_chunk", re.compile(
+        r"未完成分片|分片.*未完成|incomplete.*chunk|incompletechunkedread", re.I)),
+    ("rate_limited", re.compile(
+        r"\b429\b|too many requests|rate[\s_-]?limit|限流|请求过于频繁", re.I)),
+    ("server_error", re.compile(
+        r"\b5\d{2}\b|bad gateway|service unavailable|gateway timeout|"
+        r"internal server error|服务器错误", re.I)),
+    ("source_timeout", re.compile(r"源级超时|源级预算|source[\s_-]?timeout", re.I)),
+    ("timeout", re.compile(r"timeout|timed out|超时", re.I)),
+    ("stream_interrupted", re.compile(
+        r"流中断|stream interrupted|incomplete read|unexpected eof|"
+        r"peer closed|broken pipe|connection.*(?:reset|aborted|closed)|"
+        r"remotedisconnected|unexpected end of", re.I)),
+    ("network", re.compile(
+        r"connecterror|connection error|connection failed|连接失败|"
+        r"连接被重置|网络错误|network|getaddrinfo|econn|\bdns\b", re.I)),
+)
+
+
+def classify_download_error(error: Any) -> str:
+    """把下载失败信息归类成固定的 error kind。
+
+    只有 RETRYABLE_ERROR_KINDS 中的类型才自动补下；永久性错误与未知错误
+    都不自动重试（仍保留手动重试/补下入口）。
+    """
+    text = str(error or "").strip()
+    if not text:
+        return "unknown"
+    for kind, pattern in _ERROR_KIND_PATTERNS:
+        if pattern.search(text):
+            return kind
+    return "unknown"
+
+
+# 兼容别名
+def classify_error_kind(error: Any) -> str:
+    return classify_download_error(error)
+
+
+def compute_auto_retry_delay(attempt_index: int) -> float:
+    """第 attempt_index+1 次自动重试前的等待秒数（带区间随机抖动）。"""
+    ranges = AUTO_RETRY_DELAY_RANGES
+    if not ranges:
+        return 0.0
+    idx = max(0, min(int(attempt_index), len(ranges) - 1))
+    lo, hi = ranges[idx]
+    if hi < lo:
+        lo, hi = hi, lo
+    return random.uniform(lo, hi)
 
 
 class TaskStatus(Enum):
@@ -50,6 +135,13 @@ class DownloadTask:
     # 不传这两个字段的任务（旧调用方/测试/外部登记）不落盘，保持原行为。
     task_kind: str = ""
     payload: dict = field(default_factory=dict)
+    # 失败任务自动补下（运行时字段；可持久化以在重启后继续待重试任务）：
+    # retry_count = 已安排的自动重试次数（0~AUTO_RETRY_MAX）；
+    # next_retry_at = 下次自动重试时间戳（0 表示没有待执行的自动重试）；
+    # last_error_kind = 最近一次失败分类（classify_download_error 的结果）。
+    retry_count: int = 0
+    next_retry_at: float = 0.0
+    last_error_kind: str = ""
     created_at: float = 0.0
     updated_at: float = 0.0
     _external: bool = False
@@ -79,6 +171,8 @@ class DownloadQueue:
         self._persist_lock = threading.Lock()
         self._last_progress_persist = 0.0
         self.restored_count: int = 0
+        # 已安排的自动重试定时任务 task_id -> asyncio.Task
+        self._auto_retry_tasks: dict[str, asyncio.Task] = {}
 
     # ---------------- 并发额度（全局 + 按批 lane） ----------------
 
@@ -273,9 +367,12 @@ class DownloadQueue:
                 progress = float(rec.get("progress") or 0.0)
                 file_size = int(rec.get("file_size") or 0)
                 downloaded_size = int(rec.get("downloaded_size") or 0)
+                retry_count = max(0, int(rec.get("retry_count") or 0))
+                next_retry_at = max(0.0, float(rec.get("next_retry_at") or 0.0))
             except (TypeError, ValueError):
                 summary["skipped"] += 1
                 continue
+            last_error_kind = str(rec.get("last_error_kind") or "")
 
             task = DownloadTask(
                 task_id=task_id,
@@ -292,6 +389,9 @@ class DownloadQueue:
                 lane=str(rec.get("lane") or ""),
                 task_kind=kind,
                 payload=payload,
+                retry_count=retry_count,
+                next_retry_at=next_retry_at,
+                last_error_kind=last_error_kind,
                 created_at=created_at,
                 updated_at=updated_at,
             )
@@ -299,6 +399,12 @@ class DownloadQueue:
             if saved_status == TaskStatus.FAILED:
                 task.status = TaskStatus.FAILED
                 summary["failed"] += 1
+                # 上次退出时还在等待自动重试：恢复定时器（已到期则立即补下）
+                if (task.next_retry_at > 0 and task.retry_count > 0
+                        and task.retry_count <= AUTO_RETRY_MAX
+                        and not task.payload.get("batch_tid")):
+                    delay = max(0.0, task.next_retry_at - now)
+                    self._arm_auto_retry(task, delay)
             elif saved_status == TaskStatus.PAUSED:
                 task.status = TaskStatus.PAUSED
                 self._paused_tasks.add(task_id)
@@ -413,7 +519,137 @@ class DownloadQueue:
         只停派发，不影响已在跑的任务；下次 start() 可重新启动。
         """
         self._running = False
+        self._cancel_all_auto_retry_timers()
         await self.queue.put((None, None))
+
+    # ---------------- 失败任务自动补下（2026-12-27） ----------------
+
+    def _cancel_auto_retry_timer(self, task_id: str) -> None:
+        """取消某任务已安排的自动重试定时器（不修改任务字段）。"""
+        handle = self._auto_retry_tasks.pop(task_id, None)
+        if handle is not None and not handle.done():
+            handle.cancel()
+
+    def _cancel_all_auto_retry_timers(self) -> None:
+        for tid in list(self._auto_retry_tasks.keys()):
+            self._cancel_auto_retry_timer(tid)
+
+    @staticmethod
+    def _is_pending_auto_retry(task: DownloadTask) -> bool:
+        return (
+            task.status == TaskStatus.FAILED
+            and task.next_retry_at > 0
+            and bool(task.download_func)
+            and not getattr(task, "_external", False)
+        )
+
+    def _arm_auto_retry(self, task: DownloadTask, delay: float) -> bool:
+        """为已标记 next_retry_at 的任务挂一个延迟重试定时器。"""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            logger.warning(
+                f"[AutoRetry] 无运行中的事件循环，任务 {task.task_id} 暂不挂定时器"
+            )
+            return False
+        self._cancel_auto_retry_timer(task.task_id)
+        generation = task.retry_count
+        handle = loop.create_task(
+            self._auto_retry_waiter(task.task_id, generation, max(0.0, delay))
+        )
+        self._auto_retry_tasks[task.task_id] = handle
+        return True
+
+    async def _auto_retry_waiter(self, task_id: str, generation: int,
+                                 delay: float) -> None:
+        current = asyncio.current_task()
+        try:
+            if delay > 0:
+                await asyncio.sleep(delay)
+            await self._execute_auto_retry(task_id, generation)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[AutoRetry] 任务 {task_id} 自动重试调度异常: {e}")
+        finally:
+            if self._auto_retry_tasks.get(task_id) is current:
+                self._auto_retry_tasks.pop(task_id, None)
+
+    def _schedule_auto_retry(self, task: DownloadTask,
+                             kind: str | None = None) -> bool:
+        """失败后判断是否安排自动重试；返回是否已安排。"""
+        if kind is None:
+            kind = classify_download_error(task.error)
+        task.last_error_kind = kind
+        task.next_retry_at = 0.0
+        if getattr(task, "_external", False) or not task.download_func:
+            return False
+        if task.status != TaskStatus.FAILED:
+            return False
+        if task.task_id in self._paused_tasks or task.task_id in self._cancelled_tasks:
+            return False
+        if kind not in RETRYABLE_ERROR_KINDS:
+            logger.debug(
+                f"[AutoRetry] 任务 {task.task_id} 错误类型 {kind} 不在白名单，不自动重试"
+            )
+            return False
+        if task.retry_count >= AUTO_RETRY_MAX:
+            logger.info(
+                f"[AutoRetry] 任务 {task.task_id} 已达自动重试上限 "
+                f"{AUTO_RETRY_MAX} 次，保留失败状态等待手动重试"
+            )
+            return False
+        delay = compute_auto_retry_delay(task.retry_count)
+        task.retry_count += 1
+        task.next_retry_at = time.time() + delay
+        task.updated_at = time.time()
+        self._arm_auto_retry(task, delay)
+        logger.info(
+            f"[AutoRetry] 任务 {task.task_id} 临时失败（{kind}），"
+            f"第 {task.retry_count}/{AUTO_RETRY_MAX} 次自动重试将在 "
+            f"{delay:.1f}s 后执行"
+        )
+        return True
+
+    async def _execute_auto_retry(self, task_id: str, generation: int) -> bool:
+        """定时器到点：确认任务仍待自动重试后重新入队。"""
+        task = self.active_tasks.get(task_id)
+        if task is None:
+            return False
+        if task.status != TaskStatus.FAILED:
+            return False
+        if task.retry_count != generation or task.next_retry_at <= 0:
+            return False
+        if task_id in self._cancelled_tasks or task_id in self._paused_tasks:
+            task.next_retry_at = 0.0
+            self._persist(force=True)
+            return False
+        if not task.download_func:
+            task.next_retry_at = 0.0
+            return False
+        task.next_retry_at = 0.0
+        task.status = TaskStatus.PENDING
+        task.error = ""
+        task.updated_at = time.time()
+        # 注意：不清 progress / downloaded_size，重试续传时进度不回退
+        await self.queue.put((task, task.download_func))
+        self._persist(force=True)
+        logger.info(
+            f"[AutoRetry] 任务 {task_id} 开始第 {generation}/{AUTO_RETRY_MAX} 次自动重试"
+        )
+        return True
+
+    def _on_task_failed(self, task: DownloadTask) -> None:
+        """任务进入 FAILED 后的统一收口：分类并安排自动重试。"""
+        kind = classify_download_error(task.error)
+        task.last_error_kind = kind
+        payload = task.payload if isinstance(task.payload, dict) else {}
+        if payload.get("batch_tid") and "idx" in payload:
+            # 歌单批量子任务由 routes/playlist.py 在批次收尾处统一自动补下，
+            # 队列层不重复安排（否则会绕过批计数/横幅造成重复下载）。
+            task.next_retry_at = 0.0
+            return
+        self._schedule_auto_retry(task, kind=kind)
     
     async def _cleanup_loop(self):
         """定时清理循环"""
@@ -489,6 +725,15 @@ class DownloadQueue:
             # 2026-10-20 审查 P0-C.2：清除在飞标记
             task._inflight = False
             task.updated_at = time.time()
+            if task.status == TaskStatus.FAILED:
+                try:
+                    self._on_task_failed(task)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"[AutoRetry] 失败收口异常: {e}")
+            elif task.status == TaskStatus.COMPLETED:
+                task.retry_count = 0
+                task.next_retry_at = 0.0
+                task.last_error_kind = ""
             # 终态立即落盘（完成/取消的任务会被 _persist 过滤掉，相当于从待恢复
             # 列表移除；失败/暂停任务保留供重启后重试/恢复）。
             self._persist(force=True)
@@ -502,11 +747,14 @@ class DownloadQueue:
             self.queue.task_done()
     
     def pause_task(self, task_id: str):
-        """暂停任务"""
+        """暂停任务；同时取消已安排的自动重试（暂停后不再自动执行）"""
         self._paused_tasks.add(task_id)
+        self._cancel_auto_retry_timer(task_id)
         if task_id in self.active_tasks:
-            self.active_tasks[task_id].status = TaskStatus.PAUSED
-            self.active_tasks[task_id].updated_at = time.time()
+            task = self.active_tasks[task_id]
+            task.status = TaskStatus.PAUSED
+            task.next_retry_at = 0.0
+            task.updated_at = time.time()
         self._persist(force=True)
     
     def resume_task(self, task_id: str):
@@ -526,6 +774,8 @@ class DownloadQueue:
         task = self.active_tasks[task_id]
         task.status = TaskStatus.PENDING
         task.error = ""
+        task.next_retry_at = 0.0
+        self._cancel_auto_retry_timer(task_id)
         task.updated_at = time.time()
 
         # 外部执行的任务（agent 链路）：它自己的协程还在跑，队列里没有
@@ -563,16 +813,19 @@ class DownloadQueue:
         self._persist(force=True)
     
     def cancel_task(self, task_id: str):
-        """取消任务"""
+        """取消任务；已安排的自动重试一并取消，不再执行"""
         self._cancelled_tasks.add(task_id)
         self._paused_tasks.discard(task_id)
+        self._cancel_auto_retry_timer(task_id)
         if task_id in self.active_tasks:
-            self.active_tasks[task_id].status = TaskStatus.CANCELLED
-            self.active_tasks[task_id].updated_at = time.time()
+            task = self.active_tasks[task_id]
+            task.status = TaskStatus.CANCELLED
+            task.next_retry_at = 0.0
+            task.updated_at = time.time()
         self._persist(force=True)
     
     async def retry_task(self, task_id: str):
-        """重试失败的任务"""
+        """手动重试失败的任务：清空自动重试计数，重新获得自动重试额度"""
         if task_id not in self.active_tasks:
             return False
         
@@ -585,8 +838,13 @@ class DownloadQueue:
         # 接着下 —— 这里把 progress/downloaded_size 清零只会让进度条在
         # 重试瞬间倒退，明明在续传却显示从头开始。error 必须清，
         # 否则旧报错会挂在已恢复的任务上。
+        self._cancel_auto_retry_timer(task_id)
         task.status = TaskStatus.PENDING
         task.error = ""
+        # 手动重试 = 用户主动兜底：清空自动重试计数与待重试时间，重新获得额度
+        task.retry_count = 0
+        task.next_retry_at = 0.0
+        task.last_error_kind = ""
         task.updated_at = time.time()
         
         # 清除取消和暂停状态
@@ -663,6 +921,11 @@ class DownloadQueue:
                     "downloaded_size": t.downloaded_size,
                     "error": t.error,
                     "lane": t.lane,
+                    # 自动补下状态（增量字段，手动入口兼容）
+                    "retry_count": int(getattr(t, "retry_count", 0) or 0),
+                    "next_retry_at": float(getattr(t, "next_retry_at", 0.0) or 0.0),
+                    "last_error_kind": str(getattr(t, "last_error_kind", "") or ""),
+                    "max_auto_retries": AUTO_RETRY_MAX,
                     # 外部执行（agent/插件链路）：前端据此不给失败行「重试」
                     # 按钮 —— 本队列没有它的 download_func，点了也只会报错。
                     "external": bool(getattr(t, "_external", False)),
@@ -672,12 +935,21 @@ class DownloadQueue:
         }
     
     def cleanup_completed(self) -> list[str]:
-        """清理已完成的任务，返回被清理的 task_id 列表"""
+        """清理已完成的任务，返回被清理的 task_id 列表。
+
+        仍待自动重试的 FAILED 任务不能被提前删掉（否则定时器到点找不到人）。
+        取消/暂停/普通失败/完成照常清理。
+        """
         completed_ids = [
             task_id for task_id, task in self.active_tasks.items()
-            if task.status in (TaskStatus.COMPLETED, TaskStatus.CANCELLED, TaskStatus.FAILED)
+            if (
+                task.status in (TaskStatus.COMPLETED, TaskStatus.CANCELLED)
+                or (task.status == TaskStatus.FAILED
+                    and not self._is_pending_auto_retry(task))
+            )
         ]
         for task_id in completed_ids:
+            self._cancel_auto_retry_timer(task_id)
             del self.active_tasks[task_id]
             self._paused_tasks.discard(task_id)
             self._cancelled_tasks.discard(task_id)
@@ -695,6 +967,7 @@ class DownloadQueue:
         集合里的残留一起丢掉，否则同 id 复用时旧状态会串到新任务上。
         """
         existed = task_id in self.active_tasks
+        self._cancel_auto_retry_timer(task_id)
         self.active_tasks.pop(task_id, None)
         self._paused_tasks.discard(task_id)
         self._cancelled_tasks.discard(task_id)
