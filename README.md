@@ -4,7 +4,7 @@
 
 > 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.1），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
 
-**两套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
+**三套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
 
 - 🪟 **Windows 桌面版（主线）**：`server.py` + 手写静态 Web UI + 打包 exe，功能最全
 - 🐳 **单容器 Docker**：同一套代码，容器里跑
@@ -181,28 +181,33 @@ downloadkit/              # 核心 Python 包
 ├── downloader.py         # 下载引擎（六级回退、同源断点续传）
 ├── download_queue.py     # 下载队列
 ├── playlist.py           # 歌单解析
-├── platforms/            # 音乐平台适配（netease, qqmusic, itzo, gequbao, migu…）
-├── douyin.py             # 抖音解析（API / 浏览器 / 图文 / 实况）
-├── douyin_browser.py     # 抖音浏览器后端（扫码登录、订阅抓取）
+├── platforms/            # 音乐平台适配（netease, qqmusic, gequbao, kuwo, kugou, soda, mda；itzo/migu 已移出回退链）
+├── douyin.py / douyin_browser.py  # 抖音解析（包：API/浏览器/图文/实况）与订阅抓取
 ├── bilibili.py / youtube.py / xiaohongshu.py / generic_video.py
 ├── subscription.py       # 创作者订阅（水位线、下载范围）
-├── subscription_service.py  # 订阅业务（预览、单查、补下）
+├── subscription_service.py  # 订阅业务（预览、单查、补下、登录态隔离）
 ├── poller.py             # 定时检查（间隔 / 每天时刻 + 抖动 + 退避）
+├── download_queue.py / queue_persistence.py  # 下载队列、失败自动补下、队列持久化
+├── updater.py / ffmpeg_manager.py            # 自动更新、ffmpeg 解析与兜底
+├── clipboard_monitor.py / shell_integration.py  # 剪贴板感知、HKCU 系统右键
+├── plugin_installer.py   # 桌面版一键准备浏览器插件 / native host
 ├── motion_photo.py       # 实况照片生成
 ├── history.py            # 下载历史（SQLite）
 ├── file_manager.py       # 路径安全
 ├── proxy.py              # 代理三态与平台覆盖
 ├── browser_cookie.py     # Cookie 管理
+├── routes/               # FastAPI 分域路由（15 个域，server.py 仅保留中间件/挂载/静态兜底）
 └── static/               # Web 前端（手写 HTML/CSS/JS，主线用）
-server.py                 # Web 后端（FastAPI，路由在 downloadkit/routes/ 分域，共 110 条）
+server.py                 # Web 后端入口（FastAPI）
 run.py                    # 桌面启动（WebView2 窗口 + 托盘 + 单实例）
+extension/                # 浏览器插件（MV3，抖音识别/下载，v0.5.2）
+native-host/              # native messaging host 源码与构建脚本
 build/                    # 打包与验收脚本（build-release.ps1、build-plugin.ps1、plugin/ 安装模板、test-exe-*）
 tests/                    # 测试用例（基线见 docs/测试报告/ 下最近一次报告）
-docs/                     # 使用说明（图文）、验证与优化报告
-DEVELOPMENT-INDEX.md      # 现行开发入口（状态/红线/文档导航）
-PLAN-软件主界面优化-2026-12-06.md  # 本轮软件 UI 优化计划
-archive/                  # 历史计划/交接/报告/被否决方向（仅追溯）
-ARCHITECTURE.md           # 架构与两套部署形态判别
+docs/                     # 现行文档：使用说明、UI 规范与截图、测试报告
+DEVELOPMENT-INDEX.md      # 现行开发入口（状态 / 目标与待办 / 红线 / 文档导航）
+archive/                  # 历史计划/交接/报告/过程记录/探针（仅追溯，按 2026-12 等分组）
+ARCHITECTURE.md           # 架构与部署形态判别
 DEVELOPMENT.md            # 开发环境、加平台、发版流程
 CHANGELOG.md              # 更新日志
 ```
@@ -283,22 +288,22 @@ python build\test-exe-douyin.py             # 抖音 9 项
 
 ## 文档索引
 
-**唯一现行入口：[DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md)**（当前状态、常驻红线、全部文档导航都在这里；开发前先读它）。
+**唯一现行入口：[DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md)**（当前状态、目标与待办、常驻红线、全部文档导航都在这里；开发前先读它）。
 
 现行必读：
 
 | 文档 | 内容 |
 |------|------|
-| [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) | 开发总纲：当前状态 + 常驻红线 + 文档导航 |
-| [PLAN-软件主界面优化-2026-12-06.md](PLAN-软件主界面优化-2026-12-06.md) | 本轮计划：软件主界面解冻后的 UI 优化 |
+| [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md) | 开发总纲：当前状态 + 目标与待办 + 常驻红线 + 文档导航 |
 | [docs/使用说明.md](docs/使用说明.md) | 新手图文教程（exe、扫码登录、订阅） |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 分层架构、三套部署形态判别、功能落差 |
+| [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md) | UI 规范（token、骨架、组件、响应式），附真机截图 |
+| [docs/测试报告/](docs/测试报告/) | 历次全量测试输出，签收以最近日期为准 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 分层架构、部署形态判别、功能落差 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加新平台、调试与发版 |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源） |
-| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 音乐源链、死源冷却等历史结论（当时为八级，现为六级回退） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | CLI 退出码约定（0/1/2），非贡献流程 |
 
-历史文档已移入 [archive/](archive/)（planning / handoff / reports / rejected 四组，每份头部有状态标记，仅作追溯，不作现行依据）。
+历史计划/交接/报告/过程记录/探针统一收在 [archive/](archive/)（`2026-12/`、`planning/`、`handoff/`、`reports/`、`rejected/`、`logs/`、`misc/`、`probe/`，各份仅作追溯，不作现行依据）。
 
 ## 常见问题
 
@@ -384,18 +389,21 @@ MIT License
 
 ## 更新日志
 
-完整记录见 [CHANGELOG.md](CHANGELOG.md)，最近两版摘要：
+完整记录见 [CHANGELOG.md](CHANGELOG.md)（Unreleased 按日期记，最可信）。近期摘要：
 
-### v0.5.0 (2026-10-04)
+### 2026-12-27（工作区，待统一验证后发版）
 
-- ✅ 批量资源嗅探下载（L0/L1/L2 三层降级、书签导入批量探测、播放页选集展开、选流勾选、深度嗅探）
-- ✅ 影视解析独立成主导航 Tab，支持手动输入多行批量
-- ✅ 代理三态与平台覆盖 + 测试连接、队列一键重试全部失败、设置导出/导入、解答页搜索、托盘快捷项
-- 🐛 修复打包版解析超 2 分钟 + 弹「已在运行」（frozen 下误 spawn 应用本体当 yt-dlp）
+- 订阅登录态分平台隔离 + 精准补跑；失败任务白名单自动补下（最多 2 次）；多源检索单源 3.8s 超时 + 故障源冷却
+- 测试日志隔离（P3-3）；自动更新 300s 缓存 / 429 退避 / SHA256 重试与降级提示
 
-### v0.6.0 (2026-10-16)
+### v0.9.1 (2026-12-21)
 
-- CLI 新增队列 `queue`（P5-2）、订阅 `subscribe`（P5-3）、文件管理 `files`（P5-4）、资源嗅探与书签导入 `sniff` / `bookmarks`（P5-5）、设置 `settings`（P5-6）、收藏歌单 `collections`（P5-7）、下载历史 `history`（P5-7b）、书签批量探测 `bookmarks probe`（P5-9）——此前这些只能在界面里做，现在 CLI 也能管
-- 歌单收藏模块修两个真 bug（P5-7 实测挖出）：`refresh_collection` 的 SELECT 少了 `auto_name` → 必挂 IndexError；`_run_async` 把解析器的 RuntimeError 换成 `asyncio.run() cannot be called from a running event loop`
-- download / playlist 命令补 `-o/--output`；全命令 `--help` 中文化
-- 服务端补 5 个 `/api/history/*` 端点
+- 审查修复 19 个 bug（订阅基线/backfill、自动更新校验与替换、队列取消、系统右键清理、前端缓存戳等）
+- M1–M4 落地：队列持久化、自动更新、剪贴板感知 + 系统右键、ffmpeg 随包内置（只发完整版）
+- 浏览器插件 v0.5.2 + 一键准备；插件真机闭环验通（B站/抖音真视频）
+
+### v0.9.0 (2026-12-08 ~ 12-16)
+
+- 软件主界面全量 MD3 化、设置页重做；网易云 VIP 直链 320k；双平台账号歌单
+- 抖音作品统一归档到作者目录；「文件」页平铺按下载时间倒序；`server.py` 拆分为 15 个域路由
+- CLI 拆为包；音乐六级回退；视频/图文/实况下载与订阅检查

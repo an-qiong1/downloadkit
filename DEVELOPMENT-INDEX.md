@@ -1,27 +1,29 @@
 # DownloadKit 开发总纲（现行入口）
 
-> 整理日期：2026-12-08。本文是本项目**唯一的现行开发入口**：当前状态、文档导航、常驻红线都在这里。
-> 历史计划/交接/报告已移入 [archive/](archive/)，每份头部有归档状态标记，仅作追溯，不再当现行依据。
+> 整理日期：2026-12-31。本文是本项目**唯一的现行开发入口**：当前状态、目标与待办、文档导航、常驻红线都在这里。
+> 历史计划/交接/报告/过程记录统一收进 [archive/](archive/)（2026-12 的过程文档在 `archive/2026-12/`），仅作追溯，不作现行依据；`docs/` 只留现行文档。
 
-## 1. 当前状态（2026-12-08）
+## 1. 当前状态（2026-12-31）
 
 | 项 | 现状 |
 |---|---|
-| 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。**2026-12-07 用户确认 UI 收工**：订阅卡/设置页/侧边栏全量 MD3 化，选集弹窗（盗版影视遗留）已删；UI 阶段文档已归档至 [archive/planning](archive/planning/) 与 [archive/handoff](archive/handoff/)。最新变更见 `CHANGELOG.md` |
-| 软件 | v0.9.1（`pyproject.toml` / cli / index.html / installer 口径）；服务端 `server.py` FastAPI，入口 `run.py`（WebView2 窗口 + 托盘 + 单实例）。0.9.1 为审查修复版（19 个 bug），此前 0.9.0 含双平台账号歌单、网易云 VIP 320k 直链、逐首试听与 Windows 交互对齐（详见 `CHANGELOG.md`） |
-| 浏览器插件 | v0.5.2（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；0.5.2 新增 native host `hello` 握手（开机引导/连接状态识别）；抖音页面识别/悬停/批量保留；通用网页仅有限识别/媒体嗅探；agent 端点仅支持抖音，music/generic 未支持时给出明确提示；native host 在 `native-host/` |
-| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准（最近：2026-12-23 验收整改，见 `docs/测试报告/全量测试-2026-12-23-验收整改.txt`）；只动插件走 `scripts/probe/*` + 三套 JS `node --check` |
-| 插件真机闭环 | **2026-12-18 已端到端验通**：真实 Edge 加载真实插件 v0.5.1，B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」，探针 `archive/probe/plugin_e2e_loop_probe.py` / `archive/probe/plugin_douyin_e2e_probe.py`；抖音真视频首次验通。Edge MV3 无法静默重载，用户自己 Edge 档仍需手动点一次「重新加载」 |
-| 下载引擎 | 沿用 yt-dlp，不自研；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除 |
-| 网易云 MUSIC_U | 源码已改读环境变量 `DLK_MUSIC_U`；旧 token 仍在 Git 历史/公开 GitHub，用户拍板「历史先不管」，**AI 不擅自重写历史**；建议用户本人重新扫码作废旧 token |
-| 抖音作品归档 | 2026-12-18 统一：一个作者一个目录 `<下载根>/<作者目录>/{videos,images,animated}/`（复用 `batch_adapter.safe_author_dir`，昵称优先，空昵称回落 `author_<sec_uid前12>`）；单作品 / 批量 / 订阅 / CLI 全链路一致，显式 `out_dir` / `-o` 仍优先。历史 `阿延/`、`author_MS4wLjABAAAA/` 已由 `scripts/migrate_author_dirs.py`（默认 dry-run）并入 `王真乐/` 并同步 `aweme_index`；索引外 65 个扁平文件按用户决策分别归 `王真乐/`（9）与 `未分类/`（56），备份子目录与 `_batch_*.jsonl` 原位保留。`/api/files` 的「文件」页扫描作者目录 / `未分类` 目录；产物大小回填按新路径定位；「文件」页按作者目录分组折叠展示（2026-12-19） |
+| 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。2026-12-07 用户确认 UI 收工；12-18~19 完成设置页结构重做、一屏一个标题、首屏示例引导、失败胶囊换行、弹窗样式统一、芯片触控区 32px、文件页改平铺按时间倒序。规范见 [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md)（带真机截图） |
+| 软件 | v0.9.1（`pyproject.toml` / cli / index.html / installer 口径）。0.9.1 为审查修复版（19 个 bug，`2c4a018a`）。**12-27 工作区还有未提交改动**（下面三行 + 更新缓存），见 §4 |
+| 浏览器插件 | v0.5.2（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；含 native host `hello` 握手；抖音页面识别/悬停/批量，通用网页仅有限识别/媒体嗅探；agent 端点仅支持抖音；native host 在 `native-host/`；分发包 `dist/DownloadKit_Plugin_v0.5.2_portable.zip` |
+| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准：**2026-12-23 验收整改**（主套件 2624 passed / 6 skipped + `test_e2e_full_flow.py` 38 passed = 2662 passed / 6 skipped）。12-27 整改记录自称 2673 passed（主套件 2635 + e2e 38），但其后的「手动检查跳过 TTL」调整未复跑；12-27 三阶段改动同样未做统一全量，见 §4 |
+| 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知 + HKCU 系统右键（`clipboard_monitor.py` / `shell_integration.py`）、ffmpeg 随包内置（只发完整版） |
+| 订阅 / 搜索 / 自动补下 | 12-27 三阶段开发完成、**代码在工作区未提交**：① 订阅登录态分平台隔离 + 登录后只补跑被挡创作者；② 失败任务白名单自动补下（最多 2 次，歌单批次同样复用）；③ 多源检索单源 3.8s 超时 + 故障源 60s 冷却。设计与实施记录见 [archive/2026-12/下一步开发计划-2026-12-27.md](archive/2026-12/下一步开发计划-2026-12-27.md) |
+| 插件真机闭环 | 2026-12-18 已端到端验通（真实 Edge + 插件 v0.5.1 探针）：B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」；抖音真视频首次验通。用户自己 Edge 档仍需手动「重新加载」（MV3 硬限制） |
+| 下载引擎 | 沿用 yt-dlp，不自研；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除（文件仍在 `platforms/`，不在回退链） |
+| 网易云 MUSIC_U | 源码读环境变量 `DLK_MUSIC_U`；旧 token 已于 2026-12-19 由用户重新扫码覆盖，安全事项关闭；AI 不重写 Git 历史 |
+| 抖音作品归档 | 一个作者一个目录 `<下载根>/<作者目录>/{videos,images,animated}/`；`resolve_author_root_smart()` 改名后认领旧目录（`find_claimed_author_dir`），不新建目录；历史目录已由 `scripts/migrate_author_dirs.py` 并入 `王真乐/`，索引外 65 个文件归位；「文件」页已改为平铺按下载时间倒序（12-19，不再按作者分组） |
 
 ### 产品定位（v1.3 决策，2026-12-06 修订）
 
 - 插件 = 猫爪生态位：只做页面识别/悬停/批量，**不内置下载引擎**。
 - 软件 = 歌单下载器：导入链接解析下载 + 歌单管理 + 本地曲库 + 下载管理界面；**仅自用**。
 - 视频解析使用率低，仅保留「实况图/实况照片」差异化。
-- ~~近期重心全放插件，软件 UI 冻结~~ → **2026-12-06 解冻软件 UI**，本轮重心为软件主界面优化；插件已完成 M5–M8 重构，进入维护 + 收尾真机验收。
+- 软件 UI 已于 2026-12-06 解冻并完成优化，第 5 步「日常循环」机制生效：用户真机使用反馈 → 批量修 → 测试 → 真机复验 → 提交。
 
 ## 2. 文档导航
 
@@ -30,26 +32,30 @@
 | 文档 | 内容 |
 |---|---|
 | [README.md](README.md) | 项目总览、安装/配置/FAQ、三套部署 |
-| [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md)（本文） | 当前状态 + 红线 + 文档导航 |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | 四层架构 + 三套部署判别（部分历史数字过时，以本文为准） |
+| [DEVELOPMENT-INDEX.md](DEVELOPMENT-INDEX.md)（本文） | 当前状态 + 目标与待办 + 红线 + 文档导航 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 四层架构 + 部署判别（部分历史数字过时，以本文为准） |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 环境搭建、加平台、调试、发版（发版流程以 exe 打包为准） |
 | [CHANGELOG.md](CHANGELOG.md) | 更新日志（最可信的现行事实来源，Unreleased 按日期记） |
-| [docs/使用说明.md](docs/使用说明.md) | 新手图文教程。截图已于 2026-12-12 真机重截（4 张，与现行 8765 界面逐一对应） |
-| [docs/拆分server路由-交接文档-2026-12-09.md](docs/拆分server路由-交接文档-2026-12-09.md) | **已完成**：server.py 按域拆分（3967→515 行，15 个域全部拆完，零 `@app` 路由，仅剩中间件/挂载/钩子/静态兜底）；含拆分模式、fastapi 0.141 坑位与踩坑复盘 |
-| [docs/交接文档-Windows交互与一致性优化-2026-12-08.md](docs/交接文档-Windows交互与一致性优化-2026-12-08.md) | 自用一致性优化 6 项清单 + Windows 交互改动全记录（拆 server.py 项已推进，见上行） |
-| [docs/音乐源扩展与批量下载-交接文档-2026-10-17.md](docs/音乐源扩展与批量下载-交接文档-2026-10-17.md) | 音乐源链、死源冷却等历史结论（当时为八级，现为六级回退；含未结 TODO） |
+| [docs/使用说明.md](docs/使用说明.md) | 新手图文教程（截图 2026-12-12 真机重截） |
+| [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md) | UI 规范（token/骨架/组件/响应式/检查清单），附 `docs/ui-guide/images/` 真机截图 |
+| [docs/UI盘点清单-2026-12-16.md](docs/UI盘点清单-2026-12-16.md) | 用户勾选的盘点快照（历史，**不作待办**） |
+| [docs/测试报告/](docs/测试报告/) | 历次全量测试输出；签收口径以最近日期为准（当前：`全量测试-2026-12-23-验收整改*.txt`） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 实为 CLI 退出码约定（0/1/2），非贡献流程 |
 
 ### 归档（仅追溯，切勿当现行）
 
 | 分组 | 内容 |
 |---|---|
-| [archive/planning/](archive/planning/) | 8 份历史计划：PLAN.md、抖音插件与音乐主线（v1.3 决策原文）、下一阶段、功能性方向评估、资源嗅探、插件界面重构、第五轮测试计划、软件主界面优化（2026-12-07 归档） |
-| [archive/handoff/](archive/handoff/) | 7 份交接：MDA 集成、R4、四轮审查、插件阶段、插件界面重构、真机测试 4 问题、软件 UI 优化（2026-12-07 归档）—— **常驻红线已提炼到本文第 3 节** |
-| [archive/reports/](archive/reports/) | 4 份一次性报告：TESTING、性能优化、抖音路线验证、T3 实测 |
+| [archive/2026-12/](archive/2026-12/) | 12 月过程文档 10 份：交接（12-08/12-09）、验收整改（12-12 报告、12-23 清单与报告）、12-18 统一归档计划、12-19 现状清单、12-20/12-27 下一步计划、12-27 整改记录 |
+| [archive/planning/](archive/planning/) | 9 份历史计划：PLAN.md 等、优化建议-2026-12-19（多项已完成）、PLAN-软件主界面优化-2026-12-06 等 |
+| [archive/handoff/](archive/handoff/) | 10 份交接：MDA、R4、四轮审查、插件阶段、UI 优化、打磨路线.txt（12-17 第 0-4 步收尾记录）、音乐源扩展交接文档（2026-10-17）等 |
+| [archive/reports/](archive/reports/) | 7 份一次性报告：TESTING、性能优化、抖音路线验证、T3 实测、验收复验（12-12 两轮）等 |
 | [archive/rejected/](archive/rejected/) | 3 份被否决方向：NAS media-fetch 设计/计划、MDA 集成方案 |
+| [archive/build-logs/](archive/build-logs/) | 12-16 构建日志 5 份 |
+| [archive/misc/](archive/misc/) | 排版预览 html、`抖音.txt` 链接草稿 |
+| [archive/probe/](archive/probe/) | 一次性探针/取证（12-23 收敛，146 个；白名单 12 个留在 `scripts/probe/`） |
 
-## 3. 常驻红线（从归档交接文档提炼，全部现行）
+## 3. 常驻红线（全部现行）
 
 ### 工程提交
 
@@ -57,41 +63,83 @@
 2. 混有非本会话遗留改动时，只提交本次改过的文件，其余留给用户。
 3. 改服务端任意 `.py` → 全量 pytest（`pytest tests/ -q --ignore=tests/test_e2e_full_flow.py --ignore=tests/test_server_entry.py`），跑前退出 exe。
 4. 只动 `extension/` → 跑对应 `scripts/probe/*` + `background.js`/`content.js`/`popup.js` 三套 `node --check`。
-   P2-5 探针留存策略：`scripts/probe/` 下一次性探针归档到 `archive/probe/` 并登记用途；长期保留白名单 = `contract_verify_probe.py`、`pause_resume_probe.py`、`concurrency_fix_probe.py`、`vip_e2e_probe.py`、`home_playing_recognize_probe.py`、`flicker_probe.py`、`ui_merged_probe.py`、`queue_batch_probe.py`、`from_page_upgrade_probe.py`、`round2_fix_probe.py`、`recognition_signals_probe.py`、`switch_no_regress_probe.py`（**2026-12-23 已收敛**：仅白名单 12 个 + README 留在 `scripts/probe/`，其余 146 个一次性探针/取证文件归档到 `archive/probe/` 并登记，见其 README；大产物 `dist_previous_*` 已于 2026-12-12 移出仓库至 `C:\我的仓库\工作空间\项目\downloadkit_历史产物存档\`，可整块搬回）。
+   P2-5 探针留存策略：`scripts/probe/` 下一次性探针归档到 `archive/probe/` 并登记用途；长期保留白名单 = `contract_verify_probe.py`、`pause_resume_probe.py`、`concurrency_fix_probe.py`、`vip_e2e_probe.py`、`home_playing_recognize_probe.py`、`flicker_probe.py`、`ui_merged_probe.py`、`queue_batch_probe.py`、`from_page_upgrade_probe.py`、`round2_fix_probe.py`、`recognition_signals_probe.py`、`switch_no_regress_probe.py`（2026-12-23 已收敛：仅白名单 12 个 + README 留在 `scripts/probe/`，其余 146 个一次性探针/取证归档到 `archive/probe/` 并登记；大产物 `dist_previous_*` 已于 2026-12-12 移出仓库至 `C:\我的仓库\工作空间\项目\downloadkit_历史产物存档\`）。
 5. **probe 绿 ≠ 功能可用**：probe 入口（`/video/{id}` 直接 goto）与用户真实路径（首页精选→点卡片→弹层→全屏）不一致；真机测试只有用户能跑，交付说清结论来自 probe 还是真机；每步单独真机复测，不攒批交付。
 6. Windows 中文文件显式 `encoding='utf-8'`；`PYTHONIOENCODING=utf-8`；禁 PowerShell `Out-File`/`>` 写中文 md；写文件显式 LF；终端 GBK 打不出 emoji 不算失败（把结果写进 UTF-8 文件再读）。
 7. `git status` 假 modified 用 `git diff --quiet` 判；SQLite 连接未释放时删库会 PermissionError；临时脚本/probe 产物用完即删，但**已跟踪的 probe JSON 是历史证据别误删**。
 8. 提交信息：软件 `feat/fix/chore(downloadkit): ...`，插件 `feat/fix(chrome-ext): ...`，文档 `docs: ...`，测试脚本 `test/probe: ...`。
+9. **测试隔离**（12-23/12-27）：测试不得写真实用户环境——日志走 `tests/conftest.py` 的 `_isolate_run_log`（`run._log_path` 收口 `tmp_path`）；演练 `prepare_plugin` 等注册表逻辑必须用 `DOWNLOADKIT_REGISTRY_BASE` 沙箱子键或 `registry_base=`，不碰真实 `NativeMessagingHosts`；隔离用户目录同时设 `HOME` 与 `USERPROFILE`（Windows `Path.home()` 优先读后者）。
+10. **修改 `downloadkit/static/` 任何 CSS/JS 后同步 bump `index.html` 对应 `?v=` 缓存戳**（改 JS 后 `node --check`；CS 改动跑 `tests/test_style_tokens.py` 等定向）。
+11. **发版只发完整版**：不再分精简版/完整版，ffmpeg/ffprobe 随包内置（2026-12-21 拍板）。
 
 ### 插件口径（仍有效部分）
 
-9. 悬停入列：`DWELL_MS=2000`（停 2 秒入列），矩形每 250ms 实时重取 + `RECT_PAD=8`，判定收口在 `content.js`；播放页/弹层不自动入列，只给手动按钮。
-10. 主页主播放器与卡片内预览都用 `xgplayer`，**不能用 `xgplayer` 排除预览**；可靠区分信号是卡片容器特征类。
-11. 扩展 ID 三处一致不改；改 manifest 后用户须在 `edge://extensions` 点「重新加载」；真实端口写 `~/.downloadkit/service.json`（8765→8800 顺延），bridge 读该文件 + 健康探测。
-12. native host manifest 由 `make_manifest.py` 生成别手写；host 必须是 PyInstaller 真 exe（bat 在 CREATE_NO_WINDOW 下起不来）；冻结后 `__file__` 在 `_MEIPASS`，找项目根用 `sys.executable`；拉起命令绝不漏 `run.py`。**注册表隔离（2026-12-23 验收 P1-1）**：验收脚本/测试在真实 Windows 注册表上演练 `prepare_plugin` 时必须隔离 HKCU——设环境变量 `DOWNLOADKIT_REGISTRY_BASE=Software\DownloadKitAcceptance\Sandbox` 或传 `registry_base=`，写/读会落到该子键下，不碰真实 `NativeMessagingHosts` 项；演练结束清理沙箱子键与 `%TEMP%\dlk_launch_accept_*`。同理测试夹具隔离用户目录必须同时设 `HOME` 与 `USERPROFILE`（Windows 的 `Path.home()` 优先读 `USERPROFILE`）。
-13. 服务不可用且带 `imageUrls` 时图文走 `chrome.downloads` 直下兜底，视频无直链必须靠服务。
-14. 抖音签名体系已换代，不能主动驱动分页：走 route 拦截页面自身请求，`has_more=0` 判完整性；登录过期返回 `incomplete/blocked_403`，不谎报成功。
-15. **插件以抖音为主，通用网页有限支持（2026-12-06 起口径收敛）**：插件注入 `<all_urls>` 做抖音页面识别与媒体嗅探；`generic-adapter.js` 仅提取 og/JSON-LD/DOM 语义供展示，通用网页不做跨站通用下载承诺。音乐/通用页面走服务端现有 `/api/song-info` 与 `/api/video` 路由；`/api/agent/tasks/` 端点当前仅实现 `douyin_work`/`douyin_creator`，music/generic 等未支持类型返回明确提示（不静默失败）。任务轮询按登记时的 `options.pollPath` 选 `/api/download/`、`/api/video/`、`/api/agent/tasks/` 之一。前端工具端直角 MD3。
+12. 悬停入列：`DWELL_MS=2000`（停 2 秒入列），矩形每 250ms 实时重取 + `RECT_PAD=8`，判定收口在 `content.js`；播放页/弹层不自动入列，只给手动按钮。
+13. 主页主播放器与卡片内预览都用 `xgplayer`，**不能用 `xgplayer` 排除预览**；可靠区分信号是卡片容器特征类。
+14. 扩展 ID 三处一致不改；改 manifest 后用户须在 `edge://extensions` 点「重新加载」；真实端口写 `~/.downloadkit/service.json`（8765→8800 顺延），bridge 读该文件 + 健康探测。
+15. native host manifest 由 `make_manifest.py` 生成别手写；host 必须是 PyInstaller 真 exe（bat 在 CREATE_NO_WINDOW 下起不来）；冻结后 `__file__` 在 `_MEIPASS`，找项目根用 `sys.executable`；拉起命令绝不漏 `run.py`。
+16. 服务不可用且带 `imageUrls` 时图文走 `chrome.downloads` 直下兜底，视频无直链必须靠服务。
+17. 抖音签名体系已换代，不能主动驱动分页：走 route 拦截页面自身请求，`has_more=0` 判完整性；登录过期返回 `incomplete/blocked_403`，不谎报成功。
+18. **插件以抖音为主，通用网页有限支持（2026-12-06 起口径收敛）**：插件注入 `<all_urls>` 做抖音页面识别与媒体嗅探；`generic-adapter.js` 仅提取 og/JSON-LD/DOM 语义供展示，通用网页不做跨站通用下载承诺。音乐/通用页面走服务端现有 `/api/song-info` 与 `/api/video` 路由；`/api/agent/tasks/` 端点当前仅实现 `douyin_work`/`douyin_creator`，music/generic 等未支持类型返回明确提示（不静默失败）。任务轮询按登记时的 `options.pollPath` 选 `/api/download/`、`/api/video/`、`/api/agent/tasks/` 之一。前端工具端直角 MD3。
 
 ### 音乐/下载口径
 
-15. 320k 口径（2026-12-08 变更）：网易云**已登录**时走 VIP 官方直链（MDA `vip_download()` 不带 `--anonymous`），默认 `mp3_320`，实测 ffprobe 真 320000；未登录/其它平台仍拿不到真 320k。版本一致与 320k 互斥；转码 320k 必须 ffprobe 实测标注，不谎报。`music.vip_enabled` 默认 true。
-16. MDA（GPL-3.0）只能子进程调用，不得移植代码；未安装/未登录优雅降级。「去 MDA」旧决策已被 VIP 直链推翻 —— 主线现在是「VIP 级走 MDA 子进程、普通级走自研源链」（见 `CHANGELOG.md` 2026-12-08）。
-17. 时长不能单独判版本（不同录音差可达 ±92s），须配合专辑+版本标记；MDA `auth_status` 不可靠，直接测 `stream()`。
+19. 320k 口径（2026-12-08 变更）：网易云**已登录**时走 VIP 官方直链（MDA `vip_download()` 不带 `--anonymous`），默认 `mp3_320`，实测 ffprobe 真 320000；未登录/其它平台仍拿不到真 320k。版本一致与 320k 互斥；转码 320k 必须 ffprobe 实测标注，不谎报。`music.vip_enabled` 默认 true。
+20. MDA（GPL-3.0）只能子进程调用，不得移植代码；未安装/未登录优雅降级。「去 MDA」旧决策已被 VIP 直链推翻 —— 主线是「VIP 级走 MDA 子进程、普通级走自研源链」。
+21. 时长不能单独判版本（不同录音差可达 ±92s），须配合专辑+版本标记；MDA `auth_status` 不可靠，直接测 `stream()`。
+22. 自动补下只重试**临时性错误**（白名单 `classify_download_error()`）；永久错误（登录失效、会员/试听限制、无效链接、解析不到、不支持格式）不自动重试；不得并行化下载回退链（保持平台→gequbao→kuwo→kugou→soda→yt-dlp 串行）。
 
 ### 双版本号口径
 
-18. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.1 = `pyproject.toml` / cli / index.html / installer。两套独立，别混。
+23. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.1 = `pyproject.toml` / cli / index.html / installer。两套独立，别混；改版本号跑 `tests/test_version_sync.py`。
 
 ### 软件 UI 口径（2026-12-07 收工）
 
-19. **UI 已全量 MD3 化**，统一走 `downloadkit/static/css/main.css` 的 token 体系：字号用 `--md-font-*`（不能套简写的用 `--md-fs-*`），形状/间距/动效/层级一律 token；改控件优先「渐进增强」——原生 `<select>`/`<input>` 留 DOM 当数据源（视觉隐藏），前面挂 chip 组 / 数字 stepper，写回原生并派发 `change`，业务逻辑零改动。
-20. **视频下载统一走浏览器插件**：客户端资源解析页只保留单条链接解析（抖音/B站/YouTube/小红书），盗版影视站的「展开选集」弹窗及 `/api/video/episodes` 端点已删；`episodes.py` 与 CLI `-e/--episodes` 属独立能力，保留。
-21. 预览机制：`scripts/dev_preview_server.py` 起在 `127.0.0.1:8800`（只读 static、无业务 API），改 UI 刷新即看；**8800 无后端**，登录态/队列等报错属正常，真实数据看 8765 或重新打包 exe。UI 效果最终须在打包版真机确认。
+24. **UI 已全量 MD3 化**，统一走 `downloadkit/static/css/main.css` 的 token 体系：字号用 `--md-font-*`（不能套简写的用 `--md-fs-*`），形状/间距/动效/层级一律 token；改控件优先「渐进增强」——原生 `<select>`/`<input>` 留 DOM 当数据源（视觉隐藏），前面挂 chip 组 / 数字 stepper，写回原生并派发 `change`，业务逻辑零改动。订阅页私有样式早已并入 `main.css`（`subscriptions.css` 已删）。
+25. **视频下载统一走浏览器插件**：客户端资源解析页只保留单条链接解析（抖音/B站/YouTube/小红书），盗版影视站「展开选集」弹窗与 `/api/video/episodes` 端点已删；`episodes.py` 与 CLI `-e/--episodes` 属独立能力，保留。
+26. 预览机制：`scripts/dev_preview_server.py` 起在 `127.0.0.1:8800`（只读 static、无业务 API），改 UI 刷新即看；**8800 无后端**，登录态/队列等报错属正常，真实数据看 8765 或重新打包 exe。UI 效果最终须在打包版真机确认。
 
 ### 无构建前端：全局函数命名与加载顺序（2026-12-09 约定）
 
-22. `downloadkit/static/` 是无构建的手写前端：每个 JS 都是普通 `<script>`，文件内的 `function`/`var` 全是**页面级全局变量**，跨文件直接互调。两条硬约定：
-    - **新增全局函数一律加 `ui` / `dk` 前缀**（如 `uiContextMenu`、`uiConfirm`、`dkOpenPath`），避免和别的模块撞名；曾因 `refreshQueue` 这类通用名被迫改名。局部逻辑用 IIFE 或块内 `var` 收住，别往全局丢。
+27. `downloadkit/static/` 是无构建的手写前端：每个 JS 都是普通 `<script>`，文件内的 `function`/`var` 全是**页面级全局变量**，跨文件直接互调。两条硬约定：
+    - **新增全局函数一律加 `ui` / `dk` 前缀**（如 `uiContextMenu`、`uiConfirm`、`dkOpenPath`），避免和别的模块撞名。局部逻辑用 IIFE 或块内 `var` 收住，别往全局丢。
     - **加载顺序即依赖顺序**：`index.html` 底部脚本按 utils → unified → music → resource → files → queue → settings → 各登录 → audio-player → subscriptions → collections → help → app 依次加载；被依赖的工具（`$` / `$$` / `api` / `toast` / `uiContextMenu`）必须在 `utils.js` 里先定义，调用方只能出现在其后的脚本。新增脚本要插在依赖之后、依赖它的脚本之前，并同步 bump `?v=` 缓存戳。
     - 跨文件引用某个全局函数前，先在 `utils.js`/`index.html` 确认它已定义且加载顺序在前；不确定的通用名先搜全仓再定，宁可加前缀也别覆盖。`node --check` 只查语法，撞名/顺序错只有真机加载才暴露。
+
+## 4. 当前目标与待办（2026-12-31 对齐，唯一目标来源）
+
+> 历史目标已收口：`archive/planning/优化建议-2026-12-19.md`、`archive/handoff/打磨路线.txt`、`archive/2026-12/` 各计划与整改记录里的条目**不再逐一追认**，统一以下表为准。
+
+### 进行中（P0：下一轮开工先做）
+
+| # | 事项 | 现状 / 下一步 |
+|---|---|---|
+| 0.1 | **12-27 工作区改动统一验证并提交** | 工作区有 26 个已修改文件 + 5 个未跟踪文件（三阶段代码与测试、P3-3 测试日志隔离、自动更新缓存/退避/SHA256 重试、CHANGELOG/文档）。下一步：退出 exe → 跑全量 pytest（红线 3 口径）→ 跑 `test_e2e_full_flow.py` → 前端 `node --check` 改过的 JS → 逐文件提交（代码 / 测试 / 文档分笔），确认数字后再把 `CHANGELOG` 里三阶段的「尚未统一跑全量」备注改成实测结果 |
+| 0.2 | **决定是否重打包发版** | `dist/` 目前仍是 12-23 构建的 0.9.1，不含 12-27 改动。0.1 提交并验证通过后，跑 `build/build-release.ps1` 出 0.9.2（或按需 0.9.1 重打），更新 `dist/`、`.sha256`、`BUILD_INFO.json`、GitHub Release（若发布）；插件 0.5.2 无需动 |
+
+### 待办（需真机/外部条件，择机）
+
+| # | 事项 | 依赖 / 说明 |
+|---|---|---|
+| 1.1 | 大歌单 / 真实弱网真机压测 | 需真实公开歌单链接（几十首）与可控网络；记录字段见 `archive/2026-12/整改记录-2026-12-27.md` §3；不得用 mock 结果代替真机验收 |
+| 1.2 | 网易云扫码登录成功后二维码不消失 | 用户 2026-12-19 拍板**暂不修改，仅记录**；改前需先复现并确认触发条件 |
+| 1.3 | 用户自己 Edge 档插件确认 | 在 `edge://extensions` 对本地扩展点一次「重新加载」升到 v0.5.2（MV3 硬限制，程序无法代劳）；顺带确认 native host 被浏览器唤起自动拉起桌面软件这条路径（探针独立实例不等于用户档） |
+| 1.4 | 重复文件只读扫描（优化建议 7） | 锦上添花，未排期；只报告不自动删 |
+
+### 已完成收口（不再当待办）
+
+- 打磨路线第 0–5 步（12-17 第 0–4 步收尾，第 5 步日常循环已进入）
+- 优化建议-2026-12-19：安全收尾（旧 token 已重新扫码覆盖）、拆超大单文件（cli/douyin/douyin_browser 均已拆包）、登录态失效预警与自动重试（12-27 升级为分平台隔离 + 精准补跑）、设置项生效徽标修正、多源检索并发（12-27 补超时与冷却）。第 5 条「打包瘦身」于 12-21 改为只发完整版，原双版本方案作废
+- 2026-12-23 验收整改 P1-1 / P2-1 / P2-2 / P3-1 / P3-2（甲方复验通过）及 P3-3、更新限流/校验和（12-27 完成，待 0.1 统一验证）
+- 2026-12-20/21 M1–M4（队列持久化、自动更新、剪贴板+右键、ffmpeg 完整版随包）与 M5 验收
+- 2026-12-27 三阶段功能开发（订阅登录态分平台隔离、失败自动补下、多源检索超时冷却）——代码完成，待 0.1 验证提交
+
+### 明确不做 / 已作废（边界，勿再提）
+
+- 精简版/完整版双版本发布（2026-12-21 用户拍板只发完整版）
+- 插件上架 Chrome Web Store / Edge Add-ons（M6，暂缓，不注册账号不产生费用）
+- NAS 多容器版（2026-12-09 已删）、NAS media-fetch、MDA 集成方案（`archive/rejected/`）
+- 「去 MDA」旧决策（被 VIP 官方直链推翻）
+- 重写 Git 历史清理旧网易云 token（用户拍板不管，且 token 已作废）
+- 作者改名后重命名已建作者目录 / 兜底目录 `author_<...>` 改名（会破坏作品索引旧路径）
+- 不接管浏览器普通文件下载；不做手机发链接到电脑、下载后流水线、订阅追更中心、媒体库整理、其他新平台（12-20 计划边界）

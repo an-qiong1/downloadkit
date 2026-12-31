@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """把作品索引里散落在旧目录的抖音文件统一迁到「作者目录」下。
 
-口径（见 docs/统一归档计划-2026-12-18.md）：
+口径（见 archive/2026-12/统一归档计划-2026-12-18.md）：
   <下载根>/<作者目录>/{videos,images,animated}/...
 作者目录用 batch_adapter.resolve_author_dir 算（昵称优先、sec_uid 兜底），
 昵称从 subscriptions.db 的 creators 表取。
