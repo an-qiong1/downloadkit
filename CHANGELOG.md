@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+### 移除：资源管理器右键菜单（2026-12-31）
+
+- 用户拍板整条移除（前后端 + 本机注册表），剪贴板感知与设置里的「识别剪贴板里的媒体链接」保留
+- 删除 `downloadkit/shell_integration.py`（HKCU 四键读写、动作队列）；`open_in_explorer()` 迁到 `downloadkit/explorer.py`，继续供订阅页「打开作者文件夹」使用
+- 路由：`routes/clipboard_shell.py` 收敛为 `routes/clipboard.py`，删除 `/api/shell/action|pending|open` 与右键专用 `/api/clipboard/read`；`routes/settings.py` 删保存时写 HKCU 的逻辑；`server.py` 删启动时同步 HKCU；`utils.py` 默认配置删 `system_context_menu`
+- `run.py` 删 `--open-path` / `--download-clipboard` 解析、动作转发与启动入队；`_notify_existing_instance_failure()` 去掉 `action_failed` 参数（窗口唤醒与旧版 404 提示保留）
+- 前端：`static/js/clipboard-shell.js` 收敛为 `clipboard.js`（仅剪贴板轻提示）；`index.html` 删「资源管理器右键菜单」开关并更新 `settings.js`/`clipboard.js` 缓存戳（20261231a）；`settings.js` 删读取/保存/恢复默认三处引用；`clipboard_monitor.read_current_suggestion()` 一并删除
+- 本机清理：删除 HKCU 四个 `DownloadKit` 菜单键（`Software\Classes` 复查无残留）；`~/.downloadkit/config.toml` 写入 `system_context_menu = false` 作保底（旧版 exe 启动时读到会清理而不再写回）
+- 测试：删除 `tests/test_shell_integration.py`、`tests/test_clipboard_shell_routes.py`，新增 `tests/test_open_in_explorer.py`（5 项）与 `tests/test_clipboard_routes.py`（11 项）；同步 `test_clipboard_monitor.py` / `test_launch_experience.py` / `test_control_modes.py`（开关 7→6 处）
+- **验证**：全量主套件 **2611 passed / 6 skipped**（143.97s），`test_e2e_full_flow.py` **38 passed**（104.59s）；改动的 JS `node --check` 与 Python `py_compile` 通过；报告 `docs/测试报告/全量测试-2026-12-31-移除右键菜单*.txt`
+
 ### 订阅登录态分平台隔离 + 失败任务自动补下 + 多源检索超时冷却（2026-12-27）
 
 - **订阅登录态分平台隔离（阶段一）**：`subscription_service.check_all()` 新增 `only_sec_uids` 过滤与每轮最多一次的抖音登录态探测（`_probe_douyin_login`）；抖音登录失效不再中断整轮，B 站 / YouTube 照常检查，被挡的抖音创作者只记录 `login_blocked`（`sec_uid` / `nickname` / `platform`），不污染 `last_checked` / 基线；`poller` 新增 `login_blocked` / `login_blocked_count` / `login_retry_pending`，`on_login_success()` 只补跑被挡创作者，补跑遇登录窗口/锁跳过时保留待补跑标记（最长 60s）；全局预警条与订阅状态区文案同步。

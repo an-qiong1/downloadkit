@@ -32,7 +32,6 @@
 - **我的歌单**：收藏歌单，一键批量下载
 - **自动更新**：打包版在「设置 → 关于 → 软件更新」检查新版本、下载校验后重启替换（旧版备份为 `.old`）；启动时默认延迟自动检查，可在「启动行为」关闭；源码模式仅提示/打开发布页，不改仓库文件
 - **剪贴板感知**：复制抖音/B站/YouTube/小红书/网易云/QQ音乐/酷狗/汽水歌单等链接后，桌面右下角轻提示「立即下载 / 忽略」，确认后才解析；无关文本不提示、不落盘
-- **资源管理器右键**：文件/文件夹右键「用 DownloadKit 打开所在位置/打开」，桌面与文件夹空白处右键「用 DownloadKit 下载剪贴板链接」（仅 HKCU，无需管理员；设置里可一键关闭清理）
 
 **体验与环境**
 
@@ -189,7 +188,8 @@ downloadkit/              # 核心 Python 包
 ├── poller.py             # 定时检查（间隔 / 每天时刻 + 抖动 + 退避）
 ├── download_queue.py / queue_persistence.py  # 下载队列、失败自动补下、队列持久化
 ├── updater.py / ffmpeg_manager.py            # 自动更新、ffmpeg 解析与兜底
-├── clipboard_monitor.py / shell_integration.py  # 剪贴板感知、HKCU 系统右键
+├── clipboard_monitor.py  # 剪贴板感知（复制链接后轻提示）
+├── explorer.py           # 在资源管理器打开/定位（订阅页「打开作者文件夹」）
 ├── plugin_installer.py   # 桌面版一键准备浏览器插件 / native host
 ├── motion_photo.py       # 实况照片生成
 ├── history.py            # 下载历史（SQLite）
@@ -390,6 +390,10 @@ MIT License
 ## 更新日志
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)（Unreleased 按日期记，最可信）。近期摘要：
+
+### 2026-12-31（未发版）
+
+- 移除资源管理器右键菜单（前后端 + 本机 HKCU 注册表清理）；剪贴板感知保留
 
 ### 2026-12-27（已提交，待重打包发版）
 

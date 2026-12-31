@@ -10,8 +10,8 @@
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。2026-12-07 用户确认 UI 收工；12-18~19 完成设置页结构重做、一屏一个标题、首屏示例引导、失败胶囊换行、弹窗样式统一、芯片触控区 32px、文件页改平铺按时间倒序。规范见 [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md)（带真机截图） |
 | 软件 | v0.9.1（`pyproject.toml` / cli / index.html / installer 口径）。0.9.1 为审查修复版（19 个 bug，`2c4a018a`）。12-27 三阶段与更新整改已统一验证并提交（2026-12-31），**尚未重打包**，见 §4 |
 | 浏览器插件 | v0.5.2（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；含 native host `hello` 握手；抖音页面识别/悬停/批量，通用网页仅有限识别/媒体嗅探；agent 端点仅支持抖音；native host 在 `native-host/`；分发包 `dist/DownloadKit_Plugin_v0.5.2_portable.zip` |
-| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准：**2026-12-31 三阶段收口**（主套件 2671 passed / 6 skipped + `test_e2e_full_flow.py` 38 passed = 2709 passed / 6 skipped） |
-| 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知 + HKCU 系统右键（`clipboard_monitor.py` / `shell_integration.py`）、ffmpeg 随包内置（只发完整版） |
+| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准：**2026-12-31 移除右键菜单**（主套件 2611 passed / 6 skipped + `test_e2e_full_flow.py` 38 passed = 2649 passed / 6 skipped） |
+| 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知（`clipboard_monitor.py`；资源管理器右键菜单已于 2026-12-31 移除）、ffmpeg 随包内置（只发完整版） |
 | 订阅 / 搜索 / 自动补下 | 12-27 三阶段开发完成并已提交（2026-12-31 统一验证）：① 订阅登录态分平台隔离 + 登录后只补跑被挡创作者；② 失败任务白名单自动补下（最多 2 次，歌单批次同样复用）；③ 多源检索单源 3.8s 超时 + 故障源 60s 冷却。设计与实施记录见 [archive/2026-12/下一步开发计划-2026-12-27.md](archive/2026-12/下一步开发计划-2026-12-27.md) |
 | 插件真机闭环 | 2026-12-18 已端到端验通（真实 Edge + 插件 v0.5.1 探针）：B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」；抖音真视频首次验通。用户自己 Edge 档仍需手动「重新加载」（MV3 硬限制） |
 | 下载引擎 | 沿用 yt-dlp，不自研；音乐走六级回退（VIP 直链另计）（平台直链→gequbao→kuwo→kugou→soda→yt-dlp），itzo/migu 已作死源移除（文件仍在 `platforms/`，不在回退链） |
@@ -39,7 +39,7 @@
 | [docs/使用说明.md](docs/使用说明.md) | 新手图文教程（截图 2026-12-12 真机重截） |
 | [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md) | UI 规范（token/骨架/组件/响应式/检查清单），附 `docs/ui-guide/images/` 真机截图 |
 | [docs/UI盘点清单-2026-12-16.md](docs/UI盘点清单-2026-12-16.md) | 用户勾选的盘点快照（历史，**不作待办**） |
-| [docs/测试报告/](docs/测试报告/) | 历次全量测试输出；签收口径以最近日期为准（当前：`全量测试-2026-12-31-三阶段收口*.txt`） |
+| [docs/测试报告/](docs/测试报告/) | 历次全量测试输出；签收口径以最近日期为准（当前：`全量测试-2026-12-31-移除右键菜单*.txt`） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 实为 CLI 退出码约定（0/1/2），非贡献流程 |
 
 ### 归档（仅追溯，切勿当现行）
@@ -129,6 +129,7 @@
 
 - 打磨路线第 0–5 步（12-17 第 0–4 步收尾，第 5 步日常循环已进入）
 - 优化建议-2026-12-19：安全收尾（旧 token 已重新扫码覆盖）、拆超大单文件（cli/douyin/douyin_browser 均已拆包）、登录态失效预警与自动重试（12-27 升级为分平台隔离 + 精准补跑）、设置项生效徽标修正、多源检索并发（12-27 补超时与冷却）。第 5 条「打包瘦身」于 12-21 改为只发完整版，原双版本方案作废
+- 2026-12-31 移除资源管理器右键菜单整条链路（`shell_integration.py` 删除、`open_in_explorer` 迁 `explorer.py`、`/api/shell/*` 与 `/api/clipboard/read` 删除、`--open-path/--download-clipboard` 删除、设置开关删除、本机 HKCU 四键清理）；剪贴板感知保留
 - 2026-12-31 12-27 批次统一验证并提交：全量主套件 2671 passed / 6 skipped + e2e 38 passed（合计 2709 passed / 6 skipped），报告 `docs/测试报告/全量测试-2026-12-31-三阶段收口*.txt`
 - 2026-12-23 验收整改 P1-1 / P2-1 / P2-2 / P3-1 / P3-2（甲方复验通过）及 P3-3、更新限流/校验和（12-27 完成，2026-12-31 统一验证通过）
 - 2026-12-20/21 M1–M4（队列持久化、自动更新、剪贴板+右键、ffmpeg 完整版随包）与 M5 验收
@@ -136,6 +137,7 @@
 
 ### 明确不做 / 已作废（边界，勿再提）
 
+- 资源管理器右键菜单（2026-12-31 用户拍板整条移除，前后端与本机注册表已清，不再恢复）
 - 精简版/完整版双版本发布（2026-12-21 用户拍板只发完整版）
 - 插件上架 Chrome Web Store / Edge Add-ons（M6，暂缓，不注册账号不产生费用）
 - NAS 多容器版（2026-12-09 已删）、NAS media-fetch、MDA 集成方案（`archive/rejected/`）
