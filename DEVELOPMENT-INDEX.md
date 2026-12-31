@@ -39,6 +39,7 @@
 | [docs/使用说明.md](docs/使用说明.md) | 新手图文教程（截图 2026-12-12 真机重截） |
 | [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md) | UI 规范（token/骨架/组件/响应式/检查清单），附 `docs/ui-guide/images/` 真机截图 |
 | [docs/UI盘点清单-2026-12-16.md](docs/UI盘点清单-2026-12-16.md) | 用户勾选的盘点快照（历史，**不作待办**） |
+| [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md) | 方案 A：pywebview「去 Web 味」微调计划（T1–T4，待执行；见 §4 排期） |
 | [docs/测试报告/](docs/测试报告/) | 历次全量测试输出；签收口径以最近日期为准（当前：`全量测试-2026-12-31-移除右键菜单*.txt`） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 实为 CLI 退出码约定（0/1/2），非贡献流程 |
 
@@ -115,6 +116,20 @@
 | # | 事项 | 现状 / 下一步 |
 |---|---|---|
 | 0.1 | **决定是否重打包发版** | `dist/` 目前仍是 12-23 构建的 0.9.1，不含 12-27 改动。12-27 批次已于 2026-12-31 统一验证并提交，下一步：跑 `build/build-release.ps1` 出 0.9.2（或按需 0.9.1 重打），更新 `dist/`、`.sha256`、`BUILD_INFO.json`、GitHub Release（若发布）；插件 0.5.2 无需动 |
+
+### 排期中（P1：方案 A「去 Web 味」，计划见 [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md)）
+
+> 2026-12-31 纳入总纲；用户自写计划，**待执行**（另一窗口测试中，暂不动工）。每完成一个任务单独 commit，勾选原文档里的 `[ ]`；T1–T4 全部完成后统一跑全量 + e2e 并覆盖 `0.1` 的重打包发版。
+
+| 任务 | 内容 | 主要文件 | 状态 |
+|---|---|---|---|
+| T1 | 端口复用 + 僵尸进程兜底清理（`SO_REUSEADDR`、`_force_kill_port`、`psutil`） | `run.py`、`pyproject.toml` | 待执行 |
+| T2 | 托盘菜单加「彻底退出」，区分隐藏与退出 | `run.py` | 待执行 |
+| T3 | 前端去 Web 味三件套：系统字体栈、禁默认右键菜单、无边框 + 自定义标题栏 | `main.css`、`index.html`、`app.js`、`run.py` | 待执行 |
+| T4 | 启动加速（`httptools`、`WebView.preload()` 预热） | `run.py`、`pyproject.toml` | 待执行 |
+
+- 顺序 T1 → T2 → T3 → T4；方案 B（Tauri 重写）仅在方案 A 验收后仍有硬痛点时再评估，不排期。
+- 注意：T3 改 `static/` 需同步 bump `?v=` 缓存戳；T1/T2/T4 改 `run.py` 需按红线 3 跑全量 pytest（带 `--basetemp` 纯 ASCII 新目录）。
 
 ### 待办（需真机/外部条件，择机）
 

@@ -1,0 +1,96 @@
+# 方案 A：pywebview「去 Web 味」微调计划
+
+> 目标：在不换架构、不学新语言前提下，让 DownloadKit 桌面版体感更接近原生 Windows 软件。
+> 预计工时：8–12 小时（分 4 个独立小任务，可逐个验收）
+
+---
+
+## 任务清单（按 ROI 排序）
+
+### T1. 端口复用 + 僵尸进程兜底清理（立竿见影，解决「端口关不掉」）
+- [ ] `find_available_port()` 加 `SO_REUSEADDR`
+- [ ] `uvicorn.Config` 传 `socket_options=[(SOL_SOCKET, SO_REUSEADDR, 1)]`
+- [ ] 新增 `_force_kill_port(port)` 用 `psutil` 杀掉同名进程占用的监听端口
+- [ ] `pyproject.toml` desktop extra 加 `psutil>=5.9`
+- [ ] 验收：强杀进程后再启动，端口秒复用，无「Address already in use」
+
+### T2. 托盘菜单加「彻底退出」，明确区分「隐藏」与「退出」
+- [ ] `_start_tray()` 的 `pystray.Menu` 新增 `MenuItem("彻底退出", _quit)`
+- [ ] `_quit()` 已有 `really_quit=True + window.destroy()`，复用即可
+- [ ] `_on_closing()` 逻辑不变：托盘模式下关闭=隐藏；用户想退出必须点托盘「彻底退出」
+- [ ] 验收：托盘图标右键菜单有「彻底退出」，点击后进程彻底消失、端口释放
+
+### T3. 前端「去 Web 味」三件套
+- [ ] **系统字体栈**：`css/main.css` 根变量 `--font-sys` 强制 `Microsoft YaHei UI` / `Segoe UI` / `system-ui`
+- [ ] **禁用默认右键菜单**：`document.addEventListener('contextmenu', e => e.preventDefault())`，输入框/歌词区 `stopPropagation()` 放行原生菜单
+- [ ] **无边框 + 自定义标题栏**：
+  - `run.py` `create_window(frameless=True, easy_drag=True)`
+  - `index.html` 顶部加自定义标题栏（应用图标、标题、最小化/最大化/关闭三按钮）
+  - 按钮调 `pywebview.api.window_minimize()` 等暴露的原生方法
+- [ ] 验收：字体像系统原生、右键不再出网页菜单、窗口可拖拽/最大化/最小化、标题栏无浏览器感
+
+### T4. 启动加速
+- [ ] `pyproject.toml` desktop extra 加 `httptools>=0.6`
+- [ ] `uvicorn.Config(http="httptools", loop="asyncio", lifespan="on")`
+- [ ] `webview.WebView.preload()` 在 `webview.start()` 前调用（预热 WebView2 进程）
+- [ ] 验收：冷启动从 ~3s 降到 ~1.5s（主观体感「点击即开」）
+
+---
+
+## 依赖变更汇总
+
+```toml
+# pyproject.toml [project.optional-dependencies] desktop
+desktop = [
+    "pywebview>=5.0",
+    "pystray>=0.19",
+    "Pillow>=10.0",
+    "psutil>=5.9",      # T1 僵尸进程清理
+    "httptools>=0.6",   # T4 uvicorn 加速
+]
+```
+
+---
+
+## 文件改动范围（最小集）
+
+| 文件 | 涉及任务 |
+|---|---|
+| `run.py` | T1、T2、T4（端口选取、uvicorn 配置、托盘菜单、预热） |
+| `pyproject.toml` | T1、T4（新增依赖） |
+| `downloadkit/static/css/main.css` | T3（字体栈） |
+| `downloadkit/static/index.html` | T3（自定义标题栏结构） |
+| `downloadkit/static/js/app.js` | T3（标题栏按钮绑定、右键菜单拦截） |
+
+---
+
+## 验收标准（Definition of Done）
+
+1. **端口零残留**：任务管理器强杀后立即重启，无需等待 2 分钟
+2. **退出可控**：托盘右键有「彻底退出」，点击后进程树干净消失
+3. **视觉原生**：字体、右键菜单、标题栏、拖拽行为均与系统原生应用一致
+4. **启动提速**：冷启动主观「点击即开」，日志 `webview.start()` 返回 < 1.5s
+
+---
+
+## 后续展望（方案 B：Tauri 重写）
+
+若方案 A 验收后仍不满意，再评估 Tauri 迁移：
+- 前端构建产物复用（Vite → `dist/`），仅后端换 Rust
+- 平台适配层两条路：① 核心算法移植 Rust crate ② `sidecar` 打包 Python 子进程 JSON-RPC 通信
+- 预计投入：2–3 周学习期 + 40–60 小时迁移体力活
+- 触发条件：方案 A 完成后，仍有「启动慢/内存占用高/无法实现某原生特性」等硬性痛点
+
+---
+
+## 执行顺序建议
+
+```
+T1 → T2 → T3 → T4
+```
+每个任务独立可跑、独立可验收，做完一个 `git commit` 推进。
+
+---
+
+*创建时间：2026-12-31*
+*状态：待执行（另一窗口测试中，暂不开发）；已纳入 [DEVELOPMENT-INDEX.md](../DEVELOPMENT-INDEX.md) §4 排期*
