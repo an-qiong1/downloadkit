@@ -1,0 +1,151 @@
+"""方案 A「去 Web 味」微调测试（docs/PLAN_NATIVE_FEEL_A.md）。
+
+T1 端口残留清理 / T2 托盘彻底退出 / T3 无边框标题栏 / T4 启动加速。
+全部走 monkeypatch，不启动真实服务、不弹真实窗口。
+"""
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_run():
+    spec = importlib.util.spec_from_file_location("dk_run_native", ROOT / "run.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def run_mod():
+    return _load_run()
+
+
+# ======================================================================
+# T1 端口残留清理
+# ======================================================================
+
+
+def test_is_own_process_matches_self_only():
+    """只认自己人：DownloadKit*.exe 或 python 跑 run.py；别的程序不能误杀。"""
+    assert _load_run()._is_own_process("DownloadKit_v0.9.1.exe", r"D:\app\DownloadKit_v0.9.1.exe")
+    assert _load_run()._is_own_process("python.exe", r"C:\...\python.exe C:\...\run.py --headless")
+    assert not _load_run()._is_own_process("python.exe", r"C:\...\python.exe scripts\dev_preview_server.py")
+    assert not _load_run()._is_own_process("nginx.exe", "nginx -g daemon off")
+    assert not _load_run()._is_own_process("", "")
+
+
+class _FakeAddr:
+    def __init__(self, port):
+        self.port = port
+
+
+class _FakeConn:
+    def __init__(self, pid, port, status="LISTEN"):
+        self.pid = pid
+        self.status = status
+        self.laddr = _FakeAddr(port)
+
+
+class _FakeProc:
+    def __init__(self, pid, name, cmdline="", children=None):
+        self.pid = pid
+        self._name = name
+        self._cmdline = cmdline
+        self._children = children or []
+        self.killed = False
+
+    def name(self):
+        return self._name
+
+    def cmdline(self):
+        return [self._cmdline] if self._cmdline else []
+
+    def children(self, recursive=False):
+        return list(self._children)
+
+    def kill(self):
+        self.killed = True
+
+
+class _FakePsutil:
+    CONN_LISTEN = "LISTEN"
+
+    def __init__(self, conns, procs):
+        self._conns = conns
+        self._procs = procs
+
+    def net_connections(self, kind="inet"):
+        return self._conns
+
+    def Process(self, pid):
+        return self._procs[pid]
+
+    def wait_procs(self, procs, timeout=None):
+        return procs, []
+
+
+def test_force_kill_port_kills_own_and_skips_others(run_mod, monkeypatch):
+    """占端口的自己人被杀；其他程序的 pid 只记日志不动。"""
+    import sys
+
+    child = _FakeProc(901, "DownloadKit.exe")
+    me_proc = _FakeProc(900, "DownloadKit_v0.9.1.exe", children=[child])
+    other = _FakeProc(777, "nginx.exe", "nginx -g daemon off")
+    fake = _FakePsutil(
+        [_FakeConn(900, 8765), _FakeConn(777, 8765), _FakeConn(900, 8800)],
+        {900: me_proc, 777: other},
+    )
+    logs = []
+    monkeypatch.setitem(sys.modules, "psutil", fake)
+    monkeypatch.setattr(run_mod, "log", logs.append)
+
+    killed = run_mod._force_kill_port(8765)
+
+    assert killed == [900]
+    assert me_proc.killed and child.killed
+    assert not other.killed
+    assert any("不处理" in line and "nginx" in line for line in logs), logs
+
+
+def test_force_kill_port_skips_self_pid(run_mod, monkeypatch):
+    """自己进程绝不能被自己杀掉（虽然正常不该出现在监听列表里）。"""
+    import os
+    import sys
+
+    own = _FakeProc(os.getpid(), "DownloadKit.exe")
+    fake = _FakePsutil([_FakeConn(os.getpid(), 8765)], {os.getpid(): own})
+    monkeypatch.setitem(sys.modules, "psutil", fake)
+    monkeypatch.setattr(run_mod, "log", lambda m: None)
+
+    assert run_mod._force_kill_port(8765) == []
+    assert not own.killed
+
+
+def test_force_kill_port_degrades_without_psutil(run_mod, monkeypatch):
+    """没有 psutil 时不抛异常，返回空列表（调用方继续顺延端口）。"""
+    import builtins
+    import sys
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *a, **k):
+        if name == "psutil":
+            raise ImportError("no psutil")
+        return real_import(name, *a, **k)
+
+    monkeypatch.delitem(sys.modules, "psutil", raising=False)
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    monkeypatch.setattr(run_mod, "log", lambda m: None)
+
+    assert run_mod._force_kill_port(8765) == []
+
+
+def test_psutil_declared_in_desktop_extra():
+    """pyproject 的 desktop extra 必须带 psutil，否则打包后兜底直接失效。"""
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    desktop = text.split("desktop = [", 1)[1].split("]", 1)[0]
+    assert "psutil" in desktop

@@ -38,6 +38,8 @@ desktop = [
     # Pillow 渲染图标，所以两个一起声明，单装 desktop 这个 extra 就能用。
     "pystray>=0.19",
     "Pillow>=10.0",
+    # 端口残留进程兜底清理（run.py _force_kill_port）
+    "psutil>=5.9",
 ]
 douyin = [
     "playwright>=1.40",

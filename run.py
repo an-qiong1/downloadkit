@@ -416,6 +416,78 @@ def find_available_port(start_port: int = 8765, max_port: int = 8800) -> int:
     raise RuntimeError(f"No available port in {start_port}-{max_port}")
 
 
+def _is_own_process(name: str, cmdline: str) -> bool:
+    """残留进程是不是 DownloadKit 自己（打桩给单测）。
+
+    两种形态：打包后的 DownloadKit*.exe；源码运行的 python.exe run.py。
+    别的程序占端口（比如 8800 的开发预览服务器）不能误杀。
+    """
+    name = (name or "").lower()
+    cmdline = (cmdline or "").lower()
+    if "downloadkit" in name:
+        return True
+    if name.startswith("python") and "run.py" in cmdline:
+        return True
+    return False
+
+
+def _force_kill_port(port: int) -> list[int]:
+    """强杀占着 port 的 DownloadKit 残留进程（僵尸进程兜底）。
+
+    2026-12-31 方案 A T1：强杀/崩溃后遗留的同名进程会占着 8765，
+    单实例互斥锁随进程退出已释放，但端口没释放，新实例只能顺延端口。
+    这里只杀自己人（见 _is_own_process），杀完返回被杀的 PID 列表；
+    psutil 缺失或枚举失败返回 []，调用方照旧走 find_available_port。
+    """
+    try:
+        import psutil
+    except Exception:
+        log("psutil 不可用，跳过端口残留进程清理")
+        return []
+    me = os.getpid()
+    pids: set[int] = set()
+    try:
+        for conn in psutil.net_connections(kind="inet"):
+            try:
+                if (conn.pid and conn.status == psutil.CONN_LISTEN
+                        and conn.laddr and conn.laddr.port == port):
+                    pids.add(conn.pid)
+            except Exception:
+                continue
+    except Exception as e:
+        log(f"端口 {port} 占用枚举失败: {e}")
+        return []
+    pids.discard(me)
+
+    killed: list[int] = []
+    for pid in sorted(pids):
+        try:
+            proc = psutil.Process(pid)
+            name = proc.name() or ""
+            cmdline = " ".join(proc.cmdline() or [])
+        except Exception:
+            continue
+        if not _is_own_process(name, cmdline):
+            log(f"端口 {port} 被其他程序占用（pid={pid}, {name}），不处理")
+            continue
+        try:
+            for child in proc.children(recursive=True):
+                try:
+                    child.kill()
+                except Exception:
+                    pass
+            proc.kill()
+            killed.append(pid)
+            log(f"端口 {port} 残留进程已强杀: pid={pid} ({name})")
+        except Exception as e:
+            log(f"强杀端口 {port} 残留进程失败: pid={pid} {e}")
+    try:
+        psutil.wait_procs([psutil.Process(p) for p in killed], timeout=2)
+    except Exception:
+        pass
+    return killed
+
+
 def is_webview2_installed() -> bool:
     """Check if Microsoft Edge WebView2 Runtime is installed on this machine.
 
@@ -1023,8 +1095,18 @@ def main():
     log("WebView2 OK")
 
     # 2. Pick a port
+    #    端口被占时先尝试清掉自己的残留进程（强杀后遗留的同名/run.py 进程），
+    #    清不掉再顺延端口。uvicorn 的 bind_socket 已固定 setsockopt(SO_REUSEADDR)，
+    #    不会被 TIME_WAIT 卡住，所以这里不需要再传 socket_options。
     if check_port(PORT):
-        log(f"Port {PORT} in use, finding another")
+        log(f"Port {PORT} in use, trying to clear stale DownloadKit process")
+        killed = _force_kill_port(PORT)
+        if killed:
+            wait_until = time.time() + 3
+            while time.time() < wait_until and check_port(PORT):
+                time.sleep(0.1)
+    if check_port(PORT):
+        log(f"Port {PORT} still in use, finding another")
         PORT = find_available_port()
         log(f"Using port {PORT}")
 
