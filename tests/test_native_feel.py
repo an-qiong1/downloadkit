@@ -210,8 +210,8 @@ def test_custom_titlebar_rolled_back_to_native():
     assert 'input, textarea, [contenteditable="true"], [data-native-menu]' in js, \
         "输入框等可原生右键的区域必须放行"
     # 改了 CSS/JS 必须 bump 缓存戳
-    assert "css/main.css?v=20261231d" in html
-    assert "js/app.js?v=20261231c" in html
+    assert "css/main.css?v=20261231e" in html
+    assert "js/app.js?v=20261231d" in html
 
 
 def test_window_kwargs_use_native_frame(run_mod):

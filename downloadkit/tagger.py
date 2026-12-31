@@ -47,10 +47,13 @@ def write_tags(filepath: Path, song: SongInfo) -> bool:
 
     try:
         # 加载或创建 ID3 标签
+        # 注意：无 ID3 头的裸 MP3，MP3(path, ID3=ID3) 不会抛异常，而是 tags=None；
+        # 必须显式 add_tags()，否则写帧时 tags.add 会 AttributeError（6 首漏打标签的根因）。
         try:
             audio = MP3(filepath, ID3=ID3)
         except Exception:
             audio = MP3(filepath)
+        if audio.tags is None:
             audio.add_tags()
 
         _write_text_frames(audio, song)

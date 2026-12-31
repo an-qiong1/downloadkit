@@ -107,11 +107,11 @@ class TestSodaPlaylistDuration:
 
         monkeypatch.setattr(downloader, "_stream_download", _capture_stream)
         # Step 1 给直链；第三方源全 mock 掉不发网络；yt-dlp 返 None
-        # 2026-10-19：itzo / migu 已从下载链移除
+        # 2026-10-19：itzo 已移除；2026-12-31：migu 复活，一并 mock
         monkeypatch.setattr(downloader, "_get_download_url",
                             lambda song: _mk_url())
         for name in ("gequbao_search", "kuwo_search",
-                     "kugou_search", "soda_search"):
+                     "kugou_search", "migu_search", "soda_search"):
             monkeypatch.setattr(downloader, name, _no_extra)
         monkeypatch.setattr(downloader, "_download_via_ytdlp", _no_extra)
 

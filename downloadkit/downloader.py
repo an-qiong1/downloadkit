@@ -1,6 +1,8 @@
-"""Download engine -- 平台直链 → gequbao → kuwo → kugou → soda → yt-dlp。
+"""Download engine -- 平台直链 → gequbao → gequke → kuwo → kugou → migu → soda → yt-dlp。
 
-2026-10-19 实测后剔除 itzo（域名下线）与 migu（接口失效），
+2026-10-19 实测后剔除 itzo（域名下线）；migu 当时因接口失效移除，
+2026-12-31 换新接口（search_all.do + listen-url，带 App 头）后复活（kugou 之后、soda 之前）；
+同日新增 gequke（歌曲宝同级备源，紧跟 gequbao 之后）。
 顺序按实测成功率与耗时重排，详见 _run_download_chain 的 docstring。
 """
 
@@ -11,11 +13,14 @@ from pathlib import Path
 import httpx
 from .platforms import PLATFORM_MAP
 from .platforms.base import SongInfo
-# 2026-10-19：itzo / migu 两源实测长期失效（域名下线 / 返回 HTML），
-# 已从下载链移除，这里不再 import，避免加载期的无用依赖。
+# 2026-10-19：itzo 实测长期失效（域名下线）已从下载链移除，这里不再 import。
 from .platforms.gequbao import search_and_get_url as gequbao_search
+# 2026-12-31 新增：歌曲客，歌曲宝同级备源（POST /api/music 换酷我 CDN 直链）
+from .platforms.gequke import search_and_get_url as gequke_search
 from .platforms.kuwo import search_and_get_url as kuwo_search
 from .platforms.kugou import search_and_get_url as kugou_search
+# 2026-12-31 复活（search_all.do 搜索 + listen-url PQ 直链，需 App 头）
+from .platforms.migu import search_and_get_url as migu_search
 from .platforms.soda import search_and_get_url as soda_search
 from .platforms.soda import search_and_get_info as soda_search_info
 from .platforms.soda import _get_audio_info as soda_get_info_by_id
@@ -235,6 +240,11 @@ _PREVIEW_RATIO = 0.20
 #   晴天    完整 75.8s / 整曲  75.8s
 # 试听片段的时长严格小于整曲时长的这个比例。
 _PREVIEW_DURATION_RATIO = 0.75
+# 反方向判据（2026-12-31 新增）：实际时长超过整曲时长的这个比例 → 判错配。
+# 背景：酷狗歌单 15 首官方 2~5 分钟的歌，前 7 级源全失效后落到 yt-dlp 的
+# B 站搜索，命中同名的「1 小时循环 / 合集」长视频（11~138 分钟）并当成功
+# 落盘。旧逻辑只拦"短"（试听片段）不拦"长"，这是超长错配漏网的根本原因。
+_OVERLONG_DURATION_RATIO = 1.35
 # ffprobe 探测超时（秒）。探不动就退回字节启发式，不能卡住下载。
 _FFPROBE_TIMEOUT = 10
 
@@ -354,6 +364,27 @@ async def _looks_like_preview_async(path: Path, duration_sec: int = 0) -> bool:
     return size < _PREVIEW_MAX_BYTES
 
 
+async def _looks_like_overlong_async(path: Path, duration_sec: int = 0) -> bool:
+    """判定产物是否"长得不对"（错配的循环/合集/串烧）。
+
+    与 _looks_like_preview_async 反向：实际时长超过整曲时长的
+    _OVERLONG_DURATION_RATIO 倍即判错配。只看 duration_sec > 0 且
+    ffprobe 测得时长的场景；缺失任一时不判（宁可漏判不误杀）。
+    """
+    if duration_sec <= 0:
+        return False
+    actual = await _probe_duration(path)
+    if actual <= 0:
+        return False
+    if actual > duration_sec * _OVERLONG_DURATION_RATIO:
+        logger.info(
+            f"[Mismatch] 解码时长 {actual:.1f}s > 整曲 {duration_sec}s 的 "
+            f"{_OVERLONG_DURATION_RATIO:.0%}，判错配（循环/合集）: {path.name}"
+        )
+        return True
+    return False
+
+
 def _looks_like_preview(path: Path, duration_sec: int = 0) -> bool:
     """同步版试听判定（仅字节启发式）。
 
@@ -432,8 +463,10 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
     保留的顺序按实测成功率和速度排：
       1. 平台自身直链（网易云/QQ/酷我，视 song.platform 而定）
       2. gequbao  实测 1.9s 拿到真 MP3
+      2.5 gequke  2026-12-31 新增，歌曲宝同级备源（换链后落酷我 CDN）
       3. kuwo     实测 1.4s，antiserver 返回真 MP3
       4. kugou    实测 1.3s
+      4.5 migu    2026-12-31 复活（search_all.do + listen-url，128k mp3 整曲）
       5. soda     实测 2.6s，返回 audio/mp4（后面会转 mp3）
       6. yt-dlp   兜底（视频向/特殊源）
     """
@@ -535,8 +568,9 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
 
             if isinstance(got, (str, Path)) and Path(got).is_file():
                 cand = Path(got)
-                if await _looks_like_preview_async(cand, song.duration):
-                    logger.warning(f"[vip] 产物疑似试听片段，弃用并回退原有链路: {cand.name}")
+                if (await _looks_like_preview_async(cand, song.duration)
+                        or await _looks_like_overlong_async(cand, song.duration)):
+                    logger.warning(f"[vip] 产物时长异常（试听或错配循环），弃用并回退原有链路: {cand.name}")
                 else:
                     filepath.parent.mkdir(parents=True, exist_ok=True)
                     cand.replace(filepath)
@@ -572,9 +606,15 @@ async def _run_download_chain(song: SongInfo, filepath: Path,
     # Step 2~4: 第三方源（只给 URL 的源）
     await _try("gequbao", lambda: gequbao_search(song.title, song.artist),
                source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+    # 2026-12-31：歌曲宝同级备源（歌曲宝人机验证/超时是主要瓶颈）
+    await _try("gequke", lambda: gequke_search(song.title, song.artist),
+               source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
     await _try("kuwo", lambda: kuwo_search(song.title, song.artist),
                source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
-    await _try("kugou", lambda: kugou_search(song.title, song.artist),
+    await _try("kugou", lambda: kugou_search(song.title, song.artist, song.song_id or ""),
+               source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
+    # 2026-12-31：咪咕复活（无登录态只给 PQ 128k mp3，整曲非试听）
+    await _try("migu", lambda: migu_search(song.title, song.artist),
                source_timeout=_SOURCE_TIMEOUT_THIRD_PARTY)
 
     # Step 5: soda —— 这一级自带整曲时长与试听区间，必须单独处理。
@@ -681,7 +721,20 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
                     # 但需要检查是否为试听片段（P1-14 修复）
                     if await _looks_like_preview_async(filepath, duration_sec):
                         logger.warning(f"[Preview] 文件已下载但疑似试听片段: {filepath.name}")
-                        _drop_empty_artifact(filepath)
+                        _note_failure(task_id, "试听片段（会员/版权限制）")
+                        filepath.unlink(missing_ok=True)
+                        _partial_source.pop(str(filepath), None)
+                        return False
+                    # 2026-12-31：续传"已完成"的 416 分支同样要拦超长错配
+                    # （此前只拦了试听，循环/合集产物会在这里被当成完整文件收下）
+                    if await _looks_like_overlong_async(filepath, duration_sec):
+                        logger.warning(
+                            "[DL] 时长异常（疑似错配的循环/合集视频），丢弃并让位下一级源: "
+                            + filepath.name
+                        )
+                        _note_failure(task_id, "音频时长异常（疑似错配/循环/合集）")
+                        filepath.unlink(missing_ok=True)
+                        _partial_source.pop(str(filepath), None)
                         return False
                     logger.info("[Resume] 文件已下载完成")
                     _partial_source.pop(str(filepath), None)
@@ -770,6 +823,15 @@ async def _stream_download(url: str, filepath: Path, task_id: str = None,
                 + filepath.name
             )
             _note_failure(task_id, "试听片段（会员/版权限制）")
+            filepath.unlink(missing_ok=True)
+            _partial_source.pop(str(filepath), None)
+            return False
+        if await _looks_like_overlong_async(filepath, duration_sec):
+            logger.warning(
+                f"[DL] 时长异常（疑似错配的循环/合集视频），丢弃并让位下一级源: "
+                + filepath.name
+            )
+            _note_failure(task_id, "音频时长异常（疑似错配/循环/合集）")
             filepath.unlink(missing_ok=True)
             _partial_source.pop(str(filepath), None)
             return False
@@ -886,8 +948,10 @@ async def resolve_play_url(song: SongInfo) -> tuple[str, str] | None:
         cands.append(("platform", lambda: _get_download_url(song)))
     cands += [
         ("gequbao", lambda: gequbao_search(song.title, song.artist)),
+        ("gequke", lambda: gequke_search(song.title, song.artist)),
         ("kuwo", lambda: kuwo_search(song.title, song.artist)),
-        ("kugou", lambda: kugou_search(song.title, song.artist)),
+        ("kugou", lambda: kugou_search(song.title, song.artist, song.song_id or "")),
+        ("migu", lambda: migu_search(song.title, song.artist)),
     ]
     for label, factory in cands:
         try:
@@ -976,6 +1040,12 @@ async def _download_via_ytdlp(song: SongInfo, filepath: Path) -> Path:
             if await _looks_like_preview_async(actual, song.duration):
                 logger.warning(f"[Preview] yt-dlp 产物疑似试听片段: {actual.name}")
                 _drop_empty_artifact(actual)
+                continue  # 尝试下一个源
+            if await _looks_like_overlong_async(actual, song.duration):
+                logger.warning(
+                    f"[Mismatch] yt-dlp 产物时长异常（疑似循环/合集视频），弃用: {actual.name}"
+                )
+                actual.unlink(missing_ok=True)
                 continue  # 尝试下一个源
             # 确保是 MP3 格式（可能需要转码）
             if not await _ensure_mp3(actual):

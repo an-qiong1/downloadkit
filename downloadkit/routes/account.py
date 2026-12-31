@@ -177,12 +177,13 @@ async def api_account_missing(req: AccountSongsRequest):
     只读（读 manifest 快照 + 扫暂存夹标签），不下载、不写任何文件。
     返回的 missing_indices 是入参 songs 的下标，前端据此直接勾选。
     """
-    from downloadkit.library_diff import known_keys, song_key, DEFAULT_INDEX, DEFAULT_STAGED
+    from downloadkit.library_diff import known_keys, song_key
 
     if not req.songs:
         return {"missing_indices": [], "have_count": 0, "total": 0}
     try:
-        have = known_keys(DEFAULT_INDEX, DEFAULT_STAGED, missing_ok=True)
+        # 默认只扫描本项目设置里的音乐下载目录（+ 可选 library_index）
+        have = known_keys(missing_ok=True)
     except Exception as e:
         raise HTTPException(500, f"读取曲库索引失败：{e}")
 
@@ -214,9 +215,7 @@ async def api_account_download(req: AccountDownloadRequest):
     否则点一下全选就是 2000 首重下。
     """
     from downloadkit.platforms.base import SongInfo
-    from downloadkit.library_diff import known_keys, DEFAULT_INDEX, DEFAULT_STAGED
-    # 复用歌单批处理的下载函数工厂（局部 import：playlist 模块顶层也 import music 模型）
-    from downloadkit.routes.playlist import _make_batch_download_func
+    from downloadkit.library_diff import known_keys
     # 复用歌单批处理的下载函数工厂（局部 import：playlist 模块也 import music 模型）
     from downloadkit.routes.playlist import _make_batch_download_func
 
@@ -232,7 +231,7 @@ async def api_account_download(req: AccountDownloadRequest):
     todo = want
     if req.skip_existing:
         try:
-            have = known_keys(DEFAULT_INDEX, DEFAULT_STAGED, missing_ok=True)
+            have = known_keys(missing_ok=True)
         except Exception as e:
             logger.warning(f"[AccountDL] 曲库索引读取失败，按「不跳过」处理: {e}")
             have = set()
@@ -291,7 +290,12 @@ async def api_account_download(req: AccountDownloadRequest):
                 "batch_tid": task_id,
                 "lane_size": batch_size,
             },
+            # 与 /api/playlist/batch-download 一致：逐首入队时不落盘，循环后统一
+            # 写一次。否则大歌单（如「只选曲库缺的」几百首）每加一首就全量重写
+            # 状态文件，O(n²) 卡死事件循环，前端表现为提交后一直没反应。
+            persist=False,
         )
+    download_queue.persist_now()
     logger.info(f"[AccountDL] {len(todo)} 首入队, 跳过已有 {skipped}, lane={lane_name}")
     return {"task_id": task_id, "total": len(todo), "skipped": skipped,
             "batch_size": batch_size,
@@ -307,6 +311,11 @@ async def api_account_download(req: AccountDownloadRequest):
 
 class KugouLoginStartRequest(BaseModel):
     timeout: int = 300
+    channel: str = "standard"   # standard=酷狗音乐（普通版），concept=酷狗概念版
+
+
+class KugouLogoutRequest(BaseModel):
+    channel: str = ""   # 传则只退该渠道；空=全部退出
 
 
 @router.get("/api/kugou/login/status")
@@ -321,10 +330,14 @@ async def api_kugou_login_status():
 
 @router.post("/api/kugou/login/start")
 async def api_kugou_login_start(req: KugouLoginStartRequest):
-    """启动酷狗扫码登录（后端出二维码，立即返回，前端轮询 status）"""
+    """启动酷狗扫码登录（后端出二维码，立即返回，前端轮询 status）
+
+    channel=standard 走普通版（酷狗音乐 App，appid=1005）；
+    channel=concept 走概念版（酷狗概念版 App，appid=3116）。两者 VIP 不互通。
+    """
     from downloadkit.kugou_login import kugou_start_login
     try:
-        result = await kugou_start_login(timeout=req.timeout)
+        result = await kugou_start_login(timeout=req.timeout, channel=req.channel)
     except Exception as e:
         raise HTTPException(500, f"启动登录失败：{e}")
     if not result.get("ok"):
@@ -343,11 +356,11 @@ async def api_kugou_login_cancel():
 
 
 @router.post("/api/kugou/logout")
-async def api_kugou_logout():
-    """退出酷狗登录（删除本地 token）"""
+async def api_kugou_logout(req: KugouLogoutRequest = KugouLogoutRequest()):
+    """退出酷狗登录（传 channel 只退普通版/概念版之一，不传清空全部）"""
     from downloadkit.kugou_login import kugou_logout
     try:
-        result = await kugou_logout()
+        result = await kugou_logout(channel=req.channel or None)
     except Exception as e:
         raise HTTPException(500, f"退出登录失败：{e}")
     if not result.get("ok"):

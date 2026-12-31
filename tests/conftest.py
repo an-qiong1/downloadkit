@@ -52,3 +52,21 @@ def _disable_vip_official_direct(monkeypatch):
 
     monkeypatch.setattr(downloader, "_ensure_vip_probe", lambda: False)
     monkeypatch.setattr(downloader, "vip_enabled", lambda: False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_new_third_party_sources(monkeypatch):
+    """2026-12-31：migu / gequke 接进下载链后，旧测试的 mock 名单里没有它们。
+
+    这些测试（如 resolve_play_url / 链全失败）会一路走到底部源；不拦截的话
+    每条用例都真发一次联网请求（慢且依赖外网）。这里统一置 None，
+    需要覆盖的用例自己再 patch 即可。
+    """
+    from downloadkit import downloader
+
+    async def _none(*_a, **_k):
+        return None
+
+    for name in ("migu_search", "gequke_search"):
+        if hasattr(downloader, name):
+            monkeypatch.setattr(downloader, name, _none)

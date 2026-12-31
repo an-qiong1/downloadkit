@@ -72,6 +72,45 @@ def test_known_keys_merges(tmp_path):
     assert ld.song_key("A", "甲") in keys
 
 
+def test_default_diff_scans_project_music_download_dir(tmp_path, monkeypatch):
+    """差集默认只扫本项目设置的音乐下载目录，不再写死个人路径。"""
+    music = tmp_path / "music"
+    music.mkdir()
+    (music / "x.mp3").write_bytes(b"")
+
+    class _Tags(dict):
+        pass
+
+    class _AF:
+        tags = _Tags({"TIT2": "晴天", "TPE1": "周杰伦"})
+
+    monkeypatch.setattr(ld, "default_staged_dir", lambda: music)
+    monkeypatch.setattr(ld, "configured_index_path", lambda: None)
+    monkeypatch.setattr("mutagen.File", lambda p: _AF())
+    assert ld.song_key("晴天", "周杰伦") in ld.known_keys()
+    assert ld.load_staged() == {ld.song_key("晴天", "周杰伦")}
+
+
+def test_resolve_download_subdir_follows_music_setting(tmp_path, monkeypatch):
+    from downloadkit import utils
+    monkeypatch.delenv("MUSIC_DL_DIR", raising=False)
+    custom = tmp_path / "my-music"
+    monkeypatch.setattr(utils, "load_config", lambda: {
+        "general": {"download_dir": str(tmp_path), "download_dir_music": str(custom)}})
+    assert utils.resolve_download_subdir("music") == custom.resolve()
+    assert not custom.exists(), "只读解析不应创建目录"
+
+    monkeypatch.setattr(utils, "load_config", lambda: {
+        "general": {"download_dir": str(tmp_path), "download_dir_music": ""}})
+    assert utils.resolve_download_subdir("music") == (tmp_path / "music").resolve()
+
+
+def test_library_diff_has_no_hardcoded_personal_paths():
+    src = (ROOT / "downloadkit" / "library_diff.py").read_text(encoding="utf-8")
+    assert "C:\\Users\\AQ" not in src
+    assert "C:/Users/AQ" not in src
+
+
 # ==================== 2. resolve_play_url ====================
 
 def test_preview_validates_audio_type(monkeypatch):
@@ -204,6 +243,25 @@ def test_account_download_skips_existing(monkeypatch):
 
 
 # ==================== 4. UI 接线 ====================
+
+def test_select_missing_maps_indices_to_selkey():
+    """回归（2026-12-31）：只选曲库缺的返回的是下标，必须映射成 selKey。
+
+    曾经直接把下标塞进 acct.sel，而勾选/筛选用的是 selKey 键 →
+    勾选框全不亮、下载选中筛不出曲目，点了静默无反应。
+    """
+    js = (ROOT / "downloadkit" / "static" / "js" / "collections.js").read_text(encoding="utf-8")
+    start = js.index("function selectMissing()")
+    end = js.index("function renderMore()", start)
+    body = js[start:end]
+    assert "missing_indices" in body
+    assert "selKey(" in body, "只选曲库缺的必须把下标映射成 selKey 键"
+    assert "new Set((r && r.missing_indices)" not in body
+    # 下载选中筛不到曲目时不能再静默 return
+    dl_start = js.index("function downloadSelected()")
+    dl_body = js[dl_start:dl_start + 1200]
+    assert "if (!picked.length) return;" not in dl_body
+
 
 def test_ui_player_wired():
     static = ROOT / "downloadkit" / "static"

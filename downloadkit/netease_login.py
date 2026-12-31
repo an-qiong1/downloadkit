@@ -63,21 +63,41 @@ class _LoginState:
         self.result: Optional[dict] = None
 
     def snapshot(self) -> dict:
+        running = self.status in (LOGIN_STARTING, LOGIN_WAITING)
         elapsed = 0
-        if self.started_at and self.status in (LOGIN_STARTING, LOGIN_WAITING):
+        if self.started_at and running:
             elapsed = int(time.time() - self.started_at)
         return {
             "status": self.status,
             "message": self.message,
             "elapsed": elapsed,
-            "login_running": self.status in (LOGIN_STARTING, LOGIN_WAITING),
-            "qr_ready": self.qr_image is not None and self.qr_image.is_file(),
+            "login_running": running,
+            # 只有流程还在跑时才可能"二维码就绪"；流程结束后一律 false，
+            # 避免前端登录成功后仍按旧的 qr_ready 重新显示二维码。
+            "qr_ready": running and self.qr_image is not None and self.qr_image.is_file(),
         }
 
 
 _state = _LoginState()
 _login_task: Optional[asyncio.Task] = None
 _proc: Optional[subprocess.Popen] = None
+
+
+def _clear_qr() -> None:
+    """流程结束（成功/失败/超时/取消）后清掉二维码。
+
+    两件事：① `_state.qr_image` 置空，`snapshot().qr_ready` 与 `/login/qr-image`
+    立刻失效；② 删临时 PNG，不留旧码在磁盘上被下一次登录/页面刷新重新加载。
+    这是「网易云扫码登录成功后二维码不消失」的后端兜底：即使前端某一轮
+    轮询错过了终态，也不会再有可显示的二维码。
+    """
+    p = _state.qr_image
+    _state.qr_image = None
+    if p:
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 # ── 登录态查询（走 MDA account 子进程，不碰 DPAPI） ──────────
@@ -169,11 +189,11 @@ async def _start_flow(timeout: int) -> dict:
     qr_path = _QR_DIR / f"netease-login-{int(time.time())}.png"
 
     # 重置状态
+    _clear_qr()  # 上一轮残留的旧二维码先删掉，避免新流程复用旧文件
     _state.status = LOGIN_STARTING
     _state.message = "正在生成二维码…"
     _state.started_at = time.time()
     _state.started_mono = time.monotonic()
-    _state.qr_image = None
     _state.result = None
 
     _login_task = asyncio.create_task(
@@ -218,6 +238,12 @@ async def _run_flow(argv, timeout: int, qr_path: Path) -> None:
             # 成功/失败/超时 → 结束
             if _state.status in (LOGIN_SUCCESS, LOGIN_FAILED, LOGIN_TIMEOUT):
                 break
+        # 子进程提前退出（EOF）但没给出终态事件：兜底收口为失败，
+        # 否则状态会永远停在 waiting/login_running=true，前端定时器停不下来、
+        # 二维码也一直挂着不消失。
+        if _state.status in (LOGIN_STARTING, LOGIN_WAITING):
+            _state.status = LOGIN_FAILED
+            _state.message = "登录流程已中断（登录组件提前退出），请重试"
     except asyncio.TimeoutError:
         _kill_proc()
         if _state.status not in (LOGIN_SUCCESS, LOGIN_FAILED):
@@ -233,6 +259,10 @@ async def _run_flow(argv, timeout: int, qr_path: Path) -> None:
         return
     finally:
         _kill_proc()
+        # 任何终态（成功/失败/超时/取消/异常）都清掉二维码：状态不再报 qr_ready，
+        # 临时 PNG 一并删除，界面和接口都不再可能拿到旧二维码。
+        if _state.status not in (LOGIN_STARTING, LOGIN_WAITING):
+            _clear_qr()
 
 
 async def _read_line(proc) -> Optional[str]:
@@ -273,6 +303,8 @@ def _handle_event(evt: dict) -> None:
         _state.result = evt
         _state.status = LOGIN_SUCCESS
         _state.message = "登录成功"
+        # 登录成功即收掉二维码：不再报 qr_ready，也删临时 PNG
+        _clear_qr()
         # 登录态变了 → 下载链 VIP 判定缓存 + status 探测缓存都作废，
         # 否则最长 5 分钟内新歌还在按「未登录」跑，白等一次第三方源。
         _reset_vip_cache()
@@ -281,6 +313,7 @@ def _handle_event(evt: dict) -> None:
     if not evt.get("success") and _state.status not in (LOGIN_SUCCESS, LOGIN_FAILED):
         _state.status = LOGIN_FAILED
         _state.message = evt.get("error") or "登录失败"
+        _clear_qr()
 
 
 # ── 对外接口（供 server.py 调用） ─────────────────────────
@@ -343,6 +376,7 @@ async def netease_cancel_login() -> dict:
     _kill_proc()
     _state.status = LOGIN_CANCELLED
     _state.message = "已取消登录"
+    _clear_qr()
     if _login_task is not None:
         _login_task.cancel()
         _login_task = None
@@ -387,7 +421,9 @@ async def _run_clear() -> dict:
 
 
 def qr_image_path() -> Optional[Path]:
-    """当前二维码文件路径（不存在返回 None）。"""
+    """当前二维码文件路径（流程不在运行中或二维码不存在返回 None）。"""
+    if _state.status not in (LOGIN_STARTING, LOGIN_WAITING):
+        return None
     p = _state.qr_image
     if p and p.is_file():
         return p

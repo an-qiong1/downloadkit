@@ -1125,6 +1125,28 @@ details > summary.adv-sub-summary:hover { color: var(--md-on-surface); }
   color: var(--text-secondary);
 }
 
+/* 酷狗：普通版 / 概念版两个独立登录渠道（VIP 不互通），同属一行 */
+.kg-channels {
+  flex: 1 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kg-channel-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kg-channel-tag {
+  flex: none;
+  width: 36px;
+  font-size: var(--md-fs-12);
+  color: var(--text-secondary);
+}
+.kg-channel-row .login-status { margin-left: auto; }
+
 /* ========== 设置页：生效方式徽标（P1-4 统一成一种样式）========== */
 .eff {
   display: inline-block;

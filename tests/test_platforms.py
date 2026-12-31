@@ -231,6 +231,50 @@ class TestMiguHelpers:
         assert _clean_artist("") == ""
 
 
+class TestMiguPickSong:
+    """咪咕搜索结果择优（2026-12-31 复活时新增）。
+
+    实测「平凡之路 朴树」首条是「平凡之路(恒大音乐节)」，直接取第一条
+    会下错版本；「晴天 周杰伦」里混着 Live 版要能被版本标记逐出。
+    """
+
+    @staticmethod
+    def _item(cid, name, singer):
+        return {"contentId": cid, "name": name,
+                "singers": [{"name": singer}] if singer else []}
+
+    def test_exact_title_and_artist_wins_over_live(self):
+        from downloadkit.platforms.migu import _pick_song
+        items = [
+            self._item("live", "晴天 (Live)", "周杰伦"),
+            self._item("ok", "晴天", "周杰伦"),
+            self._item("other", "晴天", "某翻唱歌手"),
+        ]
+        best = _pick_song(items, "晴天", "周杰伦")
+        assert best is not None and best["contentId"] == "ok"
+
+    def test_skips_items_without_content_id(self):
+        from downloadkit.platforms.migu import _pick_song
+        items = [
+            {"name": "晴天", "singers": [{"name": "周杰伦"}]},
+            self._item("ok", "晴天", "周杰伦"),
+        ]
+        best = _pick_song(items, "晴天", "周杰伦")
+        assert best is not None and best["contentId"] == "ok"
+
+    def test_rejects_unrelated_song(self):
+        from downloadkit.platforms.migu import _pick_song
+        items = [self._item("x", "完全无关", "别人")]
+        assert _pick_song(items, "晴天", "周杰伦") is None
+
+    def test_multi_singers_joined(self):
+        from downloadkit.platforms.migu import _item_candidates
+        item = {"contentId": "1", "name": "歌",
+                "singers": [{"name": "周杰伦"}, {"name": "费玉清"}]}
+        (_, title, artist), = _item_candidates([item])
+        assert title == "歌" and artist == "周杰伦/费玉清"
+
+
 # ============================ 死源短路（T3 全量跑暴露） ============================
 
 class TestDeadSourceShortCircuit:

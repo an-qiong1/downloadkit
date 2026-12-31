@@ -57,6 +57,10 @@
     
     if (tab === 'settings') {
       if (typeof loadSettings === 'function') loadSettings();
+      var activeSection = document.querySelector('.settings-nav-item.is-active');
+      if (activeSection && activeSection.dataset.settingsSection === 'account') {
+        notifyAccountLoginShown();
+      }
     }
     
     closeSidebar();
@@ -97,6 +101,15 @@
   
   // ========== 设置页左侧分类导航（通用/账号/代理/关于）==========
   // 纯 UI 切换：只切 .is-active，控件 DOM 全保留，settings.js 的绑定不受影响。
+  // 只在真正进入「设置 → 账号登录」时通知各平台刷新登录态。
+  // 不要在 document 上挂 click 监听做这件事：那样点页面里任何按钮/文字
+  // 都会重新请求状态（抖音甚至会实时调浏览器接口），既浪费又会被当成重复刷新。
+  function notifyAccountLoginShown() {
+    try {
+      document.dispatchEvent(new CustomEvent('dk:account-login-shown'));
+    } catch (_) {}
+  }
+
   function switchSettingsSection(section) {
     $$('.settings-nav-item').forEach(function(b) {
       var on = b.dataset.settingsSection === section;
@@ -108,6 +121,7 @@
     });
     var content = scrollHost();
     if (content) content.scrollTop = 0;
+    if (section === 'account') notifyAccountLoginShown();
   }
   $$('.settings-nav-item').forEach(function(btn) {
     btn.addEventListener('click', function() {

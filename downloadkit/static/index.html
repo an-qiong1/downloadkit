@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>DownloadKit</title>
 <script src="vendor/lucide.min.js"></script>
-  <link rel="stylesheet" href="css/main.css?v=20261231d">
+  <link rel="stylesheet" href="css/main.css?v=20261231e">
   <link rel="stylesheet" href="css/plugin.css?v=20261221a">
   <link rel="stylesheet" href="css/update.css?v=20261227a">
 <link rel="stylesheet" href="css/interactions.css?v=20261220a">
@@ -443,7 +443,7 @@
                 <div id="bili-login-box" class="login-box" hidden></div>
 
                 <div class="login-row">
-                  <span class="login-row-label">网易云</span>
+                  <span class="login-row-label">网易云 <span class="tip" tabindex="0" data-tip="登录后可同步你的网易云歌单；黑胶会员可下 320k 高音质"></span></span>
                   <button class="btn btn-tonal btn-sm" id="ne-login-btn">扫码登录</button>
                   <button class="btn btn-secondary btn-sm" id="ne-logout-btn" hidden>退出登录</button>
                   <button class="btn btn-secondary btn-xs" id="ne-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
@@ -455,11 +455,22 @@
                 </div>
 
                 <div class="login-row">
-                  <span class="login-row-label">酷狗 <span class="tip" tabindex="0" data-tip="登录后可查看、同步你的酷狗歌单"></span></span>
-                  <button class="btn btn-tonal btn-sm" id="kg-login-btn">扫码登录</button>
-                  <button class="btn btn-secondary btn-sm" id="kg-logout-btn" hidden>退出登录</button>
+                  <span class="login-row-label">酷狗 <span class="tip" tabindex="0" data-tip="普通版与概念版会员权益不互通，请按你的会员类型选择扫码；登录后可查看、同步你的酷狗歌单"></span></span>
+                  <div class="kg-channels">
+                    <div class="kg-channel-row">
+                      <span class="kg-channel-tag">普通版</span>
+                      <button class="btn btn-tonal btn-sm" id="kg-login-btn">扫码登录</button>
+                      <button class="btn btn-secondary btn-sm" id="kg-logout-btn" hidden>退出登录</button>
+                      <span id="kg-login-status" class="login-status">正在检查登录状态…</span>
+                    </div>
+                    <div class="kg-channel-row">
+                      <span class="kg-channel-tag">概念版</span>
+                      <button class="btn btn-tonal btn-sm" id="kg-concept-login-btn">扫码登录</button>
+                      <button class="btn btn-secondary btn-sm" id="kg-concept-logout-btn" hidden>退出登录</button>
+                      <span id="kg-concept-login-status" class="login-status">正在检查登录状态…</span>
+                    </div>
+                  </div>
                   <button class="btn btn-secondary btn-xs" id="kg-login-refresh" title="重新检查登录状态"><i data-lucide="refresh-cw"></i></button>
-                  <span id="kg-login-status" class="login-status">正在检查登录状态…</span>
                 </div>
                 <div id="kg-login-box" class="login-box login-box-qr" hidden>
                   <img id="kg-qr-img" alt="酷狗登录二维码">
@@ -540,7 +551,7 @@
                 <div class="about-row">
                   <i data-lucide="download" class="about-logo"></i>
                   <div>
-                    <div class="about-name">DownloadKit <span id="setting-version">v0.9.2</span></div>
+                    <div class="about-name">DownloadKit <span id="setting-version">v0.9.6</span></div>
                     <div class="about-desc build-info" id="about-build-info">构建信息加载中…</div>
                   </div>
                 </div>
@@ -766,19 +777,19 @@
 <script src="js/files.js?v=20261219b"></script>
 <script src="js/queue.js?v=20261227a"></script>
   <script src="js/settings.js?v=20261231b"></script>
-<script src="js/douyin-login.js?v=20261231a"></script>
-<script src="js/bilibili-login.js?v=20261231a"></script>
-<script src="js/netease-login.js?v=20261217h"></script>
-<script src="js/kugou-login.js?v=20261217h"></script>
+<script src="js/douyin-login.js?v=20261231b"></script>
+<script src="js/bilibili-login.js?v=20261231b"></script>
+<script src="js/netease-login.js?v=20261231c"></script>
+<script src="js/kugou-login.js?v=20261231b"></script>
 <script src="js/audio-player.js?v=20261208a"></script>
 <script src="js/subscriptions.js?v=20261227a"></script>
-<script src="js/collections.js?v=20261221a"></script>
+<script src="js/collections.js?v=20261231b"></script>
 <script src="js/help.js?v=20261217h"></script>
 <script src="js/login-summary-cache.js?v=20261209a"></script>
   <script src="js/plugin-onboarding.js?v=20261221a"></script>
 <script src="js/update.js?v=20261227b"></script>
 <script src="js/clipboard.js?v=20261231a"></script>
   <script src="js/ffmpeg-tools.js?v=20261221a"></script>
-<script src="js/app.js?v=20261231c"></script>
+<script src="js/app.js?v=20261231d"></script>
 </body>
 </html>

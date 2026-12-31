@@ -44,3 +44,19 @@ async def test_account_download_enqueues_when_nothing_skipped(env):
     # 关键：download_func 必须真的构造出来（这就是原先 NameError 的地方）
     assert f"{tid}_s0" in q.active_tasks, "任务没进队列"
     assert callable(q.active_tasks[f"{tid}_s0"].download_func)
+
+
+@pytest.mark.asyncio
+async def test_account_download_persists_once_for_big_batch(env, monkeypatch):
+    """大歌单逐首入队不能每首落盘（O(n²) 卡事件循环，前端表现为无反应）。"""
+    server, q, d = env
+    calls = []
+    monkeypatch.setattr(q, "_persist", lambda force=True: calls.append(force))
+    songs = [server.PreviewRequest(title=f"歌{i}", artist="歌手", platform="netease",
+                                   song_id=f"sid{i}") for i in range(20)]
+    req = server.AccountDownloadRequest(platform="netease", songs=songs,
+                                        skip_existing=False)
+    r = await server.api_account_download(req)
+    assert r["total"] == 20
+    assert len(q.active_tasks) >= 20
+    assert len(calls) == 1, f"应只在循环结束后统一落盘一次，实际 {len(calls)} 次"

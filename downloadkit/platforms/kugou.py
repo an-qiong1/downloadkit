@@ -314,9 +314,207 @@ async def _try_gdstudio_api(file_hash: str) -> str | None:
     return None
 
 
-async def search_and_get_url(title: str, artist: str) -> str | None:
-    """搜索酷狗音乐并返回最佳匹配下载 URL。取不到时返回 None。"""
+# ══════════════════════════════════════════════════════════════════════
+# 登录态 VIP 官方取流（/v5/url）—— 2026-12-31 新增
+#
+# 背景：匿名接口（trackercdn / getSongInfo）对 VIP/付费曲返回 status=2，
+# 不管账号有没有会员都拿不到直链。带上登录态 token/userid 走网关
+# /v5/url（MakcRe/KuGouMusicApi module/song_url.js 同一套参数与签名）：
+#   - 免费曲 / 账号有权益：status=1 + url 数组
+#   - 付费曲无权益：status=2 + fail_process=["pkg","buy"]
+#   - 签名错/风控：errcode（如 20028 需要先 register_dev 拿真 dfid）
+# 3080 签名规则：android 签名 md5(SALT_ANDROID + sorted k=v + SALT_ANDROID)，
+# key = md5(hash + KEY_SALT + appid + mid + userid)，见 util/helper.js signKey。
+# ══════════════════════════════════════════════════════════════════════
+
+_VIP_TRACKER_URL = "https://gateway.kugou.com/v5/url"
+_VIP_KEY_SALT = "57ae12eb6890223e355ccfcb74edf70d"
+_VIP_PAGE_ID = "151369488"
+_VIP_PPAGE_ID = "463467626,350369493,788954147"
+_VIP_QUALITY_ORDER = ("320", "128")
+
+# ── 概念版（lite）取流参数 ──────────────────────────────────────────
+# 概念版 VIP（busi_type=concept）与标准版 VIP 不互通：同一个账号的
+# token，用标准版 appid=1005 请求 VIP 曲返回 status=2/fail_process=pkg,buy，
+# 改用概念版 appid=3116 + 概念版签名盐（且 token 必须由概念版渠道扫码签发，
+# account["login_appid"]==3116）才能拿到直链（CDN 为 fs.youthandroid2）。
+# 2026-12-31 实测：概念版 token → 概念版参数 status=1 有 url；
+#   概念版 token → 标准版参数：免费曲 status=1、VIP 曲 status=2（无权益）。
+# 因此两条通道都要试：免费曲走标准版，概念版 VIP 曲走概念版。
+_CONCEPT_APPID = 3116
+_SALT_CONCEPT = "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA"
+_KEY_SALT_CONCEPT = "185672dd44712f60bb1736df5a377e82"
+_VIP_PAGE_ID_CONCEPT = "967177915"
+_VIP_PPAGE_ID_CONCEPT = "356753938,823673182,967485191"
+
+# 每条通道：(名称, 参数, 签名盐, key 盐)；顺序按账号登录渠道动态排（见 _vip_profiles）
+_VIP_PROFILES = {
+    "standard": {
+        "appid": "1005", "clientver": "11430", "pid": "2",
+        "page_id": _VIP_PAGE_ID, "ppage_id": _VIP_PPAGE_ID,
+        "salt": "OIlwieks28dk2k092lksi2UIkp", "key_salt": _VIP_KEY_SALT,
+    },
+    "concept": {
+        "appid": str(_CONCEPT_APPID), "clientver": "11430", "pid": "411",
+        "page_id": _VIP_PAGE_ID_CONCEPT, "ppage_id": _VIP_PPAGE_ID_CONCEPT,
+        "salt": _SALT_CONCEPT, "key_salt": _KEY_SALT_CONCEPT,
+    },
+}
+
+
+def _vip_profiles(login_appid: object) -> list[dict]:
+    """按登录渠道定通道顺序：概念版扫码的 token 先走概念版通道（VIP 一步命中），
+    标准版扫码的 token 先走标准版通道。"""
+    try:
+        is_concept = int(login_appid or 0) == _CONCEPT_APPID
+    except (TypeError, ValueError):
+        is_concept = False
+    order = ("concept", "standard") if is_concept else ("standard", "concept")
+    return [_VIP_PROFILES[name] for name in order]
+
+
+def _playlist_channels() -> tuple[str, ...]:
+    """歌单接口的通道顺序：概念版扫码账号先走概念版参数，其余先走标准版。"""
+    login_appid = 0
+    try:
+        from downloadkit.kugou_login import load_account
+        login_appid = int((load_account() or {}).get("login_appid") or 0)
+    except Exception:  # noqa: BLE001
+        login_appid = 0
+    if login_appid == _CONCEPT_APPID:
+        return ("concept", "standard")
+    return ("standard", "concept")
+
+
+def _vip_sign_key(file_hash: str, mid: str, userid: str, appid: str = "1005",
+                  key_salt: str = _VIP_KEY_SALT) -> str:
+    """signKey = md5(hash + KEY_SALT + appid + mid + userid)（概念版换 key 盐）。"""
+    return _md5(f"{file_hash}{key_salt}{appid}{mid}{userid}")
+
+
+async def _try_vip_url(file_hash: str, quality: str = "320") -> str | None:
+    """带登录态取官方直链。无登录态 / 无权益 / 风控时返回 None（不抛异常）。
+
+    支持同时保存普通版 + 概念版两个账号：逐个账号按各自登录渠道优先的
+    通道顺序尝试（两个渠道 VIP 不互通）。
+    """
+    if not file_hash or not re.fullmatch(r"[0-9A-Fa-f]{32}", file_hash):
+        return None
+    accs: list[dict] = []
+    try:
+        from downloadkit.kugou_login import load_accounts
+        accs = load_accounts() or []
+    except Exception:
+        accs = []
+    if not accs:
+        try:
+            from downloadkit.kugou_login import load_account
+            acc = load_account() or {}
+            if acc.get("token"):
+                accs = [acc]
+        except Exception:
+            accs = []
+
+    for acc in accs:
+        token = str(acc.get("token") or "")
+        userid = str(acc.get("userid") or "")
+        mid = str(acc.get("mid") or "")
+        if not (token and userid and mid):
+            continue
+        dfid = str(acc.get("dfid") or "-") or "-"
+
+        for profile in _vip_profiles(acc.get("login_appid")):
+            for q in dict.fromkeys((quality, *_VIP_QUALITY_ORDER)):
+                now = str(int(time.time()))
+                appid = profile["appid"]
+                params = {
+                    "album_id": "0",
+                    "area_code": "1",
+                    "hash": file_hash.lower(),
+                    "ssa_flag": "is_fromtrack",
+                    "version": "11430",
+                    "page_id": profile["page_id"],
+                    "quality": str(q),
+                    "album_audio_id": "0",
+                    "behavior": "play",
+                    "pid": profile["pid"],
+                    "cmd": "26",
+                    "pidversion": "3001",
+                    "IsFreePart": "0",
+                    "ppage_id": profile["ppage_id"],
+                    "cdnBackup": "1",
+                    "module": "",
+                    "clientver": profile["clientver"],
+                    "dfid": dfid,
+                    "mid": mid,
+                    "uuid": "-",
+                    "appid": appid,
+                    "clienttime": now,
+                    "userid": userid,
+                    "token": token,
+                }
+                params["key"] = _vip_sign_key(params["hash"], mid, userid, appid,
+                                              profile["key_salt"])
+                params["signature"] = _sign_android(params, salt=profile["salt"])
+                headers = {
+                    "User-Agent": _UA_ANDROID,
+                    "dfid": dfid,
+                    "clienttime": now,
+                    "mid": mid,
+                    "x-router": "trackercdn.kugou.com",
+                    "kg-rc": "1",
+                    "kg-thash": "5d816a0",
+                    "kg-rec": "1",
+                    "kg-rf": "B9EDA08A64250DEFFBCADDEE00F8F25F",
+                }
+                try:
+                    async with httpx.AsyncClient(timeout=12, trust_env=False,
+                                                headers=headers) as c:
+                        r = await c.get(_VIP_TRACKER_URL, params=params)
+                    if r.status_code != 200:
+                        logger.warning(f"[kugou] VIP 取流返回 {r.status_code}")
+                        break
+                    data = r.json()
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"[kugou] VIP 取流失败: {type(e).__name__}: {e}")
+                    break
+
+                urls = data.get("url") or []
+                if isinstance(urls, str):
+                    urls = [urls]
+                if urls:
+                    logger.info(f"[kugou] VIP 直链命中（appid={appid} quality={q}）")
+                    return urls[0]
+                fail = data.get("fail_process")
+                if fail:
+                    # pkg / buy：这个渠道对这首没有权益；换另一渠道（概念版/标准版）再试
+                    logger.warning(
+                        f"[kugou] VIP 直链被拒（appid={appid} 需要付费/无权益）: "
+                        f"hash={file_hash[:8]}… fail_process={fail}")
+                    break
+                # 无 url 且无 fail_process（status=2/3 风控或通道不符）：不试低音质，直接换通道
+                err = data.get("errcode") or data.get("error")
+                logger.warning(f"[kugou] VIP 取流无 url（appid={appid}）: "
+                               f"status={data.get('status')} err={err!r} "
+                               f"err_code={data.get('error_code')}")
+                break
+    return None
+
+
+async def search_and_get_url(title: str, artist: str,
+                             song_hash: str = "") -> str | None:
+    """搜索酷狗音乐并返回最佳匹配下载 URL。取不到时返回 None。
+
+    song_hash（可选）：歌单里的原始 FileHash。给了就先拿它走登录态 VIP
+    直链（原唱正品比搜索匹配更准），失败再回落到搜索 + 匿名源链。
+    """
     keyword = f"{title} {artist}"
+
+    # Step 0: 登录态 VIP 官方直链（用歌单原始 hash，最优先）
+    if song_hash:
+        vip_url = await _try_vip_url(song_hash)
+        if vip_url:
+            return vip_url
 
     async with httpx.AsyncClient(timeout=12, follow_redirects=True, trust_env=False) as c:
         # Step 1: 搜索
@@ -358,6 +556,13 @@ async def search_and_get_url(title: str, artist: str) -> str | None:
             return None
 
         logger.info(f"[kugou] 找到歌曲 FileHash={file_hash}")
+
+        # Step 1.5: 搜索结果命中的 hash 也试一次登录态 VIP 直链
+        # （歌单 hash 缺失/不是 32 位时，搜索命中的大概率是同一首原唱）
+        if file_hash and file_hash.lower() != str(song_hash or "").lower():
+            vip_url = await _try_vip_url(file_hash)
+            if vip_url:
+                return vip_url
 
         # Step 2: 依次尝试各下载源（官方源在前，实测可用）
         for try_fn in [_try_trackercdn_dl, _try_official_song_info,
@@ -583,13 +788,13 @@ def _sign_web(params: dict, body: str = "") -> str:
     return _md5(f"{_SALT_WEB}{ps}{body}{_SALT_WEB}")
 
 
-def _sign_android(params: dict, body: str = "") -> str:
+def _sign_android(params: dict, body: str = "", salt: str = _SALT_ANDROID) -> str:
     def ser(v):
         if isinstance(v, (dict, list)):
             return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
         return str(v)
     ps = "".join(f"{k}={ser(params[k])}" for k in sorted(params))
-    return _md5(f"{_SALT_ANDROID}{ps}{body}{_SALT_ANDROID}")
+    return _md5(f"{salt}{ps}{body}{salt}")
 
 
 def _base_params(mid: str, dfid: str = "-") -> dict:
@@ -713,12 +918,19 @@ async def register_device(dev: dict) -> str:
 
 
 # ── 扫码登录：出码 + 轮询 ──────────────────────────────────────────
-async def fetch_login_qrcode(dev: dict) -> dict | None:
+# 普通版（appid=1005）与概念版（appid=3116）VIP 不互通，各自出码：
+# 用哪个 App 扫的码，token 就归哪个渠道。
+def _login_appid(channel: object) -> int:
+    return _CONCEPT_APPID if str(channel or "").lower() == "concept" else _APPID
+
+
+async def fetch_login_qrcode(dev: dict, channel: str = "standard") -> dict | None:
     """取登录二维码。返回 {"key","qr_png_base64"}；失败返回 None。"""
+    login_appid = _login_appid(channel)
     params = _base_params(dev["mid"], dev.get("dfid", "-"))
     params.update({
-        "appid": _APPID, "plat": 4, "type": 1, "srcappid": _SRCAPPID,
-        "qrcode_txt": f"https://h5.kugou.com/apps/loginQRCode/html/index.html?appid={_APPID}&",
+        "appid": 1001, "plat": 4, "type": 1, "srcappid": _SRCAPPID,
+        "qrcode_txt": f"https://h5.kugou.com/apps/loginQRCode/html/index.html?appid={login_appid}&",
     })
     params["signature"] = _sign_web(params)
     url = _QRCODE_URL + "?" + urlencode(params)
@@ -738,19 +950,20 @@ async def fetch_login_qrcode(dev: dict) -> dict | None:
     return {"key": key, "qr_png_base64": d.get("qrcode_img", "")}
 
 
-def qr_scan_target(key: str) -> str:
+def qr_scan_target(key: str, channel: str = "standard") -> str:
     """二维码内容 URL（接口给的 base64 图即编码此链接，留作兜底/说明）。"""
     return (f"https://h5.kugou.com/apps/loginQRCode/html/index.html"
-            f"?appid={_APPID}&qrcode={key}")
+            f"?appid={_login_appid(channel)}&qrcode={key}")
 
 
-async def poll_login_qrcode(dev: dict, key: str) -> dict:
+async def poll_login_qrcode(dev: dict, key: str, channel: str = "standard") -> dict:
     """轮询扫码状态。返回 {"status":0/1/2/4,"token","userid","message"}。
 
     status 语义（实测对齐上游）：0=二维码过期 1=等待扫码 2=待确认 4=登录成功。
     """
     params = _base_params(dev["mid"], dev.get("dfid", "-"))
-    params.update({"plat": 4, "srcappid": _SRCAPPID, "qrcode": key, "dev": ""})
+    params.update({"appid": _login_appid(channel), "plat": 4, "srcappid": _SRCAPPID,
+                   "qrcode": key, "dev": ""})
     params["signature"] = _sign_web(params)
     url = _POLL_URL + "?" + urlencode(params)
     msgs = {0: "二维码已过期", 1: "等待扫码", 2: "已扫码，请在手机上确认", 4: "登录成功"}
@@ -777,17 +990,25 @@ async def poll_login_qrcode(dev: dict, key: str) -> dict:
 # ── 我的歌单：列表 + 曲目（需登录态 token/userid）────────────────────
 async def _android_post(dev: dict, path: str, x_router: str,
                         body_map: dict, token: str, userid: str,
-                        extra_params: dict | None = None) -> dict | None:
+                        extra_params: dict | None = None,
+                        channel: str | None = None) -> dict | None:
     """向 gateway.kugou.com 发一个带 android 签名、x-router 路由的 POST。
 
     body 参与签名（JSON.stringify 后原样发送），返回解析后的 JSON；失败 None。
+    channel="concept" 时改用概念版（appid=3116 / clientver=11430 / 概念版签名盐），
+    因为扫码登录现在走概念版渠道，token 对应的是概念版身份。
     """
     body = json.dumps(body_map, ensure_ascii=False, separators=(",", ":"))
     params = _base_params(dev["mid"], dev.get("dfid", "-"))
+    if channel == "concept":
+        params.update({"appid": str(_CONCEPT_APPID), "clientver": "11430"})
+        sign_salt = _SALT_CONCEPT
+    else:
+        sign_salt = _SALT_ANDROID
     params.update({"token": token, "userid": userid, "plat": 1})
     if extra_params:
         params.update(extra_params)
-    params["signature"] = _sign_android(params, body)
+    params["signature"] = _sign_android(params, body, salt=sign_salt)
     url = _GATEWAY + path + "?" + urlencode(params)
     try:
         async with httpx.AsyncClient(timeout=15, trust_env=False) as c:
@@ -852,20 +1073,41 @@ async def get_account_playlists(dev: dict, token: str, userid: str,
     playlists: list[dict] = []
     page = 1
     pagesize = 50
+    # 扫码登录现在走概念版渠道，token 属于概念版身份；优先用概念版参数，
+    # 失败再回落标准版（老 STANDARD token 继续可用）。通道一旦命中就固定。
+    channels = _playlist_channels()
+    channel: str | None = None
+    last_err = None
     while True:
         body = {"userid": userid, "token": token, "total_ver": 979,
                 "type": 2, "page": page, "pagesize": pagesize}
-        data = await _android_post(dev, "/v7/get_all_list",
-                                   "cloudlist.service.kugou.com", body, token, userid)
+        if page == 1:
+            data = None
+            for ch in channels:
+                try:
+                    got = await _android_post(dev, "/v7/get_all_list",
+                                              "cloudlist.service.kugou.com",
+                                              body, token, userid, channel=ch)
+                except Exception as e:  # noqa: BLE001
+                    logger.warning(f"[kugou] get_all_list({ch}) 异常: {type(e).__name__}: {e}")
+                    got = None
+                if got and got.get("error_code") in (0, None):
+                    data, channel = got, ch
+                    break
+                last_err = got if got is not None else last_err
+        else:
+            data = await _android_post(dev, "/v7/get_all_list",
+                                       "cloudlist.service.kugou.com", body, token, userid,
+                                       channel=channel)
         if not data or data.get("error_code") not in (0, None):
             if page == 1:
-                ec = (data or {}).get("error_code")
-                logger.warning(f"[kugou] get_all_list 首页失败: {str(data)[:200]}")
+                ec = (data or last_err or {}).get("error_code")
+                logger.warning(f"[kugou] get_all_list 首页失败: {str(data or last_err)[:200]}")
                 if ec in (20001, 20017, 20018, 20028):
                     return {"success": False, "error_code": "expired",
                             "error": "酷狗登录态失效或被风控，请重新扫码登录。"}
                 return {"success": False, "error_code": "list_failed",
-                        "error": f"读取酷狗歌单失败: {str(data)[:160]}"}
+                        "error": f"读取酷狗歌单失败: {str(data or last_err)[:160]}"}
             break
         d = data.get("data") or {}
         rows = d.get("info") or []
@@ -894,7 +1136,8 @@ async def get_account_playlists(dev: dict, token: str, userid: str,
     if with_tracks:
         for entry in playlists:
             try:
-                songs = await _fetch_playlist_tracks(dev, token, userid, entry["id"])
+                songs = await _fetch_playlist_tracks(dev, token, userid, entry["id"],
+                                                     channel=channel)
                 entry["songs"] = songs
                 if not entry.get("track_count"):
                     entry["track_count"] = len(songs)
@@ -908,10 +1151,12 @@ async def get_account_playlists(dev: dict, token: str, userid: str,
 
 
 async def _fetch_playlist_tracks(dev: dict, token: str, userid: str,
-                                collection_id: str) -> list[dict]:
+                                collection_id: str,
+                                channel: str | None = None) -> list[dict]:
     """展开一个酷狗歌单的全部曲目（pubsongs/v2/get_other_list_file_nofilt）。
 
     实测：曲目在 data.songs[]，data.count 是总数；翻页用 begin_idx 递增。
+    channel 与 get_account_playlists 保持一致（概念版/标准版参数）。
     """
     songs: list[dict] = []
     begin = 0
@@ -919,13 +1164,18 @@ async def _fetch_playlist_tracks(dev: dict, token: str, userid: str,
     total = None
     while True:
         params = _base_params(dev["mid"], dev.get("dfid", "-"))
+        if channel == "concept":
+            params.update({"appid": str(_CONCEPT_APPID), "clientver": "11430"})
+            sign_salt = _SALT_CONCEPT
+        else:
+            sign_salt = _SALT_ANDROID
         params.update({
             "area_code": 1, "begin_idx": begin, "plat": 1, "type": 1,
             "mode": 1, "personal_switch": 1, "pagesize": pagesize,
             "global_collection_id": collection_id,
             "token": token, "userid": userid,
         })
-        params["signature"] = _sign_android(params, "")
+        params["signature"] = _sign_android(params, "", salt=sign_salt)
         url = (_GATEWAY + "/pubsongs/v2/get_other_list_file_nofilt?" + urlencode(params))
         try:
             async with httpx.AsyncClient(timeout=15, trust_env=False) as c:

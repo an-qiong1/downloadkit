@@ -109,7 +109,7 @@ class TestEmptyArtifactCleanup:
                         platform="soda", song_id="")
 
         # 全链失败：_get_download_url 返 None，各级 search 都抛，产物不落
-        # 2026-10-19：itzo / migu 已从下载链移除，这里不再 patch 它们
+        # 2026-10-19：itzo 已移除；2026-12-31：migu 复活，需一并 patch 掉
         async def _boom(*a, **k):
             raise RuntimeError("无源")
         with patch('downloadkit.downloader._get_download_url',
@@ -117,6 +117,7 @@ class TestEmptyArtifactCleanup:
              patch('downloadkit.downloader.gequbao_search', new=_boom), \
              patch('downloadkit.downloader.kuwo_search', new=_boom), \
              patch('downloadkit.downloader.kugou_search', new=_boom), \
+             patch('downloadkit.downloader.migu_search', new=_boom), \
              patch('downloadkit.downloader.soda_search', new=_boom), \
              patch('downloadkit.downloader._download_via_ytdlp', new=_boom):
             r = await download_song(song, output_dir=str(tmp_path))
@@ -291,9 +292,9 @@ class TestPreviewInterception:
                 return _Ctx(_Resp(url))
 
         monkeypatch.setattr(downloader, "_get_download_url", _preview_url)
-        # 2026-10-19：itzo/migu 已从下载链移除，第二个源改用 gequbao
+        # 2026-10-19：itzo 已移除；2026-12-31：migu 复活
         monkeypatch.setattr(downloader, "gequbao_search", _full_search)
-        for name in ("kuwo_search", "kugou_search", "soda_search"):
+        for name in ("kuwo_search", "kugou_search", "migu_search", "soda_search"):
             monkeypatch.setattr(downloader, name, _none_search)
         monkeypatch.setattr(downloader, "_download_via_ytdlp", _no_ytdlp)
         monkeypatch.setattr(downloader, "enrich_metadata", _no_enrich)
@@ -495,6 +496,7 @@ class TestSourceLevelTimeout:
         monkeypatch.setattr(downloader, "gequbao_search", _slow)
         monkeypatch.setattr(downloader, "kuwo_search", _kuwo)
         monkeypatch.setattr(downloader, "kugou_search", _none)
+        monkeypatch.setattr(downloader, "migu_search", _none)
         monkeypatch.setattr(downloader, "soda_search", _none)
         monkeypatch.setattr(downloader, "soda_search_info", _none)
         monkeypatch.setattr(downloader, "soda_get_info_by_id", _none)

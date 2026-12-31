@@ -43,6 +43,7 @@ def _neutralize_third_party(**overrides):
         gequbao_search=AsyncMock(return_value=None),
         kuwo_search=AsyncMock(return_value=None),
         kugou_search=AsyncMock(return_value=None),
+        migu_search=AsyncMock(return_value=None),
         soda_search_info=AsyncMock(return_value=None),
         soda_get_info_by_id=AsyncMock(return_value=None),
         _download_via_ytdlp=AsyncMock(return_value=None),

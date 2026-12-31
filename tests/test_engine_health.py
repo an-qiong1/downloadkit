@@ -42,21 +42,41 @@ def test_itzo_removed_from_chain():
     assert "from .platforms.itzo import" not in code, "还在 import 已下线的 itzo"
 
 
-def test_migu_removed_from_chain():
-    """migu 搜索接口返回 HTML，源已失效"""
+def test_migu_wired_into_chain():
+    """2026-12-31：migu 换新接口（search_all.do + listen-url 带 App 头）后复活，
+    必须真的接回下载链，且排在 kugou 之后、soda 之前。"""
     code = re.sub(r"#[^\n]*", "", DOWNLOADER)
-    assert "migu_search(" not in code, "migu 又在下载链里被调用了"
-    assert "from .platforms.migu import" not in code, "还在 import 已失效的 migu"
+    assert "from .platforms.migu import search_and_get_url as migu_search" in code
+    body = DOWNLOADER.split("async def _run_download_chain")[1].split(
+        "async def _stream_download")[0]
+    assert 'await _try("migu", lambda: migu_search(' in body, "migu 没接进下载链"
+    assert body.find("migu_search(") > body.find("kugou_search("), \
+        "migu 应排在 kugou 之后"
+    assert body.find("migu_search(") < body.find("[soda]"), "migu 应排在 soda 之前"
+
+
+def test_gequke_wired_into_chain():
+    """2026-12-31：歌曲客（gequke）作为歌曲宝同级备源接入，紧跟 gequbao 之后。"""
+    code = re.sub(r"#[^\n]*", "", DOWNLOADER)
+    assert "from .platforms.gequke import search_and_get_url as gequke_search" in code
+    body = DOWNLOADER.split("async def _run_download_chain")[1].split(
+        "async def _stream_download")[0]
+    assert 'await _try("gequke", lambda: gequke_search(' in body, "gequke 没接进下载链"
+    assert body.find("gequke_search(") > body.find("gequbao_search("), \
+        "gequke 应排在 gequbao 之后"
+    assert body.find("gequke_search(") < body.find("kuwo_search("), \
+        "gequke 应排在 kuwo 之前"
 
 
 def test_remaining_sources_are_all_wired():
-    """保留的四个第三方源都要在链里真实调用
+    """保留的第三方源都要在链里真实调用
 
     2026-10-24：soda 的调用形态变了 —— 汽水需要整曲时长与试听区间做
     试听判定（直链是分段试听），所以走的是 search_and_get_info /
     _get_audio_info，而不是简单的 search_and_get_url。断言相应放宽。
+    2026-12-31：migu 复活、gequke 新增，加入必查名单。
     """
-    for name in ("gequbao", "kuwo", "kugou"):
+    for name in ("gequbao", "gequke", "kuwo", "kugou", "migu"):
         assert f'{name}_search(' in DOWNLOADER, f"{name} 没接进下载链"
     assert "soda_search_info(" in DOWNLOADER or "soda_get_info_by_id(" in DOWNLOADER, \
         "soda 没接进下载链"
@@ -70,7 +90,7 @@ def test_ytdlp_is_last_resort():
     assert "_download_via_ytdlp" in DOWNLOADER
     body = DOWNLOADER.split("async def _run_download_chain")[1].split(
         "async def _stream_download")[0]
-    idx = {n: body.find(f"{n}_search(") for n in ("gequbao", "kuwo", "kugou", "soda")}
+    idx = {n: body.find(f"{n}_search(") for n in ("gequbao", "gequke", "kuwo", "kugou", "migu", "soda")}
     yt = body.find("_download_via_ytdlp")
     assert all(i < yt for i in idx.values() if i >= 0), \
         "yt-dlp 不在最后，会抢在其它源之前跑（它最慢）"

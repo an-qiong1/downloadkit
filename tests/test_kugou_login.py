@@ -85,6 +85,8 @@ def test_base_params_shape():
 def test_qr_scan_target_contains_key():
     u = kg.qr_scan_target("abc123")
     assert "qrcode=abc123" in u and "h5.kugou.com" in u
+    assert "appid=1005" in u
+    assert "appid=3116" in kg.qr_scan_target("abc123", channel="concept")
 
 
 # ==================== 歌曲字段归一化（对齐 2026-12-08 真实返回）====================
@@ -139,9 +141,9 @@ def test_get_account_playlists_parses_info_rows(monkeypatch):
         {"global_collection_id": "g2", "name": "我喜欢", "count": 2731, "is_def": 2, "listid": 2},
         {"global_collection_id": "g3", "name": "椒2026", "count": 736, "listid": 13},
     ]
-    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None):
+    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None, channel=None):
         return _pl_body(rows)
-    async def fake_tracks(dev, token, userid, cid):
+    async def fake_tracks(dev, token, userid, cid, channel=None):
         return [{"id": "h", "title": "t", "artist": "a", "album": "",
                  "duration_ms": 1000, "platform": "kugou"}]
     monkeypatch.setattr(kg, "_android_post", fake_post)
@@ -159,7 +161,7 @@ def test_get_account_playlists_parses_info_rows(monkeypatch):
 def test_get_account_playlists_expired_code(monkeypatch):
     import asyncio
 
-    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None):
+    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None, channel=None):
         return {"error_code": 20017, "status": 0}
 
     monkeypatch.setattr(kg, "_android_post", fake_post)
@@ -172,7 +174,7 @@ def test_get_account_playlists_expired_code(monkeypatch):
 def test_get_account_playlists_other_error(monkeypatch):
     import asyncio
 
-    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None):
+    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None, channel=None):
         return {"error_code": 10004, "status": 0}
 
     monkeypatch.setattr(kg, "_android_post", fake_post)
@@ -187,13 +189,13 @@ def test_get_account_playlists_pagination(monkeypatch):
 
     calls = []
 
-    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None):
+    async def fake_post(dev, path, x_router, body_map, token, userid, extra=None, channel=None):
         calls.append(body_map["page"])
         return _pl_body([
             {"global_collection_id": "s1", "name": "睡前", "count": 1},
             {"global_collection_id": "s2", "name": "我的收藏", "count": 1, "is_def": 1}])
 
-    async def fake_tracks(dev, token, userid, cid):
+    async def fake_tracks(dev, token, userid, cid, channel=None):
         return [{"id": cid, "title": "t", "artist": "a", "album": "",
                  "duration_ms": 1000, "platform": "kugou"}]
 
@@ -249,6 +251,49 @@ def test_fetch_playlists_requires_login(tmp_path, monkeypatch):
     out = asyncio.run(kl.fetch_account_playlists(with_tracks=False))
     assert out["success"] is False
     assert out["error_code"] == "not_logged_in"
+
+
+def test_save_two_channels_roundtrip(tmp_path, monkeypatch):
+    """普通版/概念版两个登录按钮各自保存 token；退一个不影响另一个。"""
+    from downloadkit import kugou_login as kl
+    target = tmp_path / "kugou.json"
+    monkeypatch.setattr(kl, "_COOKIE_FILE", target)
+    monkeypatch.setattr(kl, "_COOKIE_DIR", tmp_path)
+    kl.save_account("tk-std", "1", {"guid": "g1", "mid": "m1", "dfid": "d1"},
+                    channel="standard")
+    kl.save_account("tk-con", "1", {"guid": "g2", "mid": "m2", "dfid": "d2"},
+                    channel="concept")
+    assert kl.load_account("standard")["token"] == "tk-std"
+    assert kl.load_account("concept")["token"] == "tk-con"
+    assert kl.load_account("concept")["login_appid"] == 3116
+    assert kl.load_account()["token"] == "tk-con"     # 最近登录的为活跃账号
+    assert [a["channel"] for a in kl.load_accounts()] == ["concept", "standard"]
+    st = kl.kugou_login_status()
+    assert st["logged_in"] is True
+    assert st["channels"]["standard"]["logged_in"] is True
+    assert st["channels"]["concept"]["logged_in"] is True
+
+    kl.clear_account("concept")
+    assert kl.load_account("concept") == {}
+    assert kl.load_account("standard")["token"] == "tk-std"
+    st2 = kl.kugou_login_status()
+    assert st2["logged_in"] is True
+    assert st2["channels"]["concept"]["logged_in"] is False
+
+
+def test_legacy_flat_cookie_compat(tmp_path, monkeypatch):
+    """旧版平铺 kugou.json（概念版 token）自动识别为 concept 渠道。"""
+    import json
+    from downloadkit import kugou_login as kl
+    target = tmp_path / "kugou.json"
+    target.write_text(json.dumps({
+        "token": "old-tk", "userid": "9", "guid": "g", "mid": "m",
+        "dfid": "-", "login_appid": 3116}), encoding="utf-8")
+    monkeypatch.setattr(kl, "_COOKIE_FILE", target)
+    monkeypatch.setattr(kl, "_COOKIE_DIR", tmp_path)
+    assert kl.load_account("concept")["token"] == "old-tk"
+    assert kl.load_account("standard") == {}
+    assert kl.kugou_login_status()["channels"]["concept"]["logged_in"] is True
 
 
 def test_write_qr_decodes_base64(tmp_path, monkeypatch):
@@ -352,7 +397,7 @@ def test_kugou_playlist_tracks_endpoint(tmp_path, monkeypatch):
     monkeypatch.setattr(kl, "_COOKIE_DIR", tmp_path)
     kl.save_account("tk", "7", {"guid": "g", "mid": "m", "dfid": "-"})
 
-    async def fake_tracks(dev, token, userid, cid):
+    async def fake_tracks(dev, token, userid, cid, channel=None):
         return [{"id": "h", "title": "T", "artist": "A", "album": "",
                  "duration_ms": 1000, "platform": "kugou"}]
 

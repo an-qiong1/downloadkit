@@ -468,6 +468,7 @@
   var hiddenKeys = [];
   var hiddenLabels = {};   // key -> {name, pf} 供恢复面板显示名字
   var acctPlaylistCache = {}; // 平台 -> 最近一次已取回的完整歌单列表，隐藏/恢复只重绘不重拉接口
+  var acctPlaylistError = {}; // 平台 -> 上次读取失败的原因（如酷狗登录态失效），失败时直接展示
   var acctTrackCache = new Map(); // 平台+歌单 ID -> 本次运行期已加载曲目，重复打开直接复用
   var acctLoadSeq = 0;
 
@@ -564,8 +565,13 @@
     })).then(function (results) {
       if (seq !== acctLoadSeq) return;
       results.forEach(function (r) {
-        acctPlaylistCache[r.pf.key] = r.data && r.data.success
-          ? (r.data.playlists || []) : null;
+        if (r.data && r.data.success) {
+          acctPlaylistCache[r.pf.key] = r.data.playlists || [];
+          acctPlaylistError[r.pf.key] = '';
+        } else {
+          acctPlaylistCache[r.pf.key] = null;
+          acctPlaylistError[r.pf.key] = (r.data && (r.data.error || r.data.error_code)) || '';
+        }
       });
       renderAcctFromCache(section, grids);
     });
@@ -588,7 +594,10 @@
           pf.key + '">' + escHtml(pf.label) + '</span><span>账号里的歌单</span></div>';
         var failedMsg = document.createElement('div');
         failedMsg.className = 'status-msg';
-        failedMsg.textContent = '读取失败，点右上角「刷新」重试；多次失败请检查网络或平台登录状态';
+        var errMsg = acctPlaylistError[pf.key];
+        failedMsg.textContent = errMsg
+          ? ('读取失败：' + errMsg)
+          : '读取失败，点右上角「刷新」重试；多次失败请检查网络或平台登录状态';
         failedBox.appendChild(failedMsg);
         grids.appendChild(failedBox);
         return;
@@ -785,7 +794,15 @@
       method: 'POST',
       body: { platform: (acct.pf && acct.pf.key) || '', songs: acct.songs }
     }).then(function (r) {
-      acct.sel = new Set((r && r.missing_indices) || []);
+      // 后端返回的是下标数组；勾选集合里存的是 selKey 键（见 selKey()）。
+      // 2026-12-31 修：这里曾直接把下标塞进 Set，导致 syncChecks 全不勾、
+      // downloadSelected 也筛不出曲目 → 点「下载选中」静默无反应。
+      var idxs = (r && r.missing_indices) || [];
+      acct.sel = new Set();
+      idxs.forEach(function (i) {
+        var s = acct.songs[i];
+        if (s) acct.sel.add(selKey(s, i));
+      });
       syncChecks(); updateSelCount();
       setTxtSafe('#acct-dl-hint', '曲库缺 ' + acct.sel.size + ' 首，已选中' +
         (r && typeof r.have_count === 'number' ? '（曲库 ' + r.have_count + ' 首）' : ''));
@@ -862,7 +879,11 @@
     if (!acct.sel.size) return;
     var picked = [];
     acct.songs.forEach(function (s, i) { if (acct.sel.has(selKey(s, i))) picked.push(s); });
-    if (!picked.length) return;
+    if (!picked.length) {
+      // 不再静默 return：选中数 > 0 却一首没筛出来说明勾选状态和曲目对不上
+      setTxtSafe('#acct-dl-hint', '选中的曲目没对上，请重新勾选或再点一次「只选曲库缺的」');
+      return;
+    }
     setTxtSafe('#acct-dl-hint', '提交 ' + picked.length + ' 首…');
     api('/api/account/download', {
       method: 'POST',

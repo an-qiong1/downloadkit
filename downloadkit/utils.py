@@ -109,23 +109,18 @@ def resolve_ffprobe() -> str | None:
     return shutil.which("ffprobe")
 
 
-def get_download_subdir(category: str) -> Path:
-    """获取分类子目录，不存在则创建。支持配置文件自定义各类别目录。
+def resolve_download_subdir(category: str) -> Path:
+    """解析分类子目录路径但不创建目录（只读场景用，如曲库差集扫描）。
 
-    优先级：
-    1. MUSIC_DL_DIR 环境变量设了 → 使用 get_download_dir() / category（无视子目录配置）
-    2. 配置文件有自定义子目录 → 使用自定义路径
-    3. 以上都没有 → 使用 get_download_dir() / category
+    优先级与 get_download_subdir 一致：
+    1. MUSIC_DL_DIR 环境变量设了 → get_download_dir() / category
+    2. 配置文件有自定义子目录 → 自定义路径
+    3. 以上都没有 → get_download_dir() / category
     """
-    # 环境变量设了 → 子目录跟随根目录
     if os.environ.get("MUSIC_DL_DIR"):
-        base_dir = get_download_dir()
-        subdir = base_dir / category
-        subdir.mkdir(parents=True, exist_ok=True)
-        return subdir
+        return get_download_dir() / category
 
     config = load_config()
-    # 类别到配置字段的映射
     _category_config_map = {
         'music': 'download_dir_music',
         'videos': 'download_dir_video',
@@ -137,10 +132,16 @@ def get_download_subdir(category: str) -> Path:
     if config_field:
         custom_dir = (config.get("general", {}) or {}).get(config_field, "") or ""
     if custom_dir:
-        subdir = Path(custom_dir).expanduser().resolve()
-    else:
-        base_dir = get_download_dir()
-        subdir = base_dir / category
+        return Path(custom_dir).expanduser().resolve()
+    return get_download_dir() / category
+
+
+def get_download_subdir(category: str) -> Path:
+    """获取分类子目录，不存在则创建。支持配置文件自定义各类别目录。
+
+    路径解析见 resolve_download_subdir；这里只多加一步建目录。
+    """
+    subdir = resolve_download_subdir(category)
     subdir.mkdir(parents=True, exist_ok=True)
     return subdir
 
@@ -293,6 +294,9 @@ DEFAULT_CONFIG: dict = {
         "download_dir_video": "",
         "download_dir_animated": "",
         "download_dir_images": "",
+        # 可选：外部曲库快照（jsonl，字段 tag_title/tag_artist）路径。
+        # 留空 = 「只选曲库缺的」只扫描本项目的音乐下载目录，不绑定任何本机路径。
+        "library_index": "",
         "max_concurrent": 3,
         # 启动时自动恢复上次未完成的下载队列：
         # True = 自动重新入队继续；False = 恢复成暂停状态，等用户手动点恢复。

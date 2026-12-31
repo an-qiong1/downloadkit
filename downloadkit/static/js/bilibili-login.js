@@ -233,14 +233,11 @@
     init();
   }
 
-  // 进设置页 / 在设置页内切到「账号登录」分类时刷新一次，避免状态过期。
-  // nav-item 是 <a>、分类按钮里有图标，点击目标常是内部元素，必须 closest 向上找；
-  // 2026-12-07 三级菜单重构后登录块挪进 account 分类，切分类也要触发刷新。
-  document.addEventListener('click', function (e) {
-    var t = e.target;
-    if (!t || !t.closest) return;
-    var hit = t.closest('[data-tab="settings"]') || t.closest('[data-settings-section="account"]');
-    if (hit && elRefresh()) {
+  // 真正进入「设置 → 账号登录」时刷新一次，避免状态过期。
+  // 由 app.js 在切到设置页/账号登录分类时派发事件；不再监听 document click，
+  // 否则点击页面里任何元素都会触发一次登录态复查。
+  document.addEventListener('dk:account-login-shown', function () {
+    if (elRefresh()) {
       setTimeout(refresh, 200);
     }
   });

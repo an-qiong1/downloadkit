@@ -1,23 +1,29 @@
 """酷狗扫码登录 —— DLK 后端状态机（纯 httpx 实现，不依赖 MDA）。
 
-与网易云不同：网易云的登录态（MUSIC_U）存在 MDA 的 DPAPI bundle 里，要借 MDA
-python 子进程读写；酷狗 MDA 根本不支持（只认 netease/qq），所以这里 DLK 自己
-用官方接口扫码：login-user.kugou.com/v2/qrcode 出码（直接返回 base64 PNG），
-轮询 get_userinfo_qrcode 到 status=4 拿 token+userid，存到本地 cookie 文件。
+酷狗普通版（标准版）与概念版的 VIP 权益不互通（2026-12-31 实测）：
+  - 标准版渠道 appid=1005，概念版渠道 appid=3116；
+  - 同一个酷狗账号的 token，用错渠道请求 VIP 曲会返回无权益；
+  - 因此这里做成两个独立渠道登录（standard / concept），各自出码、轮询、
+    保存 token，下载取流时优先用对应渠道。
 
-签名口径与上游 MakcRe/KuGouMusicApi 对齐，已封装在 platforms/kugou.py：
-  fetch_login_qrcode / poll_login_qrcode / register_device / get_account_playlists
+登录态存储：~/.downloadkit/cookies/kugou.json（v2 多账号格式）
+  {
+    "version": 2,
+    "active": "concept",
+    "accounts": {
+      "standard": {"token","userid","guid","mid","dfid","login_appid","saved_at"},
+      "concept":  {...}
+    }
+  }
+旧版平铺单账号文件自动兼容读取（按 login_appid 归入对应渠道）。
 
 前端接口（server.py 注册）：
-  GET  /api/kugou/login/status    查登录态（+ 流程快照）
-  POST /api/kugou/login/start     启动扫码登录（立即返回，前端轮询）
+  GET  /api/kugou/login/status    查登录态（+ 各渠道状态 + 流程快照）
+  POST /api/kugou/login/start     启动扫码登录（body: {channel, timeout}）
   POST /api/kugou/login/cancel    取消
-  POST /api/kugou/logout          退出登录
+  POST /api/kugou/logout          退出登录（body: {channel} 仅退某渠道，不传全退）
   GET  /api/kugou/login/qr-image  返回当前二维码 PNG（img src 用）
   GET  /api/kugou/playlists       拉「我的歌单」（含曲目），供同步/展示
-
-登录态存储：~/.downloadkit/cookies/kugou.json
-  {"token","userid","guid","mid","dfid","saved_at"}
 """
 from __future__ import annotations
 
@@ -44,30 +50,83 @@ _COOKIE_DIR = Path.home() / ".downloadkit" / "cookies"
 _COOKIE_FILE = _COOKIE_DIR / "kugou.json"
 _QR_DIR = _COOKIE_DIR / "tmp"
 
+# 渠道定义：appid 与扫码 App 必须匹配（普通版 1005 / 概念版 3116）
+CHANNELS = {
+    "standard": {
+        "appid": 1005,
+        "label": "酷狗音乐",
+        "hint": "请用酷狗音乐 App 扫码并确认登录",
+    },
+    "concept": {
+        "appid": 3116,
+        "label": "酷狗概念版",
+        "hint": "请用酷狗概念版 App 扫码并确认登录（概念版 VIP 走本渠道）",
+    },
+}
+_DEFAULT_CHANNEL = "standard"
+
+
+def norm_channel(channel: object) -> str:
+    ch = str(channel or "").strip().lower()
+    return ch if ch in CHANNELS else _DEFAULT_CHANNEL
+
+
+def _channel_from_account(acc: dict) -> str:
+    try:
+        if int(acc.get("login_appid") or 0) == CHANNELS["concept"]["appid"]:
+            return "concept"
+    except (TypeError, ValueError):
+        pass
+    return "standard"
+
 
 # ── 登录态持久化 ──────────────────────────────────────────────
-def load_account() -> dict:
-    """读取已保存的酷狗账号（token/userid/device）。无则返回 {}。"""
+def _read_store() -> dict:
+    """读取多账号存储，返回 {"active": str, "accounts": {channel: account}}。"""
+    empty = {"active": "", "accounts": {}}
     try:
-        if _COOKIE_FILE.is_file():
-            data = json.loads(_COOKIE_FILE.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and data.get("token"):
-                return data
+        if not _COOKIE_FILE.is_file():
+            return empty
+        data = json.loads(_COOKIE_FILE.read_text(encoding="utf-8"))
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[kugou-login] 读 cookie 失败: {e}")
-    return {}
+        return empty
+    if not isinstance(data, dict):
+        return empty
+
+    accounts = data.get("accounts")
+    if isinstance(accounts, dict):
+        clean = {}
+        for ch, meta in CHANNELS.items():
+            a = accounts.get(ch)
+            if isinstance(a, dict) and a.get("token"):
+                a = dict(a)
+                a["login_appid"] = meta["appid"]
+                clean[ch] = a
+        active = data.get("active") if data.get("active") in clean else (
+            next((ch for ch in CHANNELS if ch in clean), ""))
+        return {"active": active, "accounts": clean}
+
+    # 旧版平铺格式：单账号
+    if data.get("token"):
+        ch = _channel_from_account(data)
+        a = dict(data)
+        a["login_appid"] = CHANNELS[ch]["appid"]
+        return {"active": ch, "accounts": {ch: a}}
+    return empty
 
 
-def save_account(token: str, userid: str, dev: dict) -> None:
-    _COOKIE_DIR.mkdir(parents=True, exist_ok=True)
+def _write_store(store: dict) -> None:
+    accounts = store.get("accounts") or {}
+    if not accounts:
+        _COOKIE_FILE.unlink(missing_ok=True)
+        return
     payload = {
-        "token": token,
-        "userid": userid,
-        "guid": dev.get("guid", ""),
-        "mid": dev.get("mid", ""),
-        "dfid": dev.get("dfid", "-"),
-        "saved_at": int(time.time()),
+        "version": 2,
+        "active": store.get("active") if store.get("active") in accounts else next(iter(accounts)),
+        "accounts": accounts,
     }
+    _COOKIE_DIR.mkdir(parents=True, exist_ok=True)
     tmp = _COOKIE_FILE.with_suffix(".tmp")
     try:
         tmp.chmod(0o600)  # Windows 上近似 noop，失败也无妨
@@ -81,12 +140,75 @@ def save_account(token: str, userid: str, dev: dict) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def clear_account() -> None:
-    _COOKIE_FILE.unlink(missing_ok=True)
+def load_accounts() -> list[dict]:
+    """全部已登录渠道的账号列表（active 排最前），每项带 channel 字段。"""
+    store = _read_store()
+    accounts = store.get("accounts") or {}
+    order = []
+    if store.get("active") in accounts:
+        order.append(store["active"])
+    order.extend(ch for ch in CHANNELS if ch in accounts and ch not in order)
+    out = []
+    for ch in order:
+        acc = dict(accounts[ch])
+        acc["channel"] = ch
+        out.append(acc)
+    return out
 
 
-def is_logged_in() -> bool:
-    return bool(load_account().get("token"))
+def load_account(channel: str | None = None) -> dict:
+    """读取酷狗账号。channel 指定则只读该渠道；不指定返回当前活跃账号。"""
+    store = _read_store()
+    accounts = store.get("accounts") or {}
+    if channel:
+        ch = norm_channel(channel)
+        return dict(accounts.get(ch) or {})
+    active = store.get("active")
+    if active in accounts:
+        return dict(accounts[active])
+    for ch in CHANNELS:
+        if ch in accounts:
+            return dict(accounts[ch])
+    return {}
+
+
+def save_account(token: str, userid: str, dev: dict, channel: str | None = None) -> None:
+    """保存某渠道账号。channel 缺省时按 dev.login_appid 推断（默认 standard）。"""
+    ch = norm_channel(channel) if channel else _channel_from_account(dev)
+    store = _read_store()
+    accounts = store.setdefault("accounts", {})
+    accounts[ch] = {
+        "token": token,
+        "userid": userid,
+        "guid": dev.get("guid", ""),
+        "mid": dev.get("mid", ""),
+        "dfid": dev.get("dfid", "-"),
+        "login_appid": CHANNELS[ch]["appid"],
+        "saved_at": int(time.time()),
+    }
+    store["active"] = ch
+    _write_store(store)
+
+
+def clear_account(channel: str | None = None) -> None:
+    """退出登录：传入 channel 只清该渠道，否则清空全部。"""
+    if not channel:
+        _COOKIE_FILE.unlink(missing_ok=True)
+        return
+    ch = norm_channel(channel)
+    store = _read_store()
+    accounts = store.get("accounts") or {}
+    accounts.pop(ch, None)
+    store["accounts"] = accounts
+    if accounts:
+        store["active"] = next(iter(accounts))
+        _write_store(store)
+    else:
+        _COOKIE_FILE.unlink(missing_ok=True)
+
+
+def is_logged_in(channel: str | None = None) -> bool:
+    return bool(load_account(channel).get("token"))
 
 
 # ── 登录流程状态（进程内单例，进程重启以磁盘 cookie 为准）────────────
@@ -97,6 +219,7 @@ class _LoginState:
         self.started_at = 0.0
         self.qr_image: Optional[Path] = None
         self.result: Optional[dict] = None
+        self.channel = _DEFAULT_CHANNEL
 
     def snapshot(self) -> dict:
         elapsed = 0
@@ -106,6 +229,7 @@ class _LoginState:
             "status": self.status,
             "message": self.message,
             "elapsed": elapsed,
+            "channel": self.channel,
             "login_running": self.status in (LOGIN_STARTING, LOGIN_WAITING),
             "qr_ready": self.qr_image is not None and self.qr_image.is_file(),
         }
@@ -139,10 +263,12 @@ def _write_qr(base64_data: str) -> Optional[Path]:
     return path
 
 
-async def _run_flow(timeout: int) -> None:
+async def _run_flow(timeout: int, channel: str) -> None:
     from downloadkit.platforms import kugou as kg
 
+    channel = norm_channel(channel)
     _state.status = LOGIN_STARTING
+    _state.channel = channel
     _state.message = "正在生成二维码…"
     _state.started_at = time.time()
     _state.qr_image = None
@@ -152,29 +278,29 @@ async def _run_flow(timeout: int) -> None:
     dev = kg._new_device()
     await kg.register_device(dev)  # 尽力拿 dfid，失败用 "-"
 
-    got = await kg.fetch_login_qrcode(dev)
+    got = await kg.fetch_login_qrcode(dev, channel=channel)
     if not got:
         _state.status = LOGIN_FAILED
-        _state.message = "生成二维码失败，请稍后重试（可能是网络或风控）。"
+        _state.message = f"生成{CHANNELS[channel]['label']}二维码失败，请稍后重试（可能是网络或风控）。"
         return
     _state.qr_image = _write_qr(got.get("qr_png_base64", ""))
     _state.status = LOGIN_WAITING
-    _state.message = "请用酷狗音乐 App 扫码并确认登录"
+    _state.message = CHANNELS[channel]["hint"]
 
     key = got["key"]
     deadline = time.time() + timeout
     try:
         while time.time() < deadline and not _cancel_event.is_set():
-            res = await kg.poll_login_qrcode(dev, key)
+            res = await kg.poll_login_qrcode(dev, key, channel=channel)
             st = res.get("status")
             if st == 4:
                 token = res.get("token", "")
                 userid = res.get("userid", "")
                 if token:
-                    save_account(token, userid, dev)
-                    _state.result = {"token": token, "userid": userid}
+                    save_account(token, userid, dev, channel=channel)
+                    _state.result = {"token": token, "userid": userid, "channel": channel}
                     _state.status = LOGIN_SUCCESS
-                    _state.message = "登录成功"
+                    _state.message = f"{CHANNELS[channel]['label']}登录成功"
                     _reset_probe_cache()
                     return
                 _state.status = LOGIN_FAILED
@@ -206,11 +332,22 @@ def _reset_probe_cache() -> None:
 
 
 # ── 对外接口（供 server.py 调用）────────────────────────────────
-async def kugou_start_login(timeout: int = _DEFAULT_TIMEOUT) -> dict:
+async def kugou_start_login(timeout: int = _DEFAULT_TIMEOUT,
+                            channel: str = _DEFAULT_CHANNEL) -> dict:
     global _login_task
+    channel = norm_channel(channel)
     if _login_task is not None and not _login_task.done():
         return {"ok": True, "already_running": True, **_state.snapshot()}
-    _login_task = asyncio.create_task(_run_flow(timeout))
+    # 同步切到 starting：异步任务真正跑起来前，前端立刻轮询 status 也不会
+    # 看到 login_running=false 而误以为流程已结束。
+    _state.status = LOGIN_STARTING
+    _state.channel = channel
+    _state.message = "正在生成二维码…"
+    _state.started_at = time.time()
+    _state.qr_image = None
+    _state.result = None
+    _cancel_event.clear()
+    _login_task = asyncio.create_task(_run_flow(timeout, channel))
     return {"ok": True, **_state.snapshot()}
 
 
@@ -227,15 +364,34 @@ async def kugou_cancel_login() -> dict:
 
 def kugou_login_status() -> dict:
     snap = _state.snapshot()
-    if snap["status"] == LOGIN_IDLE and is_logged_in():
+    store = _read_store()
+    accounts = store.get("accounts") or {}
+    channels = {}
+    for ch, meta in CHANNELS.items():
+        acc = accounts.get(ch) or {}
+        channels[ch] = {
+            "logged_in": bool(acc.get("token")),
+            "userid": acc.get("userid", ""),
+            "login_appid": meta["appid"],
+            "label": meta["label"],
+        }
+    any_logged = any(v["logged_in"] for v in channels.values())
+    if snap["status"] == LOGIN_IDLE and any_logged:
         snap["status"] = LOGIN_SUCCESS
-    return {"logged_in": is_logged_in(), "provider": "kugou", "detail": "", **snap}
+    return {
+        "logged_in": any_logged,
+        "provider": "kugou",
+        "detail": "",
+        "active": store.get("active", ""),
+        "channels": channels,
+        **snap,
+    }
 
 
-async def kugou_logout() -> dict:
+async def kugou_logout(channel: str | None = None) -> dict:
     await kugou_cancel_login()
     _state.status = LOGIN_IDLE
-    clear_account()
+    clear_account(channel)
     _reset_probe_cache()
     return {"ok": True}
 

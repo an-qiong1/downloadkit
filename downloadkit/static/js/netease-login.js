@@ -66,8 +66,10 @@
   function poll() {
     api(API + '/login/status').then(function (d) {
       if (d.login_running) {
-        // 已判定登录成功但流程未收尾时不误解
+        // 已判定登录成功但流程未收尾：立刻收起二维码并停掉轮询，
+        // 不等收尾事件 —— 否则二维码会一直挂在面板上（2026-12-31 修复）。
         if (d.logged_in) {
+          stopPolling();
           setButtons('logged');
           setStatus('已登录', 'var(--success)');
           showQr(false);
@@ -117,7 +119,15 @@
 
   function refresh() {
     api(API + '/login/status').then(function (d) {
-      if (d.login_running) { poll(); return; }
+      if (d.login_running) {
+        // 页面刷新/重进时流程还在跑：恢复轮询，否则二维码生成后永远不会显示
+        if (!pollTimer) pollTimer = setInterval(poll, POLL_MS);
+        poll();
+        return;
+      }
+      // 流程已结束（含刷新后重进）：确保旧二维码与定时器都清干净
+      stopPolling();
+      showQr(false);
       setButtons(d.logged_in ? 'logged' : 'idle');
       setStatus(d.logged_in ? '已登录' : '未登录',
                 d.logged_in ? 'var(--success)' : 'var(--text-secondary)');
@@ -126,7 +136,9 @@
 
   function startLogin() {
     api(API + '/login/start', { method: 'POST', body: { timeout: 300 } }).then(function (d) {
-      if (d.already_running) { poll(); return; }
+      // 后端异步出码：立即返回时 qr_ready=false，必须定时轮询直到二维码就绪
+      stopPolling();
+      pollTimer = setInterval(poll, POLL_MS);
       poll();
     }).catch(function (e) {
       // api helper 会把后端 409 的 error/detail 拼进 err.message
@@ -163,4 +175,9 @@
   } else {
     init();
   }
+
+  // 真正进入「设置 → 账号登录」时刷新一次（与抖音/B站/酷狗同一入口）
+  document.addEventListener('dk:account-login-shown', function () {
+    if (elRefresh()) setTimeout(refresh, 200);
+  });
 })();
