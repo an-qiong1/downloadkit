@@ -7,6 +7,21 @@
 
 ## [Unreleased]
 
+### 订阅登录态分平台隔离 + 失败任务自动补下 + 多源检索超时冷却（2026-12-27）
+
+- **订阅登录态分平台隔离（阶段一）**：`subscription_service.check_all()` 新增 `only_sec_uids` 过滤与每轮最多一次的抖音登录态探测（`_probe_douyin_login`）；抖音登录失效不再中断整轮，B 站 / YouTube 照常检查，被挡的抖音创作者只记录 `login_blocked`（`sec_uid` / `nickname` / `platform`），不污染 `last_checked` / 基线；`poller` 新增 `login_blocked` / `login_blocked_count` / `login_retry_pending`，`on_login_success()` 只补跑被挡创作者，补跑遇登录窗口/锁跳过时保留待补跑标记（最长 60s）；全局预警条与订阅状态区文案同步。
+- **失败任务自动补下（阶段二）**：`DownloadTask` 新增 `retry_count` / `next_retry_at` / `last_error_kind`；`classify_download_error()` 白名单只对临时性错误（超时 / 网络 / 429 / 5xx / 流中断 / 未完成分片）自动重试，`AUTO_RETRY_MAX = 2`、延迟 15–30s / 60–90s 带抖动；手动重试清零计数，取消 / 暂停 / 外部任务不自动重试；`downloader` 记录具体失败原因，`queue_persistence` 持久化重试字段；歌单批次收尾自动复用只重跑失败项的重置逻辑（最多 2 轮），前端显示「自动补下中（1/2 次）」「等待自动重试（1/2 次）」。手动 `retry` / `retry-failed` 入口与返回结构不变，仅增量返回自动重试字段。
+- **多源检索超时与故障源冷却（阶段三）**：`searcher.search_all()` 单源独立超时 `SEARCH_SOURCE_TIMEOUT_SEC = 3.8s`，超时 / 异常只丢该源结果；进程内源健康状态：连续超时 / 连接失败 2 次进入 60s 冷却，冷却后放一次探测请求，成功即恢复；普通空结果不算故障；debug 日志记录每源耗时 / 结果数 / 冷却状态。返回结构、排序、合并规则与串行下载回退链均不变。
+- **测试与验证（2026-12-31 统一收口）**：新增 `tests/test_auto_retry.py`、`tests/test_search_resilience.py`，更新 `tests/test_poller.py`、`tests/test_subscription_check.py`；计划与实施记录见 `archive/2026-12/下一步开发计划-2026-12-27.md`。全量主套件 **2671 passed / 6 skipped**，`test_e2e_full_flow.py` **38 passed**（合计 2709 passed / 6 skipped）；改动的前端 JS `node --check` 通过；已提交。报告见 `docs/测试报告/全量测试-2026-12-31-三阶段收口*.txt`。
+
+### 后续整改：测试日志隔离 + 自动更新限流缓存/校验提示（2026-12-27）
+
+- **P3-3 测试日志隔离**：`tests/conftest.py` 新增 autouse `_isolate_run_log`，把 `run._log_path` 收口到 `tmp_path` 并重置 `_LOG_FILE_HANDLER`；`test_launch_experience.py` 增加回归断言；删除根目录历史 `downloadkit.log`；全量主套件与 e2e 跑完后根目录不再生成日志。
+- **自动更新缓存/退避**：`updater.py` 成功检查结果默认缓存 300 秒（按更新 API + 当前版本 + edition 建键），自动/普通调用 TTL 内不重复请求；前端手动调用 `POST /api/update/check` 时传 `force=True` 跳过 TTL，但 403/429 退避窗口仍生效，退避期间有成功缓存则回退缓存并返回 `retry_after`，无缓存则直接报限流错误；状态新增 `from_cache`、`retry_after`、`verification_mode`。
+- **SHA256 重试 + UI 提示**：校验和附件遇 403/429/5xx/网络错误最多重试 3 次（0.25s/0.5s），404 不盲目重试；更新卡片新增 `#update-verify`，取不到远端 SHA256 时明示「未获取到 SHA256 校验和：仅校验大小 / PE 头」。
+- **顺手加固**：安装前复核 `asset_size`，防止下载后被替换；`start_download` 状态读取收进锁内；前端在退避期缓存提示「更新源限流中，约 X 秒后可重新检查」；更新卡片 JS 缓存戳更新到 `20261227b`。
+- **验证**：定向 252 passed；主套件 2635 passed / 6 skipped；e2e 38 passed（合计 2673 passed / 6 skipped）；`py_compile` 与 `node --check update.js` 通过。大歌单/真实弱网真机压测仍待择机执行，详见 `archive/2026-12/整改记录-2026-12-27.md`。（注：「手动检查跳过 TTL」调整与上面三阶段改动已于 2026-12-31 统一复跑：全量主套件 2671 passed / 6 skipped + e2e 38 passed。）
+
 ### 验收整改：注册表隔离 + 唤醒失败兜底 + 版本同步（2026-12-23）
 
 - **插件安装/注册表（P1-1）**：`prepare_plugin` / `get_status` 新增可注入的 `registry_base`（或环境变量 `DOWNLOADKIT_REGISTRY_BASE`），验收脚本/测试在真实注册表演练时落到沙箱子键，不再污染真实 `HKCU\Software\{Google\Microsoft}\...\NativeMessagingHosts`；清理了 0.9.1 前验收残留的两项污染并用 0.9.1 打包版重新一键准备；修复 `test_service_state.py` / `test_launch_experience.py` 的 `isolated_home` 只设 `HOME` 未设 `USERPROFILE`（Windows `Path.home()` 优先读后者）导致测试写真实 `~/.downloadkit/service.json` 的隔离缺陷。
@@ -93,7 +108,7 @@
 - 样式走 token、chip 触控区 32px；缓存戳 main.css→20261219b、music.js/resource.js→20261219a。
 - 测试：新增 `tests/test_quick_examples.py`（6 项静态钉死）；定向 25 passed、全量 pytest `1944 passed / 6 skipped`。
 - 真机验收（Edge + 静态预览 8800，只验 DOM/样式/填入，不触发真实下载）：3+2 个 chip 填入正常、chip 高 32px；超长失败文案 1280 宽单行 22px、390 宽折两行 38px、不溢出无省略号；resource-hint 已删。
-- 新增 `docs/现状清单-2026-12-19.md`：P0 把散在 5 份文档里的遗留项对磁盘逐条核对，收敛成单一现状依据，标清已修 / 真没做 / 需用户真机配合 / 建议别做。
+- 新增 `archive/2026-12/现状清单-2026-12-19.md`：P0 把散在 5 份文档里的遗留项对磁盘逐条核对，收敛成单一现状依据，标清已修 / 真没做 / 需用户真机配合 / 建议别做。
 
 ### 抖音作品统一归档：作者目录落盘 + 历史目录迁移（2026-12-18 晚，测试补记 2026-12-19）
 
@@ -165,7 +180,7 @@
 - 建立 `downloadkit/routes/` 路由包，**全部 15 个域拆完**（history / collections / subscriptions / login / cookies / settings / agent / account / files / queue / bilibili_login / system / music / video / playlist + `_state` 共享状态），每域一笔提交、每笔全量测试绿。`server.py` 3967 → **515 行**（减 3452，只剩 13%），全部路由经 `include_router` 挂载，函数与模型全部 re-export 保持 `server.api_xxx` 兼容；路由总数展开后 110 条不变。
 - `_downloads` / `_files_lock` / `_BACKGROUND_TASKS` / `_track_task` / `_prune_downloads` 抽到 `downloadkit/routes/_state.py`，server 与各路由模块 import 同一实例（已用 `is` 验证），解除队列/视频域的共享状态耦合。
 - 固化 fastapi 0.141 延迟展开坑：`include_router` 在 `app.routes` 留下 `_IncludedRouter` 包装，新增 `iter_routes()` 递归展开供路由存在性测试遍历；相关测试已迁移。monkeypatch 路径、源码静态断言测试同步迁到新模块；跨模块 patch 两遍、跨域调用局部 import 避免循环。
-- 拆分顺序、每域踩的坑（延迟展开的 `iter_routes` 遍历、`include_router` 重复挂载、monkeypatch 改指新模块、共享状态不要重新赋值）与 13 个被漏测掩盖的真 `NameError` 复盘见 `docs/拆分server路由-交接文档-2026-12-09.md`。新增静态名扫描守门 `scripts/check_module_names.py` + `tests/test_module_names_clean.py` 进全量测试，以后拆模块漏导入会直接挂。
+- 拆分顺序、每域踩的坑（延迟展开的 `iter_routes` 遍历、`include_router` 重复挂载、monkeypatch 改指新模块、共享状态不要重新赋值）与 13 个被漏测掩盖的真 `NameError` 复盘见 `archive/2026-12/拆分server路由-交接文档-2026-12-09.md`。新增静态名扫描守门 `scripts/check_module_names.py` + `tests/test_module_names_clean.py` 进全量测试，以后拆模块漏导入会直接挂。
 
 ### 一致性优化：文档对齐 + 日志轮转（2026-12-08）
 
