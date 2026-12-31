@@ -41,7 +41,12 @@ def test_write_service_state(isolated_home):
     assert data["started_at"]
     # P3-1（2026-12-23 验收）：version 必须来自 downloadkit 包，不再是空串
     assert data["version"] == downloadkit.__version__
-    assert data["version"] == "0.9.1"
+    # 与 pyproject.toml 口径一致（不再写死具体版本号，发版时免得改测试）
+    import tomllib
+
+    _pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    _want_ver = tomllib.loads(_pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    assert data["version"] == _want_ver
     # 原子写：不留 tmp 残片
     assert not p.with_suffix(".json.tmp").exists()
 

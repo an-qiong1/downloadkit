@@ -699,7 +699,11 @@ def _notify_existing_instance_failure() -> None:
             f"检测到旧版 DownloadKit 实例{ver_text}正在运行（端口 {port}），"
             "旧版没有窗口唤醒/动作转发接口（HTTP 404）。"
         )
-        advice = "请先在任务管理器中结束旧的 downloadkit 进程，再重新启动本程序（0.9.1）。"
+        _cur_ver = _package_version()
+        advice = (
+            "请先在任务管理器中结束旧的 downloadkit 进程，"
+            f"再重新启动本程序（{('v' + _cur_ver) if _cur_ver else '当前版本'}）。"
+        )
     elif kind in ("timeout", "http_error", "other", "hook_failed"):
         detail = f"已有 DownloadKit 实例正在运行（端口 {port}），但唤醒请求没有得到正常响应。"
         advice = "请稍后重试；若仍无反应，请在任务管理器中结束旧的 downloadkit 进程后重新启动。"
