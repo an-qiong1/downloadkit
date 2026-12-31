@@ -173,3 +173,97 @@ def test_tray_quit_sets_really_quit_and_destroys_window():
     assert '_tray_state["really_quit"] = True' in body
     assert "window.destroy()" in body
     assert "icon.stop()" in body
+
+
+# ======================================================================
+# T3 前端去 Web 味：系统字体栈 / 禁默认右键菜单 / 无边框自定义标题栏
+# ======================================================================
+
+
+def test_font_stack_is_system_native():
+    """--font 走 Segoe UI + 微软雅黑 UI，不再以未随包分发的 Inter 打头。"""
+    css = (ROOT / "downloadkit/static/css/main.css").read_text(encoding="utf-8")
+    font_line = [ln for ln in css.splitlines() if ln.strip().startswith("--font:")]
+    assert font_line, "main.css 缺 --font 变量"
+    line = font_line[-1]
+    assert '"Segoe UI"' in line and '"Microsoft YaHei UI"' in line
+    assert "Inter" not in line
+
+
+def test_titlebar_markup_and_cache_stamps():
+    html = (ROOT / "downloadkit/static/index.html").read_text(encoding="utf-8")
+    assert 'id="dk-titlebar"' in html
+    for bid in ("dk-win-min", "dk-win-max", "dk-win-close"):
+        assert f'id="{bid}"' in html, f"标题栏缺按钮 {bid}"
+    assert "pywebview-drag-region" in html, "标题栏拖拽区必须带 pywebview-drag-region"
+    # 桌面标题栏只在 .dk-desktop 下显示，浏览器里保持隐藏
+    css = (ROOT / "downloadkit/static/css/main.css").read_text(encoding="utf-8")
+    assert ".dk-titlebar { display: none; }" in css
+    assert "html.dk-desktop .dk-titlebar" in css
+    # 改了 CSS/JS 必须 bump 缓存戳
+    assert "css/main.css?v=20261231b" in html
+    assert "js/app.js?v=20261231b" in html
+
+
+def test_desktop_chrome_js_wires_buttons_and_blocks_context_menu():
+    js = (ROOT / "downloadkit/static/js/app.js").read_text(encoding="utf-8")
+    block = js.split("桌面端外壳", 1)[1]
+    assert "dk-desktop" in block
+    assert "platform === 'edgechromium'" in block
+    for fn in ("minimize", "toggle_maximize", "close"):
+        assert f"callApi('{fn}')" in block, f"标题栏没接 {fn}"
+    assert "contextmenu" in block and "preventDefault" in block
+    assert 'input, textarea, [contenteditable="true"], [data-native-menu]' in block, \
+        "输入框等可原生右键的区域必须放行"
+
+
+def test_window_kwargs_frameless_and_drag_region_only(run_mod):
+    api = run_mod._WindowApi()
+    kwargs = run_mod._build_window_kwargs("http://x", 1, 2, js_api=api)
+    assert kwargs["frameless"] is True
+    assert kwargs["easy_drag"] is False, "整窗可拖会干扰正文选择/拖拽，只能拖标题栏"
+    assert kwargs["js_api"] is api
+    # 不传 js_api 时也不写空键
+    assert "js_api" not in run_mod._build_window_kwargs("http://x", 1, 2)
+
+
+def test_window_api_minimize_maximize_close(run_mod):
+    class FakeWindow:
+        def __init__(self):
+            self.calls = []
+
+        def minimize(self):
+            self.calls.append("minimize")
+
+        def maximize(self):
+            self.calls.append("maximize")
+
+        def restore(self):
+            self.calls.append("restore")
+
+        def destroy(self):
+            self.calls.append("destroy")
+
+    api = run_mod._WindowApi()
+    win = FakeWindow()
+    api._attach(win)
+    api.minimize()
+    api.close()
+    assert win.calls == ["minimize", "destroy"]
+
+    # 最大化状态：非最大化 → maximize 返回 True；已最大化 → restore 返回 False
+    win.calls.clear()
+    states = [False, True]
+    orig = run_mod._window_is_maximized
+    try:
+        run_mod._window_is_maximized = lambda w: states.pop(0)
+        assert api.toggle_maximize() is True
+        assert api.toggle_maximize() is False
+    finally:
+        run_mod._window_is_maximized = orig
+    assert win.calls == ["maximize", "restore"]
+
+
+def test_frameless_resize_hook_rejects_invalid_hwnd(run_mod):
+    """无效句柄不抛异常、不装钩子（窗口照常可用，只是没边缘缩放）。"""
+    assert run_mod._apply_frameless_resize(0) is False

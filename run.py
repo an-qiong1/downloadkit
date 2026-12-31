@@ -847,13 +847,224 @@ def _window_icon_path():
     return None
 
 
+class _WindowApi:
+    """自定义标题栏用的 js_api（前端 window.pywebview.api.*）。
+
+    注意：pywebview 会反射 js_api 的所有公开属性并递归暴露给前端，
+    所以窗口引用必须放私有属性（下划线开头会被跳过），
+    否则会把 WinForms 窗口对象整棵树递归展开，日志刷爆。
+    """
+
+    def __init__(self):
+        self._window = None
+
+    def _attach(self, window):
+        self._window = window
+
+    def minimize(self):
+        try:
+            self._window.minimize()
+        except Exception:
+            log(f"标题栏最小化失败:\n{traceback.format_exc()}")
+
+    def toggle_maximize(self) -> bool:
+        """最大化 / 还原切换，返回切换后的状态（前端据此换按钮图标）。"""
+        try:
+            if _window_is_maximized(self._window):
+                self._window.restore()
+                return False
+            self._window.maximize()
+            return True
+        except Exception:
+            log(f"标题栏最大化切换失败:\n{traceback.format_exc()}")
+            return False
+
+    def close(self):
+        """等同点系统 X：走 closing 事件（托盘模式收进后台，否则退出）。"""
+        try:
+            self._window.destroy()
+        except Exception:
+            log(f"标题栏关闭失败:\n{traceback.format_exc()}")
+
+
+def _window_hwnd(window) -> int | None:
+    """取 pywebview 窗口的 Win32 HWND（winforms 后端 native 就是 BrowserForm）。"""
+    try:
+        return int(window.native.Handle.ToInt64())
+    except Exception:
+        pass
+    try:
+        hwnd = ctypes.windll.user32.FindWindowW(None, WINDOW_TITLE)
+        return int(hwnd) or None
+    except Exception:
+        return None
+
+
+def _window_is_maximized(window) -> bool:
+    """用 Win32 IsZoomed 读真实最大化状态（用户 Win+↑ 等系统操作也能对上）。"""
+    try:
+        hwnd = _window_hwnd(window)
+        if hwnd and sys.platform == "win32":
+            u32 = ctypes.windll.user32
+            u32.IsZoomed.argtypes = [ctypes.c_void_p]
+            u32.IsZoomed.restype = ctypes.c_int
+            return bool(u32.IsZoomed(ctypes.c_void_p(hwnd)))
+    except Exception:
+        pass
+    return False
+
+
+class _DKRect(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+class _DKMonitorInfo(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("rcMonitor", _DKRect),
+                ("rcWork", _DKRect), ("dwFlags", ctypes.c_uint)]
+
+
+class _DKNcCalcSizeParams(ctypes.Structure):
+    _fields_ = [("rgrc", _DKRect * 3), ("lppt", ctypes.c_void_p),
+                ("lpwpos", ctypes.c_void_p)]
+
+
+# 子类化回调必须被引用住：被 GC 后窗口消息会打到野指针上
+_frameless_hooks: dict = {}
+
+
+def _apply_frameless_resize(hwnd: int, border: int = 6) -> bool:
+    """给无边框窗口补回边缘拖拽缩放（方案 A T3）。
+
+    pywebview 6.x 的 winforms 后端把 frameless 设成 FormBorderStyle.None，
+    系统缩放边框随之消失，窗口拉不大也缩不小。这里：
+      1. 补上 WS_THICKFRAME / WS_MAXIMIZEBOX / WS_MINIMIZEBOX 样式；
+      2. 子类化 WndProc：WM_NCCALCSIZE 返回 0（不画系统边框，客户区铺满），
+         最大化时按显示器工作区收边（否则内容会顶出屏幕）；
+         WM_NCHITTEST 在四边/四角 border 像素内返回 HT* 命中码，其余 HTCLIENT。
+    失败只记日志（窗口仍可用，只是不能拖边缩放）。
+    """
+    if sys.platform != "win32":
+        return False
+    if hwnd in _frameless_hooks:
+        return True
+    try:
+        user32 = ctypes.windll.user32
+        is_64 = ctypes.sizeof(ctypes.c_void_p) == 8
+        get_long = user32.GetWindowLongPtrW if is_64 else user32.GetWindowLongW
+        set_long = user32.SetWindowLongPtrW if is_64 else user32.SetWindowLongW
+        get_long.restype = ctypes.c_ssize_t
+        get_long.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        set_long.restype = ctypes.c_ssize_t
+        set_long.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+        call_proc = user32.CallWindowProcW
+        call_proc.restype = ctypes.c_ssize_t
+        call_proc.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint,
+                              ctypes.c_size_t, ctypes.c_ssize_t]
+        user32.IsZoomed.argtypes = [ctypes.c_void_p]
+        user32.IsZoomed.restype = ctypes.c_int
+        user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DKRect)]
+        user32.GetWindowRect.restype = ctypes.c_int
+        user32.MonitorFromWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        user32.MonitorFromWindow.restype = ctypes.c_void_p
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DKMonitorInfo)]
+        user32.GetMonitorInfoW.restype = ctypes.c_int
+        user32.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+        user32.SetWindowPos.restype = ctypes.c_int
+    except Exception as e:
+        log(f"frameless resize: 取 Win32 API 失败 {e}")
+        return False
+
+    GWL_STYLE, GWL_WNDPROC = -16, -4
+    WS_THICKFRAME, WS_MAXIMIZEBOX, WS_MINIMIZEBOX = 0x00040000, 0x00010000, 0x00020000
+    WM_NCCALCSIZE, WM_NCHITTEST = 0x0083, 0x0084
+    HTCLIENT = 1
+    SWP_FRAMECHANGED_NOSIZE_NOMOVE_NOZORDER = 0x0020 | 0x0001 | 0x0002 | 0x0004
+
+    old_proc = get_long(ctypes.c_void_p(hwnd), GWL_WNDPROC)
+    if not old_proc:
+        log("frameless resize: 取原 WndProc 失败")
+        return False
+
+    WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_uint,
+                                 ctypes.c_size_t, ctypes.c_ssize_t)
+
+    def _wndproc(h, msg, wparam, lparam):
+        try:
+            if msg == WM_NCCALCSIZE and wparam:
+                if user32.IsZoomed(h):
+                    mon = user32.MonitorFromWindow(h, 2)  # MONITOR_DEFAULTTONEAREST
+                    mi = _DKMonitorInfo()
+                    mi.cbSize = ctypes.sizeof(_DKMonitorInfo)
+                    if mon and user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+                        params = ctypes.cast(lparam, ctypes.POINTER(_DKNcCalcSizeParams)).contents
+                        params.rgrc[0].left = mi.rcWork.left
+                        params.rgrc[0].top = mi.rcWork.top
+                        params.rgrc[0].right = mi.rcWork.right
+                        params.rgrc[0].bottom = mi.rcWork.bottom
+                return 0
+            if msg == WM_NCHITTEST:
+                if user32.IsZoomed(h):
+                    return HTCLIENT
+                rc = _DKRect()
+                if not user32.GetWindowRect(h, ctypes.byref(rc)):
+                    return HTCLIENT
+                x = ctypes.c_short(lparam & 0xFFFF).value
+                y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+                left = x < rc.left + border
+                right = x >= rc.right - border
+                top = y < rc.top + border
+                bottom = y >= rc.bottom - border
+                if top and left:
+                    return 13   # HTTOPLEFT
+                if top and right:
+                    return 14   # HTTOPRIGHT
+                if bottom and left:
+                    return 16   # HTBOTTOMLEFT
+                if bottom and right:
+                    return 17   # HTBOTTOMRIGHT
+                if left:
+                    return 10   # HTLEFT
+                if right:
+                    return 11   # HTRIGHT
+                if top:
+                    return 12   # HTTOP
+                if bottom:
+                    return 15   # HTBOTTOM
+                return HTCLIENT
+            return call_proc(old_proc, h, msg, wparam, lparam)
+        except Exception:
+            return call_proc(old_proc, h, msg, wparam, lparam)
+
+    try:
+        new_proc = WNDPROC(_wndproc)
+        style = get_long(ctypes.c_void_p(hwnd), GWL_STYLE)
+        set_long(ctypes.c_void_p(hwnd), GWL_STYLE,
+                 style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX)
+        set_long(ctypes.c_void_p(hwnd), GWL_WNDPROC,
+                 ctypes.cast(new_proc, ctypes.c_void_p).value)
+        user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, 0, 0,
+                            SWP_FRAMECHANGED_NOSIZE_NOMOVE_NOZORDER)
+    except Exception as e:
+        log(f"frameless resize: 安装失败 {e}")
+        return False
+    _frameless_hooks[hwnd] = (old_proc, new_proc)
+    log("frameless resize hook installed")
+    return True
+
+
 def _build_window_kwargs(url: str, x, y, hidden: bool = False,
-                         supports_icon: bool = False) -> dict:
+                         supports_icon: bool = False, js_api=None) -> dict:
     """组装 pywebview.create_window 的参数。
 
     icon 仅在 create_window 明确支持时才传 —— 本机 pywebview 5.x 的
     create_window 没有 icon 参数，贸然传会 TypeError 导致启动失败。
     Windows 上窗口/任务栏图标默认取 exe 内嵌图标，exe 已带 6 帧 ico。
+
+    方案 A T3：frameless=True 自绘标题栏（前端 .dk-titlebar）；
+    easy_drag=False 不让整窗可拖，只认标题栏上的 .pywebview-drag-region，
+    正文里的选择/拖拽不受影响。缩放由 _apply_frameless_resize 兜底。
     """
     kwargs = dict(
         title=WINDOW_TITLE,
@@ -864,9 +1075,13 @@ def _build_window_kwargs(url: str, x, y, hidden: bool = False,
         y=y,
         min_size=(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT),
         resizable=True,
+        frameless=True,
+        easy_drag=False,
         confirm_close=False,
         hidden=hidden,  # headless = 创建即隐藏，托盘可随时唤出
     )
+    if js_api is not None:
+        kwargs["js_api"] = js_api
     if supports_icon:
         icon = _window_icon_path()
         if icon:
@@ -1232,9 +1447,18 @@ def main():
         except Exception:
             supports_icon = False
         win_x, win_y = center_xy(WINDOW_WIDTH, WINDOW_HEIGHT)
+        window_api = _WindowApi()
         window = webview.create_window(
             **_build_window_kwargs(URL, win_x, win_y, hidden=HEADLESS,
-                                   supports_icon=supports_icon))
+                                   supports_icon=supports_icon, js_api=window_api))
+        window_api._attach(window)
+        # 方案 A T3：无边框窗口补回边缘缩放（frameless 下 winforms 没有缩放边框）
+        def _hook_frameless_resize():
+            hwnd = _window_hwnd(window)
+            if hwnd:
+                _apply_frameless_resize(hwnd)
+
+        window.events.shown += _hook_frameless_resize
         log("pywebview window created" + (" (hidden, headless)" if HEADLESS else ""))
     except Exception:
         log(f"pywebview window error:\n{traceback.format_exc()}")

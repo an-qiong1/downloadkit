@@ -208,7 +208,9 @@
   --shadow-sm: var(--md-elevation-1);
   --shadow-md: var(--md-elevation-2);
   --shadow-lg: var(--md-elevation-3);
-  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* 方案 A T3：桌面端去 Web 味，强制用系统自带字体栈（拉丁走 Segoe UI，
+     中文回落到微软雅黑 UI），不再依赖未随包分发的 Inter。 */
+  --font: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, "PingFang SC", sans-serif;
 }
 
 /* ── 暗色主题：手动指定 ── */
@@ -5051,3 +5053,61 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
 @media(max-width:980px){.sub-page-head{flex-direction:column}#sub-stats{justify-content:flex-start}.sub-list-toolbar{align-items:flex-start;flex-direction:column}.sub-list-controls{width:100%;justify-content:space-between}}
 @media(max-width:720px){.subscription-page{max-width:100%}.sub-page-copy h1{font-size:22px}.sub-add-card{grid-template-columns:auto minmax(0,1fr)}.sub-add-card .btn{justify-content:center}.sub-add-card #sub-add-btn{grid-column:1/2}.sub-add-card #sub-preview-btn{grid-column:2/3}#sub-msg{grid-column:1/-1}.sub-poller-top{align-items:flex-start}.sub-poller-copy{align-items:flex-start}.sub-poller-top .inline-switch-label{white-space:nowrap}.poller-row{gap:var(--md-space-2)}.sub-list-controls{align-items:stretch;flex-direction:column}.sub-search{min-height:40px}.sub-filter-group{align-self:flex-start}.sub-card{grid-template-columns:auto minmax(0,1fr);align-items:start}.sub-card-actions{grid-column:1/-1;width:100%;justify-content:flex-end}.sub-card-range{flex-wrap:wrap}.sub-scope{max-width:min(220px,65vw)}}
 @media(max-width:420px){#sub-stats{gap:var(--md-space-2)}.sub-stat-group{gap:var(--md-space-2);flex-wrap:wrap}.sub-stat-item+.sub-stat-item{padding-left:var(--md-space-2)}.sub-check-all{width:100%;justify-content:center}.sub-card{padding:var(--md-space-3)}.sub-meta-status{max-width:100%}}
+
+
+/* ================= 桌面端自定义标题栏（方案 A T3：pywebview 无边框壳）=================
+   只在 pywebview 桌面壳里由 app.js 给 <html> 加 .dk-desktop 后才显示；
+   浏览器 / 开发预演服务器里 .dk-titlebar 保持 display:none，网页形态不变。 */
+.dk-titlebar { display: none; }
+html.dk-desktop {
+  --dk-titlebar-height: 34px;
+  height: 100%;
+  overflow: hidden;
+}
+html.dk-desktop body { height: 100%; overflow: hidden; }
+html.dk-desktop .dk-titlebar {
+  display: flex;
+  align-items: center;
+  height: var(--dk-titlebar-height);
+  box-sizing: border-box;
+  padding-left: var(--md-space-3);
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  -webkit-user-select: none;
+  position: relative;
+  z-index: 60;
+}
+html.dk-desktop .app { height: calc(100vh - var(--dk-titlebar-height)); }
+.dk-titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 100%;
+  color: var(--text-secondary);
+  font-size: var(--md-fs-12);
+  font-weight: 500;
+}
+.dk-titlebar-brand [data-lucide] { width: 16px; height: 16px; color: var(--primary); }
+.dk-titlebar-drag { flex: 1 1 auto; align-self: stretch; height: 100%; }
+.dk-titlebar-controls { display: flex; align-items: stretch; flex: 0 0 auto; margin-left: auto; }
+.dk-win-btn {
+  width: 46px;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: default;
+}
+.dk-win-btn [data-lucide] { width: 14px; height: 14px; }
+.dk-win-btn:hover { background: var(--md-secondary-container); color: var(--text-primary); }
+.dk-win-btn.dk-win-close:hover { background: #d93025; color: #fff; }
+.dk-win-btn .dk-ico-restore { display: none; }
+html.dk-desktop.is-maximized .dk-win-btn .dk-ico-restore { display: inline-flex; }
+html.dk-desktop.is-maximized .dk-win-btn .dk-ico-max { display: none; }
