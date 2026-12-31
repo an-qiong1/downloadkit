@@ -2,12 +2,13 @@
 
 多平台资源下载工具：音乐、视频、图文一站下载，带 Web 界面 + 命令行两种用法。
 
-> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.1），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
+> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.2），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
 
 **三套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
 
 - 🪟 **Windows 桌面版（主线）**：`server.py` + 手写静态 Web UI + 打包 exe，功能最全
 - 🐳 **单容器 Docker**：同一套代码，容器里跑
+- 🧩 **浏览器插件（Edge/Chrome，配合桌面版）**：页面识别/悬停/批量提交，下载仍由桌面版完成，见下文「方案三」
 
 > 👉 **只是想用，不想看代码？** 直接看 → **[新手使用说明（图文）](docs/使用说明.md)**
 > 双击 exe、扫码登录、订阅创作者，全程带截图，不用装 Python、不用敲命令。
@@ -45,7 +46,7 @@
 
 ### 方案一：Windows 桌面（推荐）
 
-**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.1.exe`，无需 Python）。重新打包：
+**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.2.exe`，无需 Python）。重新打包：
 
 ```powershell
 powershell -File build\build-release.ps1
@@ -196,7 +197,7 @@ downloadkit/              # 核心 Python 包
 ├── file_manager.py       # 路径安全
 ├── proxy.py              # 代理三态与平台覆盖
 ├── browser_cookie.py     # Cookie 管理
-├── routes/               # FastAPI 分域路由（15 个域，server.py 仅保留中间件/挂载/静态兜底）
+├── routes/               # FastAPI 分域路由（19 个域模块 / 132 条路由；server.py 仅保留中间件/挂载/静态兜底，约 640 行）
 └── static/               # Web 前端（手写 HTML/CSS/JS，主线用）
 server.py                 # Web 后端入口（FastAPI）
 run.py                    # 桌面启动（WebView2 窗口 + 托盘 + 单实例）
@@ -391,15 +392,13 @@ MIT License
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)（Unreleased 按日期记，最可信）。近期摘要：
 
-### 2026-12-31（未发版）
+### v0.9.2 (2026-12-31)
 
-- 移除资源管理器右键菜单（前后端 + 本机 HKCU 注册表清理）；剪贴板感知保留
 - 方案 A「去 Web 味」：无边框自定义标题栏（可拖拽/最小化/最大化/关闭/边缘缩放）、系统字体栈、桌面壳禁用网页右键菜单；端口残留进程清理、托盘「彻底退出」、httptools 加速
-
-### 2026-12-27（已提交，待重打包发版）
-
+- 移除资源管理器右键菜单（前后端 + 本机 HKCU 注册表清理）；剪贴板感知保留
 - 订阅登录态分平台隔离 + 精准补跑；失败任务白名单自动补下（最多 2 次）；多源检索单源 3.8s 超时 + 故障源冷却
 - 测试日志隔离（P3-3）；自动更新 300s 缓存 / 429 退避 / SHA256 重试与降级提示
+- 软件版本号 0.9.1 → 0.9.2，重打完整版 exe/便携 zip 并发布 GitHub Release v0.9.2
 
 ### v0.9.1 (2026-12-21)
 

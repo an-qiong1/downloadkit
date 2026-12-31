@@ -276,7 +276,7 @@ pytest tests/test_boundary.py -v
 
 | 方案 | 入口 | 前端 | 后端 | 依赖声明 |
 |---|---|---|---|---|
-| **Windows 桌面版（主线）** | `run.py` / `start.bat` | `downloadkit/static/`（手写 HTML/JS） | `server.py` → `downloadkit/routes/`（110 条路由） | `pyproject.toml`（下限约束） |
+| **Windows 桌面版（主线）** | `run.py` / `start.bat` | `downloadkit/static/`（手写 HTML/JS） | `server.py` → `downloadkit/routes/`（19 个域模块、132 条路由；server.py 约 640 行） | `pyproject.toml`（下限约束） |
 | **单容器 Docker** | `docker-compose.yml` → `Dockerfile` | 同上 | 同上 | 同上 |
 
 历史上的 NAS 多容器版（`backend/` FastAPI+Celery+Redis / `frontend/` React+AntD，原 media-fetch 项目）

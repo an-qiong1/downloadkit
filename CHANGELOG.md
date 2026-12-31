@@ -7,6 +7,15 @@
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-31
+
+### 发版：0.9.2 重新打包并发布（2026-12-31）
+
+- 版本号 `0.9.1 → 0.9.2`：`pyproject.toml` / `downloadkit/__init__.py` / `downloadkit/cli/_core.py` / `static/index.html` / `build/installer/downloadkit.iss`（`AppVersion` 与 `Source` 路径）五处同步；`routes/settings.py` 兜底常量改 0.9.2，`run.py` 旧版实例提示文案改为动态读 `_package_version()`；`tests/test_service_state.py` 改为对照 `pyproject.toml`，不再写死版本号
+- 重新打包完整版（`build/build-release.ps1`）：产出 `dist/downloadkit_v0.9.2.exe`、`dist/DownloadKit_v0.9.2_portable.zip`、`.sha256`、`SHA256SUMS.txt` 与三处 `BUILD_INFO.json`；旧 0.9.1 产物移入历史产物存档，清掉 `dist/downloadkit.log` 残留
+- 发布 GitHub Release `v0.9.2`（exe / 便携 zip / sha256 资产），自动更新 `releases/latest` 从此有货可拉
+- 本版累计内容（相对 0.9.1 包）：12-27 三阶段（订阅登录态分平台隔离、失败任务自动补下、多源检索超时冷却）+ 更新限流缓存 / 校验提示，12-31 移除资源管理器右键菜单、方案 A「去 Web 味」T1–T4
+- 文档对齐：DEVELOPMENT-INDEX / README / ARCHITECTURE 的版本号与路由数字（19 个域 / 132 条路由）修正
 
 ### 新增：方案 A「去 Web 味」微调 T1–T4（2026-12-31）
 

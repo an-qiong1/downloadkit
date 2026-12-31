@@ -8,9 +8,9 @@
 | 项 | 现状 |
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。2026-12-07 用户确认 UI 收工；12-18~19 完成设置页结构重做、一屏一个标题、首屏示例引导、失败胶囊换行、弹窗样式统一、芯片触控区 32px、文件页改平铺按时间倒序。规范见 [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md)（带真机截图） |
-| 软件 | v0.9.1（`pyproject.toml` / cli / index.html / installer 口径）。0.9.1 为审查修复版（19 个 bug，`2c4a018a`）。12-27 三阶段与更新整改已统一验证并提交（2026-12-31）；同日完成方案 A「去 Web 味」（无边框自定义标题栏、系统字体、禁网页右键、端口残留清理、托盘「彻底退出」、httptools 加速），**待真机验收，尚未重打包**，见 §4 |
+| 软件 | **v0.9.2**（`pyproject.toml` / `__init__.py` / cli / index.html / installer 五处同步，`test_version_sync.py` 守护）。2026-12-31 基于 12-27 三阶段 + 更新整改 + 移除右键菜单 + 方案 A「去 Web 味」重新打包（`dist/downloadkit_v0.9.2.exe` / 便携 zip / sha256 / BUILD_INFO）并发布 GitHub Release `v0.9.2`；方案 A 真机验收仍待用户（见 §4 1.5） |
 | 浏览器插件 | v0.5.2（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；含 native host `hello` 握手；抖音页面识别/悬停/批量，通用网页仅有限识别/媒体嗅探；agent 端点仅支持抖音；native host 在 `native-host/`；分发包 `dist/DownloadKit_Plugin_v0.5.2_portable.zip` |
-| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准：**2026-12-31 方案A**（主套件 2628 passed / 6 skipped + `test_e2e_full_flow.py` 38 passed = 2666 passed / 6 skipped） |
+| 测试基线 | 以 `docs/测试报告/` 下最近一次带日期的全量报告为准：**2026-12-31 0.9.2 发版**（主套件 2628 passed / 6 skipped + `test_e2e_full_flow.py` 38 passed = 2666 passed / 6 skipped，报告 `全量测试-2026-12-31-0.9.2*.txt`） |
 | 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知（`clipboard_monitor.py`；资源管理器右键菜单已于 2026-12-31 移除）、ffmpeg 随包内置（只发完整版） |
 | 订阅 / 搜索 / 自动补下 | 12-27 三阶段开发完成并已提交（2026-12-31 统一验证）：① 订阅登录态分平台隔离 + 登录后只补跑被挡创作者；② 失败任务白名单自动补下（最多 2 次，歌单批次同样复用）；③ 多源检索单源 3.8s 超时 + 故障源 60s 冷却。设计与实施记录见 [archive/2026-12/下一步开发计划-2026-12-27.md](archive/2026-12/下一步开发计划-2026-12-27.md) |
 | 插件真机闭环 | 2026-12-18 已端到端验通（真实 Edge + 插件 v0.5.1 探针）：B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」；抖音真视频首次验通。用户自己 Edge 档仍需手动「重新加载」（MV3 硬限制） |
@@ -39,7 +39,7 @@
 | [docs/使用说明.md](docs/使用说明.md) | 新手图文教程（截图 2026-12-12 真机重截） |
 | [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md) | UI 规范（token/骨架/组件/响应式/检查清单），附 `docs/ui-guide/images/` 真机截图 |
 | [docs/UI盘点清单-2026-12-16.md](docs/UI盘点清单-2026-12-16.md) | 用户勾选的盘点快照（历史，**不作待办**） |
-| [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md) | 方案 A：pywebview「去 Web 味」微调计划（T1–T4，待执行；见 §4 排期） |
+| [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md) | 方案 A：pywebview「去 Web 味」微调计划（T1–T4 已完成并随 0.9.2 打包，真机验收见 §4 1.5） |
 | [docs/测试报告/](docs/测试报告/) | 历次全量测试输出；签收口径以最近日期为准（当前：`全量测试-2026-12-31-方案A*.txt`） |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 实为 CLI 退出码约定（0/1/2），非贡献流程 |
 
@@ -92,7 +92,7 @@
 
 ### 双版本号口径
 
-23. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.1 = `pyproject.toml` / cli / index.html / installer。两套独立，别混；改版本号跑 `tests/test_version_sync.py`。
+23. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.2 = `pyproject.toml` / `__init__.py` / cli / index.html / installer。两套独立，别混；改版本号跑 `tests/test_version_sync.py`。
 
 ### 软件 UI 口径（2026-12-07 收工）
 
@@ -115,7 +115,7 @@
 
 | # | 事项 | 现状 / 下一步 |
 |---|---|---|
-| 0.1 | **决定是否重打包发版** | `dist/` 目前仍是 12-23 构建的 0.9.1，不含 12-27 改动与 12-31 方案 A。两批均已于 2026-12-31 验证并提交，下一步：先在真机上验收方案 A（见 1.5），再跑 `build/build-release.ps1` 出 0.9.2（或按需 0.9.1 重打），更新 `dist/`、`.sha256`、`BUILD_INFO.json`、GitHub Release（若发布）；插件 0.5.2 无需动 |
+| — | **无**（0.9.2 已打包并发 GitHub Release `v0.9.2`，2026-12-31） | 下一轮开工先看 §4「待办」里的 1.5 真机验收结论；不再有发版遗留 |
 
 ### P1：方案 A「去 Web 味」（代码与测试已完成 2026-12-31，待真机验收 + 随 0.1 重打包；计划见 [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md)）
 
@@ -139,10 +139,11 @@
 | 1.2 | 网易云扫码登录成功后二维码不消失 | 用户 2026-12-19 拍板**暂不修改，仅记录**；改前需先复现并确认触发条件 |
 | 1.3 | 用户自己 Edge 档插件确认 | 在 `edge://extensions` 对本地扩展点一次「重新加载」升到 v0.5.2（MV3 硬限制，程序无法代劳）；顺带确认 native host 被浏览器唤起自动拉起桌面软件这条路径（探针独立实例不等于用户档） |
 | 1.4 | 重复文件只读扫描（优化建议 7） | 锦上添花，未排期；只报告不自动删 |
-| 1.5 | 方案 A 真机验收 | 需启动真实桌面窗口：标题栏显示/拖拽/最小化/最大化/关闭、四边缩放、正文选择与输入框右键正常、托盘「彻底退出」、冷启动体感；不通过就按 T1–T4 定位返工 |
+| 1.5 | 方案 A 真机验收（用 0.9.2 打包版） | 需启动真实桌面窗口：标题栏显示/拖拽/最小化/最大化/关闭、四边缩放、正文选择与输入框右键正常、托盘「彻底退出」、冷启动体感；不通过就按 T1–T4 定位返工 |
 
 ### 已完成收口（不再当待办）
 
+- 2026-12-31 0.9.2 重打包发版：版本号 0.9.1→0.9.2（五处 + settings 兜底 + run.py 动态提示），全量主套件 2628 passed / 6 skipped + e2e 38 passed；旧 0.9.1 产物移入 `downloadkit_历史产物存档/dist_previous_0.9.1_20261231`；发布 GitHub Release `v0.9.2`
 - 打磨路线第 0–5 步（12-17 第 0–4 步收尾，第 5 步日常循环已进入）
 - 优化建议-2026-12-19：安全收尾（旧 token 已重新扫码覆盖）、拆超大单文件（cli/douyin/douyin_browser 均已拆包）、登录态失效预警与自动重试（12-27 升级为分平台隔离 + 精准补跑）、设置项生效徽标修正、多源检索并发（12-27 补超时与冷却）。第 5 条「打包瘦身」于 12-21 改为只发完整版，原双版本方案作废
 - 2026-12-31 方案 A「去 Web 味」T1–T4 代码与测试（无边框自定义标题栏、系统字体、禁默认右键、端口残留清理、托盘「彻底退出」、httptools 加速），全量 2628 + e2e 38 通过；待 1.5 真机验收
