@@ -22,6 +22,12 @@
 - 主测试套件 **2734 passed / 6 skipped**（137.52s）+ `test_e2e_full_flow.py` **38 passed**（101.27s），报告 `docs/测试报告/全量测试-2027-01-01-0.9.8*.txt`
 - 版本号 `0.9.7 → 0.9.8`（pyproject / `__init__` / cli / index.html / installer.iss + settings 兜底；`installer.iss` 的 `Source` 同步指 `downloadkit_v0.9.8.exe`）
 
+### 发版：0.9.8 打包（2027-01-01）
+
+- 重打 `dist/downloadkit_v0.9.8.exe`（122.56 MB）/ `dist/DownloadKit_v0.9.8_portable.zip`（195.78 MB）/ sha256 / SHA256SUMS / BUILD_INFO（commit `bb828125`）；旧 0.9.7 产物归档至 `downloadkit_历史产物存档/dist_previous_0.9.7_20270101/`
+- 冒烟：启动 exe 后 `/api/version` 返回 0.9.8 @ `bb828125`、`/health` ok、`GET /api/files/duplicates` 返回只读报告（真实下载目录 92 文件 / 15ms / 无重复），确认 `duplicate_scan` 已收进包
+- GitHub Release `v0.9.8` 已发布（5 个资产：exe / exe.sha256 / portable zip / zip.sha256 / SHA256SUMS.txt）并设为 Latest
+
 ## [0.9.7] - 2027-01-01
 
 ### 新增：下载歌曲自动补全元数据（封面 + 歌词 + .lrc）（2026-12-31）
