@@ -11,6 +11,10 @@ _SEARCH_URL = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp"  # 已废弃�
 _SEARCH_URL_V2 = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 _SONG_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 _PLAYLIST_URL = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_playlist_cp.fcg"
+# 单曲详情：musicu 的 uinner_get_song_detail 已失效（返回 code=500001），
+# 改用仍可用的旧版 fcg_play_single_song 接口（2026-12-31 实测可返回
+# 专辑/封面/年份/时长）。
+_SONG_DETAIL_URL = "https://c.y.qq.com/v8/fcg-bin/fcg_play_single_song.fcg"
 _LYRICS_URL = "https://i.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg"
 
 # 2026-10-19 实测：旧的 client_search_cp 端点已彻底废弃，对所有查询返回
@@ -24,6 +28,34 @@ _SEARCH_BODY = {
         "param": {"num_per_page": 20, "page_num": 1, "query": "", "search_type": 0},
     },
 }
+
+
+def _parse_song_detail(track: dict, platform: str = "qqmusic") -> "SongInfo | None":
+    """解析 fcg_play_single_song 返回的单曲详情对象。"""
+    if not isinstance(track, dict) or not track:
+        return None
+    singers = track.get("singer") or []
+    album = track.get("album") or {}
+    year = 0
+    time_public = track.get("time_public") or album.get("time_public") or ""
+    if isinstance(time_public, str) and len(time_public) >= 4:
+        try:
+            year = int(time_public[:4])
+        except ValueError:
+            year = 0
+    album_mid = album.get("mid") or ""
+    return SongInfo(
+        title=track.get("title") or track.get("name") or "",
+        artist="/".join(s.get("name", "") for s in singers if s.get("name")),
+        album=album.get("name") or "",
+        duration=int(track.get("interval") or 0),
+        platform=platform,
+        song_id=str(track.get("mid") or ""),
+        cover=(f"https://y.qq.com/music/photo_new/T002R500x500M000{album_mid}.jpg"
+               if album_mid else ""),
+        track_number=int(track.get("index_album") or track.get("track") or 0),
+        year=year,
+    )
 
 
 class QQMusicPlatform(BasePlatform):
@@ -130,49 +162,40 @@ class QQMusicPlatform(BasePlatform):
         prefix = sip[0] if sip else "http://ws.stream.qqmusic.qq.com/"
         return prefix + purl
 
+    def _client_headers(self) -> dict:
+        return {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Referer": "https://y.qq.com/",
+        }
+
     async def get_song_detail(self, song_id: str) -> SongInfo | None:
-        """获取歌曲完整元数据（含音轨号、年份）。"""
+        """获取歌曲完整元数据（含专辑、封面、年份、时长）。
+
+        2026-12-31：原 musicu 的 `uinner_get_song_detail` 返回
+        `{"code":500001}`，导致详情/专辑/封面全部丢失；改用旧版
+        `fcg_play_single_song` 接口（实测可用）。
+        """
         if not song_id:
             return None
         try:
-            payload = {
-                "req": {
-                    "module": "music.songSongGet",
-                    "method": "uinner_get_song_detail",
-                    "param": {"song_mid": song_id},
+            resp = await self._client.get(
+                _SONG_DETAIL_URL,
+                params={
+                    "songmid": song_id, "platform": "yqq",
+                    "format": "json", "tpl": "yqq_song_detail",
                 },
-            }
-            resp = await self._client.post(
-                _SONG_URL,
-                params={"format": "json", "data": json.dumps(payload)},
+                headers=self._client_headers(),
             )
             data = resp.json()
-            track = data.get("req", {}).get("data", {}).get("track_info", {})
+            rows = data.get("data") or []
+            track = rows[0] if rows and isinstance(rows[0], dict) else None
             if not track:
                 return None
-
-            singers = track.get("singer", [])
-            album = track.get("album", {})
-            # year from time_public (string like "2024-01-01")
-            year = 0
-            time_public = track.get("time_public", "")
-            if time_public and len(time_public) >= 4:
-                try:
-                    year = int(time_public[:4])
-                except ValueError:
-                    pass
-
-            return SongInfo(
-                title=track.get("title", ""),
-                artist="/".join(s.get("name", "") for s in singers),
-                album=album.get("name", ""),
-                duration=track.get("interval", 0),
-                platform=self.name,
-                song_id=track.get("mid", ""),
-                cover=f"https://y.qq.com/music/photo_new/T002R300x300M000{album.get('mid', '')}.jpg",
-                track_number=track.get("track", 0) or 0,
-                year=year,
-            )
+            return _parse_song_detail(track, self.name)
         except Exception as e:
             logger.warning(f"[QQMusic] 获取歌曲详情失败: {e}")
         return None

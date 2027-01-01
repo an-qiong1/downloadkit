@@ -121,7 +121,9 @@ class TestNeteaseParsing:
 
     def test_get_cover_url_with_picid(self):
         url = _get_cover_url({"picId": "12345"})
-        assert url == "https://p4.music.126.net/12345/12345.jpg"
+        # 2026-12-31：统一加缩放参数，避免 7MB 原图（taggers 体积上限 /
+        # 前端加载都吃不消）
+        assert url == "https://p4.music.126.net/12345/12345.jpg?param=600y600"
 
     def test_get_cover_url_fallback_blur(self):
         url = _get_cover_url({"blurPicUrl": "https://example.com/blur.jpg"})

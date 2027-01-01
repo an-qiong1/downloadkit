@@ -32,6 +32,18 @@ def _extract_album(item: dict) -> dict:
     return album if isinstance(album, dict) else {}
 
 
+def _thumbnail(url: str, size: int = 600) -> str:
+    """给网易云封面加缩放参数，避免下载 7MB 原图被 tagger 体积上限拒绝。
+
+    实测 picUrl 原图可达 7.1MB（超过旧的 5MB 上限，封面被静默跳过）；
+    加 ?param=600y600 后约 250KB，画质对 300px 播放器足够。
+    """
+    if not url or "music.126.net" not in url or "param=" in url:
+        return url
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}param={size}y{size}"
+
+
 def _get_cover_url(album: dict) -> str:
     """从 album 对象中提取封面 URL，兼容新旧格式。"""
     url = album.get("picUrl") or ""
@@ -41,7 +53,7 @@ def _get_cover_url(album: dict) -> str:
         url = f"https://p4.music.126.net/{album.get('picId')}/{album['picId']}.jpg"
     if not url and album.get("blurPicUrl"):
         url = album["blurPicUrl"]
-    return url
+    return _thumbnail(url)
 
 
 def _get_album_name(album: dict) -> str:

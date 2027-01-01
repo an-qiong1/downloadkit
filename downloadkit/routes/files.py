@@ -36,6 +36,10 @@ class OpenFileRequest(BaseModel):
 class BatchDeleteRequest(BaseModel):
     files: list[str]  # 文件相对路径列表
 
+class FillMetadataRequest(BaseModel):
+    files: Optional[list[str]] = None  # 选中的文件（相对路径）；为空则按 scope 扫描
+    scope: str = "missing"  # files 为空时生效：missing=只补缺失的，all=全部 MP3
+
 class ListDirectoriesRequest(BaseModel):
     path: str = ""
 
@@ -146,6 +150,75 @@ async def api_files():
     # 上千文件的 stat 是同步磁盘 IO，丢到线程跑，别堵住事件循环（第四轮 P2）
     files = await asyncio.to_thread(_scan_files_sync, download_dir)
     return {"files": files}
+
+@router.post("/api/files/fill-metadata")
+async def api_files_fill_metadata(req: FillMetadataRequest):
+    """补全已下载 MP3 的封面 / 歌词 / 标签（后台任务）。
+
+    - 传 files（文件页勾选的相对路径）→ 只处理这些文件
+    - 不传 files → 按 scope 扫描下载目录（missing 只补缺失的 / all 全部 MP3）
+    """
+    from downloadkit.metadata_fill import start_fill_job
+
+    download_dir = get_download_dir()
+    invalid = []
+    paths: list[Path] = []
+
+    if req.files:
+        for rel in req.files:
+            try:
+                p = safe_download_path(rel, download_dir, check_exists=True)
+            except (PathTraversalError, FileOutsideBaseError, HTTPException) as e:
+                invalid.append({"path": rel, "error": str(getattr(e, "detail", e))})
+                continue
+            if p.suffix.lower() != ".mp3":
+                invalid.append({"path": rel, "error": "仅支持 MP3"})
+                continue
+            paths.append(p)
+    else:
+        scope = "all" if req.scope == "all" else "missing"
+        files = await asyncio.to_thread(_scan_files_sync, download_dir)
+        for f in files:
+            if f.get("category") != "music":
+                continue
+            if not str(f.get("name", "")).lower().endswith(".mp3"):
+                continue
+            try:
+                p = safe_download_path(f["path"], download_dir, check_exists=True)
+            except (PathTraversalError, FileOutsideBaseError, HTTPException):
+                continue
+            paths.append(p)
+        if scope == "missing":
+            from downloadkit.metadata_fill import needs_metadata
+            paths = await asyncio.to_thread(
+                lambda ps: [p for p in ps if needs_metadata(p)], paths)
+
+    # 去重（同一文件不重复排队）
+    seen = set()
+    unique_paths = []
+    for p in paths:
+        key = str(p)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_paths.append(p)
+
+    job = start_fill_job(unique_paths)
+    return {
+        "job_id": job["id"], "total": job["total"],
+        "invalid": invalid,
+    }
+
+
+@router.get("/api/files/fill-metadata/{job_id}")
+async def api_files_fill_metadata_status(job_id: str):
+    from downloadkit.metadata_fill import get_fill_job
+
+    job = get_fill_job(job_id)
+    if not job:
+        raise HTTPException(404, "补全任务不存在或已过期")
+    return job
+
 
 @router.get("/api/download-file/{file_path:path}")
 async def api_download_file(file_path: str):

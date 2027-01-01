@@ -478,6 +478,78 @@
     });
   }
 
+  // 补全元数据：选中文件优先；未选中则扫描下载目录里缺封面/歌词/同名 .lrc 的 MP3
+  var filesMetaBtn = $('#files-fill-meta');
+  if (filesMetaBtn) {
+    filesMetaBtn.addEventListener('click', function() {
+      var btn = this;
+      if (btn.disabled) return;
+      var selected = Object.keys(selectedFiles);
+      var payload = selected.length ? { files: selected } : { scope: 'missing' };
+      var st = $('#files-status');
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+
+      function showMetaStatus(text, cls) {
+        if (!st) return;
+        st.className = 'status-msg' + (cls ? ' ' + cls : '');
+        st.textContent = text;
+        st.hidden = false;
+      }
+
+      showMetaStatus(selected.length
+        ? ('正在补全选中的 ' + selected.length + ' 个文件…')
+        : '正在扫描缺失元数据的歌曲…');
+
+      api('/api/files/fill-metadata', { method: 'POST', body: payload, timeout: 60 })
+        .then(function(start) {
+          if (!start.total) {
+            var msg = (start.invalid && start.invalid.length)
+              ? '没有可处理的 MP3 文件（仅支持 MP3）'
+              : '所有歌曲的封面、歌词和 .lrc 都已齐全';
+            showMetaStatus(msg, 'success');
+            toast(msg, 'info');
+            return null;
+          }
+          toast('开始补全 ' + start.total + ' 首歌曲', 'info');
+          return new Promise(function(resolve) {
+            function poll() {
+              api('/api/files/fill-metadata/' + start.job_id)
+                .then(function(job) {
+                  if (job.status !== 'running') {
+                    showMetaStatus(
+                      '补全完成：成功 ' + job.success + ' 首（匹配到封面/歌词 ' + job.matched + ' 首），失败 ' + job.failed + ' 首',
+                      job.failed ? 'warning' : 'success'
+                    );
+                    toast('元数据补全完成：成功 ' + job.success + ' 首' + (job.failed ? '，失败 ' + job.failed + ' 首' : ''),
+                          job.failed ? 'warning' : 'success');
+                    refreshFiles();
+                    resolve();
+                    return;
+                  }
+                  showMetaStatus('正在补全元数据 ' + job.done + '/' + job.total +
+                                 (job.current ? '：' + job.current : ''));
+                  setTimeout(poll, 1000);
+                })
+                .catch(function(err) {
+                  showMetaStatus('补全进度查询失败：' + err.message, 'error');
+                  resolve();
+                });
+            }
+            poll();
+          });
+        })
+        .catch(function(err) {
+          showMetaStatus('补全失败：' + err.message, 'error');
+          toast('补全失败：' + err.message, 'error');
+        })
+        .finally(function() {
+          btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+        });
+    });
+  }
+
   // ===== 键盘快捷键（仅「已完成」视图可见、且焦点不在输入框时生效）=====
   // Ctrl+A 全选 / Delete·Backspace 删除选中 / Esc 清空选择
   document.addEventListener('keydown', function(e) {
