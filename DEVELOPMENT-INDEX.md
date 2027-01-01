@@ -8,7 +8,7 @@
 | 项 | 现状 |
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。2026-12-07 用户确认 UI 收工；12-18~19 完成设置页结构重做、一屏一个标题、首屏示例引导、失败胶囊换行、弹窗样式统一、芯片触控区 32px、文件页改平铺按时间倒序。规范见 [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md)（带真机截图） |
-| 软件 | **v0.9.7**（`pyproject.toml` / `__init__.py` / cli / index.html / installer 五处同步，`test_version_sync.py` 守护）。2026-12-31 基于 12-27 三阶段 + 更新整改 + 移除右键菜单 + 方案 A「去 Web 味」重新打包（`dist/downloadkit_v0.9.2.exe` / 便携 zip / sha256 / BUILD_INFO）；GitHub Release `v0.9.2` 仅建了 Draft（未发布、缺主 exe/zip 资产，Latest 仍为 v0.9.1，方案 A 真机验收待用户，见 §4 1.5）。12-31 晚 0.9.3：咪咕源复活 + 歌曲客备源 + X 平台解析 + 无边框回退，重打包 `dist/downloadkit_v0.9.3.exe`；21:20 0.9.4 纳入酷狗登录态 VIP 取流 + ID3/「下载选中」修复，重打包 `dist/downloadkit_v0.9.4.exe`；21:40 0.9.5 修扫码登录不出二维码（补定时轮询）+ 歌单失败提示/概念版通道兼容，重打包 `dist/downloadkit_v0.9.5.exe`；夜间 0.9.6 纳入网易云扫码登录成功后二维码不消失（前后端双兜底）+ 超长错配拦截补齐 `_stream_download` 416 续传分支，重打包 `dist/downloadkit_v0.9.6.exe`；本次 0.9.3–0.9.6 全部改动已 git 提交；2027-01-01 0.9.7 新增下载/已有歌曲自动补全元数据（封面+歌词+同名 .lrc）与文件页「补全元数据」按钮，已重新打包 `dist/downloadkit_v0.9.7.exe`（主套件 2724 passed / 6 skipped + e2e 38 passed） |
+| 软件 | **v0.9.7**（`pyproject.toml` / `__init__.py` / cli / index.html / installer 五处同步，`test_version_sync.py` 守护）。2026-12-31 基于 12-27 三阶段 + 更新整改 + 移除右键菜单 + 方案 A「去 Web 味」重新打包（`dist/downloadkit_v0.9.2.exe` / 便携 zip / sha256 / BUILD_INFO）；GitHub Release `v0.9.2` 当时只建了 Draft（缺主 exe/zip 资产，后于 2027-01-01 删除，Latest 现为 `v0.9.7`）。12-31 晚 0.9.3：咪咕源复活 + 歌曲客备源 + X 平台解析 + 无边框回退，重打包 `dist/downloadkit_v0.9.3.exe`；21:20 0.9.4 纳入酷狗登录态 VIP 取流 + ID3/「下载选中」修复，重打包 `dist/downloadkit_v0.9.4.exe`；21:40 0.9.5 修扫码登录不出二维码（补定时轮询）+ 歌单失败提示/概念版通道兼容，重打包 `dist/downloadkit_v0.9.5.exe`；夜间 0.9.6 纳入网易云扫码登录成功后二维码不消失（前后端双兜底）+ 超长错配拦截补齐 `_stream_download` 416 续传分支，重打包 `dist/downloadkit_v0.9.6.exe`；本次 0.9.3–0.9.6 全部改动已 git 提交；2027-01-01 0.9.7 新增下载/已有歌曲自动补全元数据（封面+歌词+同名 .lrc）与文件页「补全元数据」按钮，已重新打包 `dist/downloadkit_v0.9.7.exe`（主套件 2724 passed / 6 skipped + e2e 38 passed） |
 | 浏览器插件 | v0.5.2（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；含 native host `hello` 握手；抖音页面识别/悬停/批量，通用网页仅有限识别/媒体嗅探；agent 端点仅支持抖音；native host 在 `native-host/`；分发包 `dist/DownloadKit_Plugin_v0.5.2_portable.zip` |
 | 测试基线 | 最近实测：**2027-01-01 0.9.7 主套件 2724 passed / 6 skipped**（145s，按红线 `--ignore=tests/test_e2e_full_flow.py --ignore=tests/test_server_entry.py`；`test_e2e_full_flow.py` 单独 **38 passed**（103s））；报告 `docs/测试报告/全量测试-2027-01-01-0.9.7*.txt`；历史全量报告在 `docs/测试报告/` |
 | 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知（`clipboard_monitor.py`；资源管理器右键菜单已于 2026-12-31 移除）、ffmpeg 随包内置（只发完整版） |
@@ -115,7 +115,7 @@
 
 | # | 事项 | 现状 / 下一步 |
 |---|---|---|
-| — | **无**（0.9.7 已打包 `dist/downloadkit_v0.9.7.exe` 并 git 提交，2027-01-01；GitHub Release `v0.9.7` 已发布且为 Latest，含 exe/zip/校验文件 5 个资产；含自动补全元数据 + 文件页「补全元数据」按钮） | §4 待办仅剩 1.4（重复文件只读扫描，未排期）；历史遗留旧 `v0.9.2` Draft 仍残留在 Releases 列表（仅 3 个校验文件，待用户决定删除） |
+| — | **无**（0.9.7 已打包 `dist/downloadkit_v0.9.7.exe` 并 git 提交，2027-01-01；GitHub Release `v0.9.7` 已发布且为 Latest，含 exe/zip/校验文件 5 个资产；含自动补全元数据 + 文件页「补全元数据」按钮） | §4 待办仅剩 1.4（重复文件只读扫描，未排期）；旧 `v0.9.2` Draft 已于 2027-01-01 删除，Releases 列表干净（Latest `v0.9.7`） |
 
 ### P1：方案 A「去 Web 味」（2027-01-01 用户真机验收通过，全部收口；计划见 [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md)）
 
