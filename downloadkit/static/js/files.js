@@ -550,6 +550,209 @@
     });
   }
 
+  // ===== 重复文件只读扫描（只报告，不删除任何文件）=====
+  var _dupReportOverlay = null;
+
+  function closeDupReport() {
+    if (_dupReportOverlay && _dupReportOverlay.parentNode) {
+      _dupReportOverlay.parentNode.removeChild(_dupReportOverlay);
+    }
+    _dupReportOverlay = null;
+    document.removeEventListener('keydown', _onDupReportKey, true);
+  }
+  function _onDupReportKey(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeDupReport();
+    }
+  }
+
+  // 纯文本报告（点「复制报告」用）
+  function dupReportText(data) {
+    var s = data.summary || {};
+    var lines = ['重复文件扫描报告（只读，未删除任何文件）'];
+    lines.push('扫描文件 ' + (data.scanned || 0) + ' 个，发现内容完全相同的重复 ' +
+      (s.duplicate_groups || 0) + ' 组（多余副本 ' + (s.duplicate_files || 0) +
+      ' 个，可释放 ' + fmtSize(s.reclaimable_bytes || 0) + '）');
+    if (s.same_name_groups) lines.push('另有同名但内容不同 ' + s.same_name_groups + ' 组');
+    (data.exact_groups || []).forEach(function(g, i) {
+      lines.push('');
+      lines.push('【内容完全相同 ' + (i + 1) + '】' + g.count + ' 个文件 · 每个 ' +
+        fmtSize(g.size) + ' · 可释放 ' + fmtSize(g.reclaimable));
+      (g.files || []).forEach(function(f, idx) {
+        lines.push((idx === 0 ? '  [建议保留] ' : '  [重复]     ') + f.path);
+      });
+    });
+    (data.same_name_groups || []).forEach(function(g) {
+      lines.push('');
+      lines.push('【同名但内容不同】' + g.name + ' · ' + g.count + ' 个文件');
+      (g.files || []).forEach(function(f) {
+        lines.push('  ' + f.path + '（' + fmtSize(f.size) + '）');
+      });
+    });
+    return lines.join('\n');
+  }
+
+  function copyDupReport(text) {
+    function legacy() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.className = 'clipboard-proxy';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('已复制扫描报告', 'success'); }
+      catch (e) { toast('复制失败，请手动复制', 'error'); }
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function() {
+        toast('已复制扫描报告', 'success');
+      }).catch(legacy);
+    } else {
+      legacy();
+    }
+  }
+
+  function showDupReport(data) {
+    closeDupReport();
+    var s = data.summary || {};
+    var exact = data.exact_groups || [];
+    var sameName = data.same_name_groups || [];
+
+    var overlay = document.createElement('div');
+    overlay.className = 'dup-report-overlay';
+    var modal = document.createElement('div');
+    modal.className = 'dup-report-modal';
+
+    function fileRows(group, isExact) {
+      var h = '';
+      (group.files || []).forEach(function(f, idx) {
+        var tag;
+        if (isExact) {
+          tag = idx === 0
+            ? '<span class="dup-tag dup-tag-keep">建议保留</span>'
+            : '<span class="dup-tag dup-tag-dup">重复</span>';
+        } else {
+          tag = '<span class="dup-tag dup-tag-name">同名</span>';
+        }
+        h += '<div class="dup-file-row">' + tag +
+          '<span class="dup-file-path" title="' + escAttr(f.path) + '">' + escHtml(f.path) + '</span>' +
+          '<span class="dup-file-meta">' + fmtSize(f.size) + '</span>' +
+          '</div>';
+      });
+      return h;
+    }
+
+    var html = '';
+    html += '<div class="dup-report-header">' +
+      '<h4 class="dup-report-title"><i data-lucide="copy"></i> 重复文件扫描结果</h4>' +
+      '<button class="icon-btn dup-report-close" id="dup-report-x" title="关闭"><i data-lucide="x"></i></button>' +
+      '</div>';
+    html += '<div class="dup-report-body">';
+    html += '<p class="dup-report-hint">只读扫描：仅报告结果，不会删除或修改任何文件。</p>';
+    html += '<div class="dup-report-summary">';
+    html += '扫描 <strong>' + (data.scanned || 0) + '</strong> 个文件 · 耗时 ' +
+      ((data.elapsed_ms || 0) / 1000).toFixed(1) + ' 秒';
+    if (exact.length) {
+      html += ' · 内容完全相同 <strong>' + exact.length + '</strong> 组（多余副本 ' +
+        (s.duplicate_files || 0) + ' 个，可释放 <strong>' + fmtSize(s.reclaimable_bytes || 0) + '</strong>）';
+    } else {
+      html += ' · 未发现内容完全相同的重复文件';
+    }
+    if (sameName.length) {
+      html += ' · 同名但内容不同 <strong>' + sameName.length + '</strong> 组';
+    }
+    html += '</div>';
+
+    exact.forEach(function(g) {
+      var hint = (g.hash ? 'SHA-256 ' + escHtml(String(g.hash).slice(0, 12)) + '…' : '');
+      html += '<div class="dup-group">' +
+        '<div class="dup-group-head"><span>内容完全相同 · ' + g.count + ' 个文件' +
+        (hint ? ' · <span class="dup-group-hash">' + hint + '</span>' : '') + '</span>' +
+        '<span class="dup-group-size">可释放 ' + fmtSize(g.reclaimable) + '</span></div>' +
+        fileRows(g, true) + '</div>';
+    });
+    sameName.forEach(function(g) {
+      html += '<div class="dup-group dup-group-name">' +
+        '<div class="dup-group-head"><span>同名但内容不同 · ' + g.count + ' 个文件</span>' +
+        '<span class="dup-group-size">需人工核对</span></div>' +
+        fileRows(g, false) + '</div>';
+    });
+    if (!exact.length && !sameName.length) {
+      html += '<div class="dup-report-empty">没有发现重复文件，下载目录很干净。</div>';
+    }
+    html += '</div>';
+    html += '<div class="dup-report-footer">' +
+      '<button class="btn btn-secondary" id="dup-report-copy">复制报告</button>' +
+      '<button class="btn btn-primary" id="dup-report-close">关闭</button>' +
+      '</div>';
+
+    modal.innerHTML = html;
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+    _dupReportOverlay = overlay;
+    lucide.createIcons({ root: overlay });
+
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) closeDupReport(); });
+    document.addEventListener('keydown', _onDupReportKey, true);
+    var closeX = modal.querySelector('#dup-report-x');
+    if (closeX) closeX.addEventListener('click', closeDupReport);
+    var closeBtn = modal.querySelector('#dup-report-close');
+    if (closeBtn) closeBtn.addEventListener('click', closeDupReport);
+    var copyBtn = modal.querySelector('#dup-report-copy');
+    if (copyBtn) copyBtn.addEventListener('click', function() {
+      copyDupReport(dupReportText(data));
+    });
+  }
+
+  // 查找重复：只读扫描下载目录，结果弹窗展示（不提供删除按钮，避免误删）
+  var filesScanDupBtn = $('#files-scan-dup');
+  if (filesScanDupBtn) {
+    filesScanDupBtn.addEventListener('click', function() {
+      var btn = this;
+      if (btn.disabled) return;
+      var st = $('#files-status');
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+
+      function showDupStatus(text, cls) {
+        if (!st) return;
+        st.className = 'status-msg' + (cls ? ' ' + cls : '');
+        st.textContent = text;
+        st.hidden = false;
+      }
+
+      showDupStatus('正在只读扫描重复文件（不会删除任何文件）…');
+      api('/api/files/duplicates', { timeout: 180 })
+        .then(function(data) {
+          var s = data.summary || {};
+          var hasDup = (s.duplicate_groups || 0) > 0 || (s.same_name_groups || 0) > 0;
+          var msg;
+          if ((s.duplicate_groups || 0) > 0) {
+            msg = '扫描完成：内容完全相同的重复 ' + s.duplicate_groups + ' 组（多余副本 ' +
+              s.duplicate_files + ' 个，可释放 ' + fmtSize(s.reclaimable_bytes || 0) + '）' +
+              (s.same_name_groups ? '，另有同名但内容不同 ' + s.same_name_groups + ' 组' : '');
+          } else if ((s.same_name_groups || 0) > 0) {
+            msg = '扫描完成：未发现内容完全相同的重复文件，但有同名但内容不同 ' + s.same_name_groups + ' 组';
+          } else {
+            msg = '扫描完成：没有发现重复文件（共扫描 ' + (data.scanned || 0) + ' 个文件）';
+          }
+          showDupStatus(msg, hasDup ? 'warning' : 'success');
+          if (hasDup) showDupReport(data);
+        })
+        .catch(function(err) {
+          var text = '重复扫描失败：' + ((err && err.message) || err);
+          showDupStatus(text, 'error');
+          toast(text, 'error');
+        })
+        .finally(function() {
+          btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+        });
+    });
+  }
+
   // ===== 键盘快捷键（仅「已完成」视图可见、且焦点不在输入框时生效）=====
   // Ctrl+A 全选 / Delete·Backspace 删除选中 / Esc 清空选择
   document.addEventListener('keydown', function(e) {
@@ -559,7 +762,7 @@
     var t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     // 有确认弹窗/其他弹层/右键菜单开着时不抢（含旧版 overlay 与远程路径弹窗）
-    if (document.querySelector('.ui-modal-mask, .ui-context-menu, .remote-path-overlay, .preview-lightbox, .modal-overlay:not([hidden])')) return;
+    if (document.querySelector('.ui-modal-mask, .ui-context-menu, .remote-path-overlay, .preview-lightbox, .modal-overlay:not([hidden]), .dup-report-overlay')) return;
 
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();

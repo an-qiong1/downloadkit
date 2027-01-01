@@ -151,6 +151,15 @@ async def api_files():
     files = await asyncio.to_thread(_scan_files_sync, download_dir)
     return {"files": files}
 
+@router.get("/api/files/duplicates")
+async def api_files_duplicates():
+    """只读扫描重复文件（文件名 / 大小 / 哈希），只返回报告，不删除任何文件。"""
+    from downloadkit.duplicate_scan import scan_duplicates
+
+    download_dir = get_download_dir()
+    return await asyncio.to_thread(scan_duplicates, download_dir)
+
+
 @router.post("/api/files/fill-metadata")
 async def api_files_fill_metadata(req: FillMetadataRequest):
     """补全已下载 MP3 的封面 / 歌词 / 标签（后台任务）。

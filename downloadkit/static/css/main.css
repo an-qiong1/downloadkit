@@ -4777,6 +4777,171 @@ body.has-audio-bar #panel-collections { padding-bottom: 72px; }
   justify-content: flex-end;
 }
 
+/* ========== 重复文件只读扫描结果弹窗（files.js 动态创建，只报告不删除）========== */
+.dup-report-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--md-scrim-strong);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--md-space-4);
+}
+
+.dup-report-modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  width: 640px;
+  max-width: 94vw;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dup-report-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 0;
+}
+
+.dup-report-title {
+  margin: 0;
+  font-size: var(--md-fs-15);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  color: var(--text-primary);
+}
+
+.dup-report-body {
+  padding: var(--md-space-4) 20px;
+  overflow-y: auto;
+}
+
+.dup-report-hint {
+  margin: 0 0 10px;
+  font-size: var(--md-fs-13);
+  color: var(--text-secondary);
+}
+
+.dup-report-summary {
+  padding: 10px var(--md-space-3);
+  margin-bottom: var(--md-space-3);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--md-fs-13);
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.dup-report-summary strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.dup-report-empty {
+  padding: var(--md-space-5) 0;
+  text-align: center;
+  font-size: var(--md-fs-13);
+  color: var(--text-secondary);
+}
+
+.dup-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--md-space-3);
+  overflow: hidden;
+}
+
+.dup-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--md-space-2);
+  padding: var(--md-space-2) var(--md-space-3);
+  background: var(--background);
+  font-size: var(--md-fs-12);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dup-group-hash {
+  font-weight: 400;
+  color: var(--text-secondary);
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', var(--font);
+}
+
+.dup-group-size {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.dup-group-name .dup-group-head {
+  background: color-mix(in srgb, var(--warning) 10%, var(--background));
+}
+
+.dup-file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  padding: 7px var(--md-space-3);
+  border-top: 1px solid var(--border-light);
+  font-size: var(--md-fs-12);
+}
+
+.dup-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.dup-file-meta {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.dup-tag {
+  flex-shrink: 0;
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--md-shape-xs);
+  font-size: var(--md-fs-11);
+  font-weight: 500;
+}
+
+.dup-tag-keep {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+.dup-tag-dup {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+}
+
+.dup-tag-name {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+
+.dup-report-footer {
+  padding: 0 20px var(--md-space-4);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--md-space-2);
+}
+
 /* ========== P4-4 确认弹窗（替原生 confirm，由 utils.js 的 uiConfirm 生成）========== */
 .ui-modal-mask,
 .modal-overlay {
