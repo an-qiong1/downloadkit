@@ -25,6 +25,7 @@
 - `build/installer/downloadkit.iss` 的 `Source` 同步指向 `downloadkit_v0.9.7.exe`（此前 AppVersion 已改 0.9.7 但 Source 仍指 0.9.6，安装包会装错 exe）
 - 重打 `dist/downloadkit_v0.9.7.exe`（122.56 MB）/ `dist/DownloadKit_v0.9.7_portable.zip`（195.77 MB）/ sha256 / SHA256SUMS / BUILD_INFO（commit `df9ff021`）；旧 0.9.6 产物归档至 `downloadkit_历史产物存档/dist_previous_0.9.6_20270101/`
 - 冒烟：启动 exe 后 `/api/version` 返回 0.9.7 @ `df9ff021`、`/health` ok、`POST /api/files/fill-metadata` 正常加载（200）
+- GitHub Release `v0.9.7` 已发布（5 个资产：exe / exe.sha256 / portable zip / zip.sha256 / SHA256SUMS.txt）并设为 Latest
 
 ## [0.9.6] - 2026-12-31
 
