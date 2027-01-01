@@ -7,6 +7,25 @@
 
 ## [Unreleased]
 
+## [0.9.7] - 2027-01-01
+
+### 新增：下载歌曲自动补全元数据（封面 + 歌词 + .lrc）（2026-12-31）
+
+- **封面修复**：网易云封面原图可达 7MB，超过 `tagger.py` 旧的 5MB 上限被静默丢弃 → 封面 URL 统一加 `?param=600y600`（约 250KB），体积上限放宽到 12MB，并校验图片魔数（200 的 HTML 错误页不再被塞进 APIC）
+- **QQ 音乐详情接口修复**：`musicu` 的 `uinner_get_song_detail` 返回 `code=500001` 导致专辑/封面/年份全丢 → 改用可用的旧版 `fcg_play_single_song` 接口（`_parse_song_detail`）
+- **跨平台补全**：`enricher.py` 以原 `SongInfo` 为底只补缺失字段（不再冲掉搜索阶段已有封面）；酷我/汽水等无详情/歌词的平台，按歌名+歌手到网易云 / QQ 音乐搜索，只接受 `pick_best(TIER_EXACT)` 完全一致的录音；仍搜不到且本机装有 MDA 时用 `match` 跨源兜底（`qq`→`qqmusic` 映射）
+- **外挂歌词**：`tagger.write_tags` 除内嵌 USLT 外，在 MP3 同目录写同名 `.lrc`（播放器/车机/歌词匹配工具通用）；重打标签前清理旧 APIC/USLT，不堆叠多份
+- **「已完成」页一键补全**：新增 `metadata_fill.py` 与 `POST /api/files/fill-metadata` / `GET /api/files/fill-metadata/{job_id}` 后台任务；文件页工具栏加「补全元数据」按钮（选中文件优先，未选中扫描缺失的 MP3）；封面+歌词已嵌入只缺 `.lrc` 时本地直接生成，不联网
+- **测试**：新增 `tests/test_metadata_fix.py`、`tests/test_metadata_fill.py`，扩充 `tests/test_tagger.py`；平台/匹配/路由/前端基线测试通过
+- 版本号 `0.9.6 → 0.9.7`（pyproject / `__init__` / cli / index.html / installer.iss + settings 兜底）
+
+### 发版：0.9.7 打包（2027-01-01）
+
+- 主测试套件 **2724 passed / 6 skipped**（145s）+ `test_e2e_full_flow.py` **38 passed**（103s），报告 `docs/测试报告/全量测试-2027-01-01-0.9.7*.txt`
+- `build/installer/downloadkit.iss` 的 `Source` 同步指向 `downloadkit_v0.9.7.exe`（此前 AppVersion 已改 0.9.7 但 Source 仍指 0.9.6，安装包会装错 exe）
+- 重打 `dist/downloadkit_v0.9.7.exe`（122.56 MB）/ `dist/DownloadKit_v0.9.7_portable.zip`（195.77 MB）/ sha256 / SHA256SUMS / BUILD_INFO（commit `df9ff021`）；旧 0.9.6 产物归档至 `downloadkit_历史产物存档/dist_previous_0.9.6_20270101/`
+- 冒烟：启动 exe 后 `/api/version` 返回 0.9.7 @ `df9ff021`、`/health` ok、`POST /api/files/fill-metadata` 正常加载（200）
+
 ## [0.9.6] - 2026-12-31
 
 ### 发版：0.9.6 打包（2026-12-31）

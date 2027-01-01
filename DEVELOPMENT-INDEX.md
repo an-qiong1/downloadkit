@@ -8,9 +8,9 @@
 | 项 | 现状 |
 |---|---|
 | 软件主界面 | `downloadkit/static/`（手写 HTML/CSS/JS，主线 UI）。2026-12-07 用户确认 UI 收工；12-18~19 完成设置页结构重做、一屏一个标题、首屏示例引导、失败胶囊换行、弹窗样式统一、芯片触控区 32px、文件页改平铺按时间倒序。规范见 [docs/UI规范-2026-12-17.md](docs/UI规范-2026-12-17.md)（带真机截图） |
-| 软件 | **v0.9.6**（`pyproject.toml` / `__init__.py` / cli / index.html / installer 五处同步，`test_version_sync.py` 守护）。2026-12-31 基于 12-27 三阶段 + 更新整改 + 移除右键菜单 + 方案 A「去 Web 味」重新打包（`dist/downloadkit_v0.9.2.exe` / 便携 zip / sha256 / BUILD_INFO）并发布 GitHub Release `v0.9.2`（方案 A 真机验收待用户，见 §4 1.5）。12-31 晚 0.9.3：咪咕源复活 + 歌曲客备源 + X 平台解析 + 无边框回退，重打包 `dist/downloadkit_v0.9.3.exe`；21:20 0.9.4 纳入酷狗登录态 VIP 取流 + ID3/「下载选中」修复，重打包 `dist/downloadkit_v0.9.4.exe`；21:40 0.9.5 修扫码登录不出二维码（补定时轮询）+ 歌单失败提示/概念版通道兼容，重打包 `dist/downloadkit_v0.9.5.exe`；夜间 0.9.6 纳入网易云扫码登录成功后二维码不消失（前后端双兜底）+ 超长错配拦截补齐 `_stream_download` 416 续传分支，重打包 `dist/downloadkit_v0.9.6.exe`；本次 0.9.3–0.9.6 全部改动已 git 提交 |
+| 软件 | **v0.9.7**（`pyproject.toml` / `__init__.py` / cli / index.html / installer 五处同步，`test_version_sync.py` 守护）。2026-12-31 基于 12-27 三阶段 + 更新整改 + 移除右键菜单 + 方案 A「去 Web 味」重新打包（`dist/downloadkit_v0.9.2.exe` / 便携 zip / sha256 / BUILD_INFO）；GitHub Release `v0.9.2` 仅建了 Draft（未发布、缺主 exe/zip 资产，Latest 仍为 v0.9.1，方案 A 真机验收待用户，见 §4 1.5）。12-31 晚 0.9.3：咪咕源复活 + 歌曲客备源 + X 平台解析 + 无边框回退，重打包 `dist/downloadkit_v0.9.3.exe`；21:20 0.9.4 纳入酷狗登录态 VIP 取流 + ID3/「下载选中」修复，重打包 `dist/downloadkit_v0.9.4.exe`；21:40 0.9.5 修扫码登录不出二维码（补定时轮询）+ 歌单失败提示/概念版通道兼容，重打包 `dist/downloadkit_v0.9.5.exe`；夜间 0.9.6 纳入网易云扫码登录成功后二维码不消失（前后端双兜底）+ 超长错配拦截补齐 `_stream_download` 416 续传分支，重打包 `dist/downloadkit_v0.9.6.exe`；本次 0.9.3–0.9.6 全部改动已 git 提交；2027-01-01 0.9.7 新增下载/已有歌曲自动补全元数据（封面+歌词+同名 .lrc）与文件页「补全元数据」按钮，已重新打包 `dist/downloadkit_v0.9.7.exe`（主套件 2724 passed / 6 skipped + e2e 38 passed） |
 | 浏览器插件 | v0.5.2（`extension/manifest.json`）；扩展 ID `mnggeflphfhnlfjaolkjegmnokcbgeij`（三处一致，**不改**）；含 native host `hello` 握手；抖音页面识别/悬停/批量，通用网页仅有限识别/媒体嗅探；agent 端点仅支持抖音；native host 在 `native-host/`；分发包 `dist/DownloadKit_Plugin_v0.5.2_portable.zip` |
-| 测试基线 | 最近实测：**2026-12-31 0.9.6 发版主套件 2708 passed / 6 skipped**（167s，按红线 `--ignore=tests/test_e2e_full_flow.py --ignore=tests/test_server_entry.py`；`test_netease_login.py` / `test_overlong_guard.py` 等定向 106 passed）；历史全量报告在 `docs/测试报告/`（最近：2026-12-31 0.9.2 发版，主套件 2628 passed / 6 skipped + e2e 38 passed） |
+| 测试基线 | 最近实测：**2027-01-01 0.9.7 主套件 2724 passed / 6 skipped**（145s，按红线 `--ignore=tests/test_e2e_full_flow.py --ignore=tests/test_server_entry.py`；`test_e2e_full_flow.py` 单独 **38 passed**（103s））；报告 `docs/测试报告/全量测试-2027-01-01-0.9.7*.txt`；历史全量报告在 `docs/测试报告/` |
 | 队列 / 更新 / 系统集成 | 12-20~21 M1–M4 已落地：队列持久化（`queue_persistence.py`，`~/.downloadkit/queue_state.json`）、自动更新（`updater.py` + 300s 缓存 / 403·429 退避 / SHA256 重试与降级提示）、剪贴板感知（`clipboard_monitor.py`；资源管理器右键菜单已于 2026-12-31 移除）、ffmpeg 随包内置（只发完整版） |
 | 订阅 / 搜索 / 自动补下 | 12-27 三阶段开发完成并已提交（2026-12-31 统一验证）：① 订阅登录态分平台隔离 + 登录后只补跑被挡创作者；② 失败任务白名单自动补下（最多 2 次，歌单批次同样复用）；③ 多源检索单源 3.8s 超时 + 故障源 60s 冷却。设计与实施记录见 [archive/2026-12/下一步开发计划-2026-12-27.md](archive/2026-12/下一步开发计划-2026-12-27.md) |
 | 插件真机闭环 | 2026-12-18 已端到端验通（真实 Edge + 插件 v0.5.1 探针）：B 站与抖音各走完「页面识别 → 提交 → 后端任务 → 磁盘产物」；抖音真视频首次验通。用户自己 Edge 档仍需手动「重新加载」（MV3 硬限制） |
@@ -92,7 +92,7 @@
 
 ### 双版本号口径
 
-23. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.6 = `pyproject.toml` / `__init__.py` / cli / index.html / installer。两套独立，别混；改版本号跑 `tests/test_version_sync.py`。
+23. 插件 v0.5.2 = `extension/manifest.json` + popup footer；软件 v0.9.7 = `pyproject.toml` / `__init__.py` / cli / index.html / installer。两套独立，别混；改版本号跑 `tests/test_version_sync.py`。
 
 ### 软件 UI 口径（2026-12-07 收工）
 
@@ -115,17 +115,17 @@
 
 | # | 事项 | 现状 / 下一步 |
 |---|---|---|
-| — | **无**（0.9.6 已打包 `dist/downloadkit_v0.9.6.exe` 并 git 提交，2026-12-31；含 0.9.3–0.9.6 全部改动） | 下一轮开工先看 §4「待办」里的 1.5 真机验收结论；不再有发版遗留 |
+| — | **无**（0.9.7 已打包 `dist/downloadkit_v0.9.7.exe` 并 git 提交，2027-01-01；含自动补全元数据 + 文件页「补全元数据」按钮） | 下一轮开工先看 §4「待办」里的 1.5 真机验收结论；发版侧仅剩 GitHub Release 补发（v0.9.2 仍是 Draft，Latest 仍为 v0.9.1） |
 
-### P1：方案 A「去 Web 味」（代码与测试已完成 2026-12-31，待真机验收 + 随下一版重打包；计划见 [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md)）
+### P1：方案 A「去 Web 味」（代码与测试已完成 2026-12-31，已随 0.9.7 重打包，待真机验收；计划见 [docs/PLAN_NATIVE_FEEL_A.md](docs/PLAN_NATIVE_FEEL_A.md)）
 
-> 2026-12-31 纳入总纲并当日实施完成：T1–T4 各自单独 commit，原文档勾选已同步；全量 2628 + e2e 38 通过（报告 `全量测试-2026-12-31-方案A*.txt`）。真机验收项（标题栏视觉/拖拽/边缘缩放/托盘「彻底退出」/冷启动计时）留给 1.5。
+> 2026-12-31 纳入总纲并当日实施完成：T1–T4 各自单独 commit，原文档勾选已同步；全量 2628 + e2e 38 通过（报告 `全量测试-2026-12-31-方案A*.txt`）。**T3 的无边框 + 自定义标题栏已在 0.9.3 回退**（恢复系统原生标题栏，保留系统字体与桌面壳禁默认右键）。真机验收项（托盘「彻底退出」/字体与右键/冷启动计时）留给 1.5。
 
 | 任务 | 内容 | 主要文件 | 状态 |
 |---|---|---|---|
 | T1 | 端口残留进程兜底清理（`_force_kill_port`、`psutil`；uvicorn 已内置 SO_REUSEADDR） | `run.py`、`pyproject.toml` | 已完成 `a6ba8d67` |
 | T2 | 托盘菜单「退出」改为「彻底退出」，区分隐藏与退出 | `run.py` | 已完成 `b1441ad8` |
-| T3 | 系统字体栈、桌面壳禁默认右键菜单、无边框 + 自定义标题栏、Win32 补回边缘缩放 | `main.css`、`index.html`、`app.js`、`run.py` | 已完成 `16f95f4c` |
+| T3 | 系统字体栈、桌面壳禁默认右键菜单（无边框 + 自定义标题栏、Win32 边缘缩放已在 0.9.3 回退） | `main.css`、`app.js` | 已完成 `16f95f4c`，无边框部分已回退 |
 | T4 | 启动加速（`httptools`、`loop/lifespan` 显式配置、`_preload_webview` 可选预热、监听轮询 0.05s） | `run.py`、`pyproject.toml` | 已完成 |
 
 - 方案 B（Tauri 重写）仅在方案 A 真机验收后仍有硬痛点时再评估，不排期。
@@ -138,7 +138,7 @@
 | 1.1 | 大歌单 / 真实弱网真机压测 | 需真实公开歌单链接（几十首）与可控网络；记录字段见 `archive/2026-12/整改记录-2026-12-27.md` §3；不得用 mock 结果代替真机验收 |
 | 1.3 | 用户自己 Edge 档插件确认 | 在 `edge://extensions` 对本地扩展点一次「重新加载」升到 v0.5.2（MV3 硬限制，程序无法代劳）；顺带确认 native host 被浏览器唤起自动拉起桌面软件这条路径（探针独立实例不等于用户档） |
 | 1.4 | 重复文件只读扫描（优化建议 7） | 锦上添花，未排期；只报告不自动删 |
-| 1.5 | 方案 A 真机验收（用 0.9.6 打包版） | 需启动真实桌面窗口：标题栏显示/拖拽/最小化/最大化/关闭、四边缩放、正文选择与输入框右键正常、托盘「彻底退出」、冷启动体感；不通过就按 T1–T4 定位返工 |
+| 1.5 | 方案 A 真机验收（用 0.9.7 打包版） | 需启动真实桌面窗口：字体是否系统原生、正文选择与输入框右键正常、托盘「彻底退出」、强杀进程后端口秒复用、冷启动体感（无边框自定义标题栏已回退，窗口边框/拖拽/缩放为系统原生）；不通过就按 T1–T4 定位返工 |
 
 ### 已完成收口（不再当待办）
 

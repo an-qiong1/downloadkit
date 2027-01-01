@@ -23,11 +23,10 @@
 ### T3. 前端「去 Web 味」三件套
 - [x] **系统字体栈**：`css/main.css` 根变量 `--font-sys` 强制 `Microsoft YaHei UI` / `Segoe UI` / `system-ui`（实际改的是 `--font`：Segoe UI → Microsoft YaHei UI → system-ui）
 - [x] **禁用默认右键菜单**：`document.addEventListener('contextmenu', e => e.preventDefault())`，输入框/歌词区 `stopPropagation()` 放行原生菜单（只在桌面壳生效；输入框/textarea/contenteditable/`[data-native-menu]` 放行；当前没有歌词区）
-- [x] **无边框 + 自定义标题栏**：
-  - `run.py` `create_window(frameless=True, easy_drag=False)` + 标题栏 `.pywebview-drag-region`（整窗 easy_drag 会干扰正文选择；另加 `_apply_frameless_resize` Win32 子类化补回边缘缩放，因为 winforms frameless 不可拖边缩放）
-  - `index.html` 顶部加自定义标题栏（应用图标、标题、最小化/最大化/关闭三按钮），仅 `html.dk-desktop` 显示
-  - 按钮调 `pywebview.api.minimize()` / `toggle_maximize()` / `close()`（`run.py` `_WindowApi` 作为 js_api 注入）
-- [ ] 验收：字体像系统原生、右键不再出网页菜单、窗口可拖拽/最大化/最小化、标题栏无浏览器感（待真机复验；headless 冒烟已验证窗口创建与缩放钩子安装）
+- [x] **（已回退）无边框 + 自定义标题栏**：
+  - 原实现：`run.py` `create_window(frameless=True, easy_drag=False)` + 标题栏 `.pywebview-drag-region` + `_apply_frameless_resize` Win32 子类化；`index.html` 自定义标题栏三按钮；`pywebview.api` 注入 `_WindowApi`
+  - **2026-12-31 回退（0.9.3）**：WebView2 铺满客户区，winforms `frameless=True` 下无法拖边缩放（顶层收不到边缘 `WM_NCHITTEST`），且标题栏按钮 hover 布局塌陷 → 已删 `_WindowApi` / `_apply_frameless_resize` / `.dk-titlebar`，恢复系统原生标题栏；系统字体与桌面壳禁默认右键两件保留
+- [ ] 验收：字体像系统原生、右键不再出网页菜单、窗口可拖拽/最大化/最小化/关闭沿用系统原生（待真机复验）
 
 ### T4. 启动加速
 - [x] `pyproject.toml` desktop extra 加 `httptools>=0.6`
@@ -93,4 +92,4 @@ T1 → T2 → T3 → T4
 ---
 
 *创建时间：2026-12-31*
-*状态：代码与测试已完成（2026-12-31，T1–T4 分别提交 a6ba8d67 / b1441ad8 / 16f95f4c / 3262f912）；验收项待真机复验 + 重打包发版；已纳入 [DEVELOPMENT-INDEX.md](../DEVELOPMENT-INDEX.md) §4*
+*状态：代码与测试已完成（2026-12-31，T1–T4 分别提交 a6ba8d67 / b1441ad8 / 16f95f4c / 3262f912）；其中 **T3 的无边框 + 自定义标题栏已在 0.9.3 回退**（恢复系统原生标题栏，保留系统字体与禁默认右键）；其余验收项待真机复验 + 已随 0.9.7 重打包；已纳入 [DEVELOPMENT-INDEX.md](../DEVELOPMENT-INDEX.md) §4*

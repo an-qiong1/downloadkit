@@ -2,7 +2,7 @@
 
 多平台资源下载工具：音乐、视频、图文一站下载，带 Web 界面 + 命令行两种用法。
 
-> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.6），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
+> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.7），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
 
 **三套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
 
@@ -46,7 +46,7 @@
 
 ### 方案一：Windows 桌面（推荐）
 
-**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.6.exe`，无需 Python）。重新打包：
+**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.7.exe`，无需 Python）。重新打包：
 
 ```powershell
 powershell -File build\build-release.ps1
@@ -391,6 +391,11 @@ MIT License
 ## 更新日志
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)（Unreleased 按日期记，最可信）。近期摘要：
+
+### v0.9.7 (2027-01-01)
+
+- 下载歌曲自动补全元数据：修复网易云大封面（7MB）被体积上限丢弃、QQ 音乐详情接口失效、酷我/汽水无封面歌词；跨平台精确匹配（网易云/QQ，必要时 MDA 兜底）
+- 歌词除内嵌 ID3 外同步生成同名 `.lrc`；文件页「已完成」新增「补全元数据」按钮，可对已有歌曲一键补齐（选中文件或扫描缺失项）
 
 ### v0.9.6 (2026-12-31)
 
