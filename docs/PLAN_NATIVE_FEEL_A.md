@@ -12,13 +12,13 @@
 - [x] `uvicorn.Config` 传 `socket_options=[(SOL_SOCKET, SO_REUSEADDR, 1)]`（uvicorn 0.54 的 Config 没有 `socket_options` 参数，`bind_socket` 已内置 SO_REUSEADDR）
 - [x] 新增 `_force_kill_port(port)` 用 `psutil` 杀掉同名进程占用的监听端口（只杀 DownloadKit*.exe / python run.py，其他程序不动）
 - [x] `pyproject.toml` desktop extra 加 `psutil>=5.9`
-- [ ] 验收：强杀进程后再启动，端口秒复用，无「Address already in use」（待真机复验）
+- [x] 验收：强杀进程后再启动，端口秒复用，无「Address already in use」（2027-01-01 用户真机验收通过）
 
 ### T2. 托盘菜单加「彻底退出」，明确区分「隐藏」与「退出」
 - [x] `_start_tray()` 的 `pystray.Menu` 新增 `MenuItem("彻底退出", _quit)`（把原「退出」改名为「彻底退出」，不重复放两项）
 - [x] `_quit()` 已有 `really_quit=True + window.destroy()`，复用即可
 - [x] `_on_closing()` 逻辑不变：托盘模式下关闭=隐藏；用户想退出必须点托盘「彻底退出」
-- [ ] 验收：托盘图标右键菜单有「彻底退出」，点击后进程彻底消失、端口释放（待真机复验）
+- [x] 验收：托盘图标右键菜单有「彻底退出」，点击后进程彻底消失、端口释放（2027-01-01 用户真机验收通过）
 
 ### T3. 前端「去 Web 味」三件套
 - [x] **系统字体栈**：`css/main.css` 根变量 `--font-sys` 强制 `Microsoft YaHei UI` / `Segoe UI` / `system-ui`（实际改的是 `--font`：Segoe UI → Microsoft YaHei UI → system-ui）
@@ -26,13 +26,13 @@
 - [x] **（已回退）无边框 + 自定义标题栏**：
   - 原实现：`run.py` `create_window(frameless=True, easy_drag=False)` + 标题栏 `.pywebview-drag-region` + `_apply_frameless_resize` Win32 子类化；`index.html` 自定义标题栏三按钮；`pywebview.api` 注入 `_WindowApi`
   - **2026-12-31 回退（0.9.3）**：WebView2 铺满客户区，winforms `frameless=True` 下无法拖边缩放（顶层收不到边缘 `WM_NCHITTEST`），且标题栏按钮 hover 布局塌陷 → 已删 `_WindowApi` / `_apply_frameless_resize` / `.dk-titlebar`，恢复系统原生标题栏；系统字体与桌面壳禁默认右键两件保留
-- [ ] 验收：字体像系统原生、右键不再出网页菜单、窗口可拖拽/最大化/最小化/关闭沿用系统原生（待真机复验）
+- [x] 验收：字体像系统原生、右键不再出网页菜单、窗口可拖拽/最大化/最小化/关闭沿用系统原生（2027-01-01 用户真机验收通过）
 
 ### T4. 启动加速
 - [x] `pyproject.toml` desktop extra 加 `httptools>=0.6`
 - [x] `uvicorn.Config(http="httptools", loop="asyncio", lifespan="on")`（没装 httptools 时回落 `auto`；另把监听轮询间隔 0.2s 改 0.05s）
 - [x] `webview.WebView.preload()` 在 `webview.start()` 前调用（预热 WebView2 进程）（本机 pywebview 6.2.1 没有 preload API，做成有则调用、无则跳过并记日志）
-- [ ] 验收：冷启动从 ~3s 降到 ~1.5s（主观体感「点击即开」）（待真机按实际启动计时）
+- [x] 验收：冷启动从 ~3s 降到 ~1.5s（主观体感「点击即开」）（2027-01-01 用户真机验收通过）
 
 ---
 
@@ -92,4 +92,4 @@ T1 → T2 → T3 → T4
 ---
 
 *创建时间：2026-12-31*
-*状态：代码与测试已完成（2026-12-31，T1–T4 分别提交 a6ba8d67 / b1441ad8 / 16f95f4c / 3262f912）；其中 **T3 的无边框 + 自定义标题栏已在 0.9.3 回退**（恢复系统原生标题栏，保留系统字体与禁默认右键）；其余验收项待真机复验 + 已随 0.9.7 重打包；已纳入 [DEVELOPMENT-INDEX.md](../DEVELOPMENT-INDEX.md) §4*
+*状态：代码与测试已完成（2026-12-31，T1–T4 分别提交 a6ba8d67 / b1441ad8 / 16f95f4c / 3262f912）；其中 **T3 的无边框 + 自定义标题栏已在 0.9.3 回退**（恢复系统原生标题栏，保留系统字体与禁默认右键）；其余验收项已于 2027-01-01 由用户用 0.9.7 打包版真机验收通过（端口复用、托盘「彻底退出」、系统字体/禁默认右键、冷启动体感均正常）；已纳入 [DEVELOPMENT-INDEX.md](../DEVELOPMENT-INDEX.md) §4*
