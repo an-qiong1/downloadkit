@@ -2,7 +2,7 @@
 
 多平台资源下载工具：音乐、视频、图文一站下载，带 Web 界面 + 命令行两种用法。
 
-> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.7），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
+> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.8），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
 
 **三套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
 
@@ -46,7 +46,7 @@
 
 ### 方案一：Windows 桌面（推荐）
 
-**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.7.exe`，无需 Python）。重新打包：
+**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.8.exe`，无需 Python）。重新打包：
 
 ```powershell
 powershell -File build\build-release.ps1
@@ -391,6 +391,10 @@ MIT License
 ## 更新日志
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)（Unreleased 按日期记，最可信）。近期摘要：
+
+### v0.9.8 (2027-01-01)
+
+- 文件页新增「查找重复」：只读扫描下载目录（大小 → 首尾快速指纹 → 完整 SHA-256），按组报告内容完全相同的重复文件（可释放空间）与同名但内容不同文件；只报告不删除，支持复制报告
 
 ### v0.9.7 (2027-01-01)
 
