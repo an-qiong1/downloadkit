@@ -479,6 +479,8 @@
   }
 
   // ========== 下载全部 ==========
+  // 直连 POST /api/download 把整单塞进下载队列（并发 5），不再走「切到音乐页渲染卡片
+  // 再 setTimeout 逐个模拟点按钮」的老链路——按钮渲染时机不稳，几百首必丢。
   function downloadCollection(id) {
     api('/api/collections/' + id).then(function(data) {
       if (!data.tracks || data.tracks.length === 0) {
@@ -486,44 +488,38 @@
         return;
       }
 
-      // 用现有 music 模块的批量下载功能
-      // 先把状态设为歌单歌曲
-      var songs = data.tracks.map(function(t) {
-        return {
-          title: t.title,
-          artist: t.artist,
-          platform: t.platform,
-          song_id: t.song_id,
-          album: t.album || ''
-        };
-      });
+      var tracks = data.tracks;
+      var total = tracks.length;
+      var btn = $('#coll-detail-download');
+      if (btn) { btn.disabled = true; }
 
-      state.playlistSongs = null;
-      state.songs = songs;
+      var ok = 0, fail = 0, next = 0;
+      var CONCURRENCY = 5;
 
-      // 切换到音乐下载面板渲染歌曲列表
-      var musicNav = $('.nav-item[data-tab="music"]');
-      if (musicNav) musicNav.click();
-
-      // 渲染歌曲
-      if (typeof renderResults === 'function') {
-        renderResults();
+      function finish() {
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i data-lucide="download"></i>下载全部'; lucide.createIcons({ root: btn.parentElement || btn }); }
+        toast('已提交 ' + ok + '/' + total + ' 首到下载队列' + (fail ? '（' + fail + ' 首提交失败，可重试）' : ''),
+              fail ? 'warning' : 'success');
+        closeModal($('#coll-detail-modal'));
+        var nav = $('.nav-item[data-tab="downloads"]');
+        if (nav) nav.click();   // 下载进度在队列页看
       }
 
-      // 开始逐一下载
-      toast('开始下载 ' + songs.length + ' 首歌曲...', 'info');
-      songs.forEach(function(s, i) {
-        setTimeout(function() {
-          var btn = (typeof findDlBtn === 'function')
-            ? findDlBtn(s.song_id)
-            : document.querySelector('.dl-btn[data-id="' + s.song_id + '"]');
-          if (btn && typeof handleDownload === 'function') {
-            handleDownload(btn);
-          }
-        }, i * 500);
-      });
-
-      closeModal($('#coll-detail-modal'));
+      function worker() {
+        if (next >= total) return;
+        var t = tracks[next++];
+        api('/api/download', {
+          method: 'POST',
+          body: { title: t.title, artist: t.artist || '', platform: t.platform || '',
+                  song_id: String(t.song_id || ''), duration: t.duration || 0 }
+        }).then(function() { ok++; })
+          .catch(function() { fail++; })
+          .finally(function() {
+            if (btn && (ok + fail) % 10 === 0) btn.textContent = '提交中 ' + (ok + fail) + '/' + total;
+            if (ok + fail >= total) { finish(); } else { worker(); }
+          });
+      }
+      for (var i = 0; i < Math.min(CONCURRENCY, total); i++) worker();
     }).catch(function(err) {
       toast('下载失败: ' + err.message, 'error');
     });
