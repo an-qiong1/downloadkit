@@ -76,12 +76,26 @@
         '</div>' +
       '</div>' +
       // ===== 二级视图：账号歌单详情（占满面板，不再用弹窗）=====
+      // 头部两行：topline（返回 + 歌单名 + 平台徽标/曲目数）与吸顶工具栏
+      // （搜索过滤 + 选择操作 + 下载选中）分开，不再把按钮塞进信息行。
       '<div id="coll-view-detail" hidden>' +
-        '<div class="coll-head acct-detail-head">' +
-          '<button class="btn btn-secondary btn-sm" id="acct-back"><i data-lucide="arrow-left"></i>返回歌单列表</button>' +
-          '<h3 class="coll-head-title" id="acct-detail-title"></h3>' +
+        '<div class="acct-detail-head">' +
+          '<div class="acct-detail-topline">' +
+            '<button class="btn btn-secondary btn-sm" id="acct-back"><i data-lucide="arrow-left"></i>返回歌单列表</button>' +
+            '<h3 class="coll-head-title" id="acct-detail-title"></h3>' +
+            '<div id="acct-detail-info" class="acct-detail-info"></div>' +
+          '</div>' +
+          '<div class="acct-toolbar">' +
+            '<input type="text" id="acct-filter" class="search-input acct-filter-input" placeholder="在歌单里搜歌名 / 歌手…">' +
+            '<span class="acct-tools">' +
+              '<button class="btn btn-secondary btn-sm" id="acct-sel-page">选本页</button>' +
+              '<button class="btn btn-secondary btn-sm" id="acct-sel-missing">只选曲库缺的</button>' +
+              '<button class="btn btn-secondary btn-sm" id="acct-sel-clear">清空选择</button>' +
+            '</span>' +
+            '<button class="btn btn-primary btn-sm" id="acct-dl-btn" disabled>下载选中 (<span id="acct-sel-n">0</span>)</button>' +
+          '</div>' +
+          '<div id="acct-dl-hint" class="acct-dl-hint"></div>' +
         '</div>' +
-        '<div id="acct-detail-info" class="modal-hint"></div>' +
         '<div id="acct-detail-tracks" class="modal-tracks"></div>' +
       '</div>';
 
@@ -175,7 +189,17 @@
       }
       if (e.key === 'Escape') {
         var dv = $('#coll-view-detail');
-        if (dv && !dv.hidden) closeAcctDetail();
+        if (dv && !dv.hidden) {
+          // 焦点在搜索框且有关键词时，Esc 先清过滤，再按才退回列表
+          var f = $('#acct-filter');
+          if (f && document.activeElement === f && f.value) {
+            f.value = '';
+            applyFilter('');
+            f.focus();
+            return;
+          }
+          closeAcctDetail();
+        }
       }
     });
     // 点击遮罩关闭弹窗，关闭后焦点归还触发按钮
@@ -678,7 +702,7 @@
   // 勾选状态存内存 Set，不靠 DOM，否则追渲染/翻页会丢选择。
   var ACCT_PAGE = 150;
   var _acctListScroll = 0;
-  var acct = { pl: null, pf: null, songs: [], shown: 0, sel: new Set(), task: null, timer: null, trackKey: null };
+  var acct = { pl: null, pf: null, songs: [], shown: 0, sel: new Set(), task: null, timer: null, trackKey: null, filter: '', view: null };
 
   function selKey(t, i) {
     return (t.platform || '') + ':' + (t.id || t.song_id || '') + ':' + (t.title || '') + ':' + i;
@@ -709,20 +733,16 @@
     var tracks = $('#acct-detail-tracks');
     if (!dv) return;
     title.textContent = pl.name || '(未命名)';
+    // topline 只放平台徽标 + 曲目数；工具按钮已移入下方吸顶工具栏
     info.innerHTML = '<span class="plat-badge plat-' + pf.key + '">' + escHtml(pf.label) +
-      '</span><span id="acct-count">载入中…</span>' +
-      '<span class="acct-tools">' +
-        '<button class="btn btn-secondary btn-xs" id="acct-sel-page">选本页</button>' +
-        '<button class="btn btn-secondary btn-xs" id="acct-sel-missing">只选曲库缺的</button>' +
-        '<button class="btn btn-secondary btn-xs" id="acct-sel-clear">清空选择</button>' +
-      '</span>' +
-      '<span class="acct-dl"><button class="btn btn-primary btn-xs" id="acct-dl-btn" disabled>' +
-        '下载选中 (<span id="acct-sel-n">0</span>)</button>' +
-        '<span id="acct-dl-hint" class="acct-dl-hint"></span></span>';
+      '</span><span id="acct-count">载入中…</span>';
+    var filterEl = $('#acct-filter');
+    if (filterEl) filterEl.value = '';
     tracks.innerHTML = '<div class="status-msg"><span class="spinner"></span> 加载曲目中…</div>';
     showAcctView(true);
 
     acct.pl = pl; acct.pf = pf; acct.songs = []; acct.shown = 0; acct.sel = new Set();
+    acct.filter = ''; acct.view = null;
     acct.task = null;
     if (acct.timer) { clearInterval(acct.timer); acct.timer = null; }
     bindAcctDetail();
@@ -738,8 +758,7 @@
     if (acctTrackCache.has(cacheKey)) {
       acct.songs = acctTrackCache.get(cacheKey).slice();
       setTxtSafe('#acct-count', acct.songs.length + ' 首（歌单报 ' + (pl.track_count || 0) + '）');
-      if (acct.songs.length) renderMore();
-      else tracks.innerHTML = '<div class="coll-tracks-empty">曲目为空</div>';
+      renderMore();   // 空歌单/过滤无匹配的空态都在 renderMore 里统一处理
       return;
     }
     api(pf.trackApi + id + '/tracks').then(function (d) {
@@ -765,8 +784,7 @@
       acctTrackCache.set(cacheKey, songs);
       acct.songs = songs.slice();
       setTxtSafe('#acct-count', acct.songs.length + ' 首（歌单报 ' + (pl.track_count || 0) + '）');
-      if (acct.songs.length) renderMore();
-      else tracks.innerHTML = '<div class="coll-tracks-empty">曲目为空</div>';
+      renderMore();
     }).catch(function (err) {
       if (acct.trackKey !== cacheKey) return;
       tracks.innerHTML = '<div class="status-msg error">加载失败: ' + escHtml(err.message || '') + '</div>';
@@ -778,12 +796,41 @@
 
   function bindAcctDetail() {
     onEl('#acct-sel-page', 'click', function () {
-      for (var i = 0; i < acct.shown; i++) acct.sel.add(selKey(acct.songs[i], i));
+      // 「本页」跟随当前视图：有过滤词时选的是过滤后已渲染的行
+      var total = acct.view ? acct.view.length : acct.songs.length;
+      for (var j = 0; j < Math.min(acct.shown, total); j++) {
+        var i = acct.view ? acct.view[j] : j;
+        acct.sel.add(selKey(acct.songs[i], i));
+      }
       syncChecks(); updateSelCount();
     });
     onEl('#acct-sel-clear', 'click', function () { acct.sel.clear(); syncChecks(); updateSelCount(); });
     onEl('#acct-sel-missing', 'click', selectMissing);
     onEl('#acct-dl-btn', 'click', downloadSelected);
+    onEl('#acct-filter', 'input', function () { applyFilter(this.value); });
+  }
+
+  // ===== 前端过滤：只筛已加载的曲目，纯本地不打接口 =====
+  // acct.view = 过滤后的原下标数组；null 表示不过滤（全量）。
+  // 勾选集合 sel 存的仍是「原下标」selKey 键（见 selKey()），过滤只影响展示，
+  // 勾选/只选缺的/下载选中三条链路一概不动。
+  function applyFilter(q) {
+    acct.filter = String(q || '');
+    var nq = acct.filter.trim().toLowerCase();
+    if (!nq) {
+      acct.view = null;
+    } else {
+      acct.view = [];
+      for (var i = 0; i < acct.songs.length; i++) {
+        var s = acct.songs[i];
+        var hay = (s.title || '') + '\n' + (s.artist || '') + '\n' + (s.album || '');
+        if (hay.toLowerCase().indexOf(nq) >= 0) acct.view.push(i);
+      }
+    }
+    acct.shown = 0;
+    var tracks = $('#acct-detail-tracks');
+    if (tracks) tracks.innerHTML = '';
+    renderMore();
   }
 
   // 「只选曲库缺的」复用后端差集（与三个脚本同一套判据），不在前端再写一遍规则
@@ -811,28 +858,50 @@
     });
   }
 
+  // 时长统一 mm:ss（原来 Math.round(秒/60)+'分' 会把 3:50 显示成「4分」）
+  function fmtMMSS(sec) {
+    sec = Math.round(sec || 0);
+    if (!sec) return '';
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
   function renderMore() {
     var tracks = $('#acct-detail-tracks');
     if (!tracks) return;
+    var total = acct.view ? acct.view.length : acct.songs.length;
+    function idxAt(j) { return acct.view ? acct.view[j] : j; }
     if (!acct.shown) {
+      if (!total) {
+        tracks.innerHTML = acct.view
+          ? '<div class="coll-tracks-empty">没有匹配「' + escHtml(acct.filter) + '」的歌曲</div>'
+          : '<div class="coll-tracks-empty">曲目为空</div>';
+        return;
+      }
       tracks.innerHTML = '<div class="ap-list" id="ap-list"></div>' +
-        '<div class="ap-more"><button class="btn btn-secondary btn-xs" id="acct-more">继续加载</button></div>';
+        '<div class="ap-more"><button class="btn btn-secondary btn-sm" id="acct-more"><i data-lucide="chevron-down"></i>继续加载</button></div>';
+      lucide.createIcons({ root: tracks });
       onEl('#acct-more', 'click', renderMore);
     }
     var list = $('#ap-list');
-    var slice = acct.songs.slice(acct.shown, acct.shown + ACCT_PAGE);
-    slice.forEach(function (s, off) {
-      var i = acct.shown + off;
+    var slice = [];
+    for (var j = acct.shown; j < Math.min(acct.shown + ACCT_PAGE, total); j++) {
+      slice.push(idxAt(j));
+    }
+    slice.forEach(function (i) {
+      var s = acct.songs[i];
       var row = document.createElement('div');
       row.className = 'ap-row';
-      row.dataset.idx = i;
+      row.dataset.idx = i;   // audio-player.highlightRow 按 data-idx 找正在播的行
       row.innerHTML =
         '<input type="checkbox" class="ap-chk" data-i="' + i + '"' + (acct.sel.has(selKey(s, i)) ? ' checked' : '') + '>' +
         '<span class="ap-idx">' + (i + 1) + '</span>' +
-        '<span class="ap-t" title="' + escAttr(s.title) + '">' + escHtml(s.title || '(无名)') + '</span>' +
-        '<span class="ap-a">' + escHtml(s.artist || '') + '</span>' +
-        '<span class="ap-d">' + (s.duration ? Math.round(s.duration / 60) + '分' : '') + '</span>' +
-        '<button class="btn btn-secondary btn-xs ap-play" data-i="' + i + '" title="试听">&#9654;</button>';
+        '<div class="ap-main">' +
+          '<span class="ap-t" title="' + escAttr(s.title) + '">' + escHtml(s.title || '(无名)') + '</span>' +
+          '<span class="ap-sub">' + escHtml(s.artist || '') + (s.album ? ' · ' + escHtml(s.album) : '') + '</span>' +
+        '</div>' +
+        '<span class="ap-d">' + fmtMMSS(s.duration) + '</span>' +
+        '<button class="btn btn-secondary btn-xs ap-play" data-i="' + i + '" title="试听"><i data-lucide="play"></i></button>';
       list.appendChild(row);
       row.querySelector('.ap-chk').addEventListener('change', function () {
         var k = selKey(acct.songs[i], i);
@@ -850,10 +919,12 @@
     acct.shown += slice.length;
     var more = $('#acct-more');
     if (more) {
-      if (acct.shown < acct.songs.length) {
+      if (acct.shown < total) {
         more.hidden = false;
-        more.textContent = '再加载 ' + Math.min(ACCT_PAGE, acct.songs.length - acct.shown) +
-          ' 行（已显示 ' + acct.shown + '/' + acct.songs.length + '）';
+        more.innerHTML = '<i data-lucide="chevron-down"></i>再加载 ' +
+          Math.min(ACCT_PAGE, total - acct.shown) +
+          ' 行（已显示 ' + acct.shown + ' / ' + total + '）';
+        lucide.createIcons({ root: more.parentNode || more });
       } else {
         more.hidden = true;
       }
