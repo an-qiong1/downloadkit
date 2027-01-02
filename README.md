@@ -2,7 +2,7 @@
 
 多平台资源下载工具：音乐、视频、图文一站下载，带 Web 界面 + 命令行两种用法。
 
-> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.8），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
+> 📌 **两套版本号别搞混**：软件本体版本看 `pyproject.toml`（0.9.9），浏览器插件版本看 `extension/manifest.json`（0.5.x），两者各自独立升级；插件最新版本号以 `manifest.json` 为准。
 
 **三套部署形态**（同一仓库，互不通用，详见 [ARCHITECTURE.md](ARCHITECTURE.md)）：
 
@@ -46,7 +46,7 @@
 
 ### 方案一：Windows 桌面（推荐）
 
-**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.8.exe`，无需 Python）。重新打包：
+**直接用打包版**：双击 `dist` 目录下的 `downloadkit_v<版本号>.exe`（当前为 `downloadkit_v0.9.9.exe`，无需 Python）。重新打包：
 
 ```powershell
 powershell -File build\build-release.ps1
@@ -391,6 +391,11 @@ MIT License
 ## 更新日志
 
 完整记录见 [CHANGELOG.md](CHANGELOG.md)（Unreleased 按日期记，最可信）。近期摘要：
+
+### v0.9.9 (2027-01-02)
+
+- 账号歌单详情页与收藏歌单弹窗界面适配：吸顶工具栏、歌内搜索、两行式曲目行、lucide 试听/单曲下载按钮、时长 mm:ss、正在播放高亮
+- 下载链路重写：收藏歌单「下载全部」与单曲下载直连 `/api/download` 进队列（不再切面板模拟点击）；修复队列取消后单曲下载按钮永久转圈
 
 ### v0.9.8 (2027-01-01)
 

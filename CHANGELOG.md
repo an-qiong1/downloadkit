@@ -7,6 +7,25 @@
 
 ## [Unreleased]
 
+## [0.9.9] - 2027-01-02
+
+### 歌单界面适配（P0 账号歌单详情页 + P1 收藏歌单详情弹窗）
+
+- 账号歌单详情页（P0）：头部两行化——第一行返回 + 歌单名 + 平台徽标；第二行**吸顶工具栏**（歌内搜索框 + 选本页/只选曲库缺的/清空 + 下载选中）；曲目行对齐音乐页 song-card 风格（标题/歌手·专辑两行式、复选框 hover 显隐、lucide 圆形试听按钮、时长 `mm:ss`、正在播放行高亮「· 正在播放」）；「继续加载」带进度「已显示 x / 总数」；Esc 在搜索框先清词再退页
+- 收藏歌单详情弹窗（P1）：弹窗加宽 720px（`.modal-box-wide`）；曲目行复用 `ap-row` 两行式（对齐账号详情页），补 lucide 圆形**试听**与**单曲下载**按钮；超过 8 首显示歌内搜索框（title/artist/album 过滤）；开着试听条时弹窗最大高度自动收 72px 防页脚被盖
+- 缓存戳 `main.css` → `20270101c`、`collections.js` / `music.js` → `20270102a`
+
+### 下载链路修复
+
+- **收藏歌单「下载全部」**：废弃「切到音乐页渲染卡片 + setTimeout 每 500ms 模拟点击」老链路；改为直连 `POST /api/download` 进下载队列（5 路并发提交），按钮显示「提交中 x/total」，完成后 toast「已提交 ok/total」并切到下载队列页看进度；单首提交失败计数提示可重试
+- **弹窗内单曲下载**：`/api/download` 直连入队，按钮短暂打勾反馈（2 秒后还原），不切面板不劫持页面
+- **音乐页单曲下载按钮**（`music.js`）：修复任务被队列取消（`cancelled`）后按钮永久转圈禁用的 bug——`updateDlBtn` 增加 cancelled 分支解锁按钮并标「已取消」、`pollDownload` 识别 cancelled 终态并 toast；未知终态增加兜底解锁
+
+### 发版
+
+- 版本号 `0.9.8 → 0.9.9`（pyproject / `__init__` / cli / index.html / installer.iss + settings 兜底；`installer.iss` 的 `Source` 同步指 `downloadkit_v0.9.9.exe`）
+- 全量主套件 **2734 passed / 6 skipped**（148.70s）+ `test_e2e_full_flow.py` **38 passed**（109.16s）；报告 `docs/测试报告/全量测试-2027-01-02-0.9.9*.txt`
+
 ## [0.9.8] - 2027-01-01
 
 ### 新增：文件页重复文件只读扫描（待办 1.4 / 优化建议 7）
