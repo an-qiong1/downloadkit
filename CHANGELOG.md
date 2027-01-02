@@ -25,6 +25,9 @@
 
 - 版本号 `0.9.8 → 0.9.9`（pyproject / `__init__` / cli / index.html / installer.iss + settings 兜底；`installer.iss` 的 `Source` 同步指 `downloadkit_v0.9.9.exe`）
 - 全量主套件 **2734 passed / 6 skipped**（148.70s）+ `test_e2e_full_flow.py` **38 passed**（109.16s）；报告 `docs/测试报告/全量测试-2027-01-02-0.9.9*.txt`
+- 重打 `dist/downloadkit_v0.9.9.exe`（122.56 MB）/ `dist/DownloadKit_v0.9.9_portable.zip`（195.78 MB）/ sha256 / SHA256SUMS / BUILD_INFO（commit `5631d1ea`）；旧 0.9.8 产物归档至 `downloadkit_历史产物存档/dist_previous_0.9.8_20270102/`
+- 冒烟：启动 exe 后 `/api/version` 返回 0.9.9 @ `5631d1ea`、`/health` ok、`/api/files/duplicates` 与 `/api/collections` 均 200，首页静态缓存戳为 `main.css?v=20270101c` / `music.js?v=20270102a` / `collections.js?v=20270102a`（新页面已进包）；测后已停进程并清 `dist/downloadkit.log`
+- GitHub Release 暂未发布（用户要求先本地验收打包版）
 
 ## [0.9.8] - 2027-01-01
 
