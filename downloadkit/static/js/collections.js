@@ -45,11 +45,12 @@
             '</div>' +
           '</div>' +
         '</div>' +
-        // 详情弹窗（手动收藏的歌单，仍用弹窗，够用）
+        // 详情弹窗（手动收藏的歌单；行样式对齐账号歌单详情页）
         '<div class="modal-overlay" id="coll-detail-modal" hidden>' +
-          '<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="coll-detail-title">' +
+          '<div class="modal-box modal-box-wide" role="dialog" aria-modal="true" aria-labelledby="coll-detail-title">' +
             '<h3 class="modal-title" id="coll-detail-title"></h3>' +
             '<div id="coll-detail-info" class="modal-hint"></div>' +
+            '<input id="coll-detail-filter" class="search-input" type="text" placeholder="歌单内搜索（歌名 / 歌手 / 专辑）" hidden>' +
             '<div id="coll-detail-tracks" class="modal-tracks"></div>' +
             '<div class="modal-footer">' +
               '<button class="btn btn-secondary ui-modal-btn" id="coll-detail-close">关闭</button>' +
@@ -165,6 +166,7 @@
       var id = parseInt(this.dataset.id);
       if (id) downloadCollection(id);
     });
+    bindCollDetailFilter();
     var ar = $('#acct-refresh');
     if (ar) ar.addEventListener('click', function () {
       acctPlaylistCache = {};
@@ -388,6 +390,8 @@
   }
 
   // ========== 查看详情 ==========
+  var collDetail = { tracks: [] };
+
   function showDetail(id) {
     api('/api/collections/' + id).then(function(data) {
       if (!data) { toast('歌单不存在', 'error'); return; }
@@ -405,23 +409,72 @@
         '<span>刷新: ' + (data.refreshed_at || '未刷新') + '</span>';
 
       var tracks = $('#coll-detail-tracks');
-      if (!data.tracks || data.tracks.length === 0) {
+      var filter = $('#coll-detail-filter');
+      filter.hidden = !(data.tracks && data.tracks.length > 8);
+      filter.value = '';
+      collDetail.tracks = data.tracks || [];
+
+      if (!collDetail.tracks.length) {
         tracks.innerHTML = '<div class="coll-tracks-empty">暂无歌曲，请点击刷新</div>';
       } else {
-        tracks.innerHTML = '<div class="coll-tracks-title">歌曲列表 (' + data.tracks.length + ' 首)</div>' +
-          '<div class="coll-tracks">' +
-          data.tracks.map(function(t, i) {
-            return '<div class="coll-track">' +
-              '<span class="coll-track-idx">' + (i + 1) + '</span>' +
-              '<span class="coll-track-title">' + escHtml(t.title) + '</span>' +
-              '<span class="coll-track-artist">' + (t.artist ? escHtml(t.artist) : '') + '</span>' +
+        tracks.innerHTML = '<div class="ap-list">' +
+          collDetail.tracks.map(function(t, i) {
+            return '<div class="ap-row" data-idx="' + i + '">' +
+              '<span class="ap-idx">' + (i + 1) + '</span>' +
+              '<div class="ap-main">' +
+                '<span class="ap-t" title="' + escAttr(t.title) + '">' + escHtml(t.title) + '</span>' +
+                '<span class="ap-sub">' + escHtml(t.artist || '') + (t.album ? ' · ' + escHtml(t.album) : '') + '</span>' +
+              '</div>' +
+              '<button class="btn btn-secondary btn-xs ap-play" data-i="' + i + '" title="试听"><i data-lucide="play"></i></button>' +
             '</div>';
           }).join('') + '</div>';
+        lucide.createIcons({ root: tracks });
+        tracks.querySelectorAll('.ap-play').forEach(function(btn) {
+          btn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (window.AudioPlayer) AudioPlayer.playList(collDetail.tracks, parseInt(this.dataset.i, 10));
+          });
+        });
+        tracks.querySelectorAll('.ap-row').forEach(function(row) {
+          row.addEventListener('dblclick', function() {
+            if (window.AudioPlayer) AudioPlayer.playList(collDetail.tracks, parseInt(this.dataset.idx, 10));
+          });
+        });
       }
 
       openModal($('#coll-detail-modal'), $('#coll-detail-close'));
     }).catch(function(err) {
       toast('加载失败: ' + err.message, 'error');
+    });
+  }
+
+  // 歌单内过滤（与账号歌单详情页同交互：Esc 先清词）
+  function bindCollDetailFilter() {
+    var filter = $('#coll-detail-filter');
+    if (!filter) return;
+    filter.addEventListener('input', function() {
+      var q = this.value.trim().toLowerCase();
+      var rows = $('#coll-detail-tracks').querySelectorAll('.ap-row');
+      var shown = 0;
+      rows.forEach(function(row) {
+        var i = parseInt(row.dataset.idx, 10);
+        var t = collDetail.tracks[i] || {};
+        var hay = (t.title + ' ' + (t.artist || '') + ' ' + (t.album || '')).toLowerCase();
+        row.hidden = !!q && hay.indexOf(q) < 0;
+        if (!row.hidden) shown++;
+      });
+      var empty = $('#coll-detail-tracks .coll-tracks-empty');
+      if (empty) empty.remove();
+      if (q && !shown && rows.length) {
+        var el = document.createElement('div');
+        el.className = 'coll-tracks-empty';
+        el.textContent = '没有匹配「' + this.value.trim() + '」的歌曲';
+        $('#coll-detail-tracks').appendChild(el);
+      }
+    });
+    filter.addEventListener('keydown', function(e) {
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      if (this.value) { this.value = ''; this.dispatchEvent(new Event('input')); e.stopPropagation(); }
     });
   }
 

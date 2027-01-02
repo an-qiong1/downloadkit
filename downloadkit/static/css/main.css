@@ -4301,6 +4301,26 @@ details[open] #dir-advanced-arrow {
 .coll-track-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coll-track-artist { flex: none; color: var(--md-text-tertiary); }
 
+/* ========== 收藏歌单详情弹窗（行样式对齐账号歌单详情页 ap-*）========== */
+.modal-box-wide { max-width: 720px; }
+#coll-detail-modal .modal-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--md-space-2);
+  flex-wrap: wrap;
+}
+#coll-detail-filter { margin-bottom: var(--md-space-3); }
+#coll-detail-tracks .ap-list {
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  overflow: hidden;
+}
+/* 开着试听条时给弹窗底部留位，别让页脚按钮被盖住（legacy 壳类不单独成规则，与 .ui-modal 合并） */
+body.has-audio-bar .modal-box,
+body.has-audio-bar .ui-modal {
+  max-height: calc(80vh - 72px);
+}
+
 /* ========== 收藏歌单卡片（MD3，2026-12-07：去 emoji 🎵 + 内联样式）========== */
 .coll-head {
   display: flex;
