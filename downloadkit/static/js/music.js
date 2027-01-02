@@ -568,8 +568,19 @@
         if (state.activeTab === 'downloads' && state.downloadView === 'files') refreshFiles();
       } else if (info.status === 'failed') {
         toast('下载失败：' + (info.error || '未知错误'), 'error');
+      } else if (info.status === 'cancelled') {
+        // 在队列页点了取消：按钮必须解锁，不能一直转圈
+        if (card) card.classList.remove('downloading');
+        toast('已取消下载' + (info.filename ? '：' + info.filename : ''), 'info');
       } else if (info.status === 'downloading') {
         setTimeout(function() { pollDownload(id, btn, failCount + 1); }, 1500);
+      } else {
+        // 未知终态兜底：别把按钮永久锁死在下载中
+        if (card) card.classList.remove('downloading');
+        btn.disabled = false;
+        btn.classList.remove('dl-spin', 'dl-progress');
+        btn.removeAttribute('data-progress');
+        btn.title = '下载未完成';
       }
     }).catch(function() {
       setTimeout(function() { pollDownload(id, btn, failCount + 1); }, 1500);
@@ -587,6 +598,10 @@
     } else if (task.status === 'failed') { 
       btn.classList.add('dl-fail');
       btn.title = '下载失败';
+    } else if (task.status === 'cancelled') {
+      // 队列页取消了任务：解锁按钮，允许重新点
+      btn.disabled = false;
+      btn.title = '已取消';
     } else { 
       btn.disabled = true;
       var pct = Math.floor(task.progress * 100);

@@ -389,6 +389,33 @@
     });
   }
 
+  // 弹窗内单曲下载：直连 /api/download 进队列，按钮短暂打勾反馈（不切面板）
+  function submitOneDownload(song, btn) {
+    if (!song || !btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.title = '提交中…';
+    api('/api/download', {
+      method: 'POST',
+      body: { title: song.title, artist: song.artist || '', platform: song.platform || '',
+              song_id: String(song.song_id || ''), duration: song.duration || 0 }
+    }).then(function() {
+      btn.innerHTML = '<i data-lucide="check"></i>';
+      lucide.createIcons({ root: btn.parentElement || btn });
+      btn.title = '已加入下载队列';
+      btn.disabled = false;
+      toast('已加入下载队列：' + (song.title || ''), 'success');
+      setTimeout(function() {
+        btn.innerHTML = '<i data-lucide="download"></i>';
+        lucide.createIcons({ root: btn.parentElement || btn });
+        btn.title = '下载这首';
+      }, 2000);
+    }).catch(function(err) {
+      btn.disabled = false;
+      btn.title = '下载这首';
+      toast('提交失败: ' + ((err && err.message) || ''), 'error');
+    });
+  }
+
   // ========== 查看详情 ==========
   var collDetail = { tracks: [] };
 
@@ -426,6 +453,7 @@
                 '<span class="ap-sub">' + escHtml(t.artist || '') + (t.album ? ' · ' + escHtml(t.album) : '') + '</span>' +
               '</div>' +
               '<button class="btn btn-secondary btn-xs ap-play" data-i="' + i + '" title="试听"><i data-lucide="play"></i></button>' +
+              '<button class="btn btn-secondary btn-xs ap-dl" data-i="' + i + '" title="下载这首"><i data-lucide="download"></i></button>' +
             '</div>';
           }).join('') + '</div>';
         lucide.createIcons({ root: tracks });
@@ -433,6 +461,12 @@
           btn.addEventListener('click', function(e) {
             e.stopPropagation();
             if (window.AudioPlayer) AudioPlayer.playList(collDetail.tracks, parseInt(this.dataset.i, 10));
+          });
+        });
+        tracks.querySelectorAll('.ap-dl').forEach(function(btn) {
+          btn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            submitOneDownload(collDetail.tracks[parseInt(this.dataset.i, 10)], this);
           });
         });
         tracks.querySelectorAll('.ap-row').forEach(function(row) {
